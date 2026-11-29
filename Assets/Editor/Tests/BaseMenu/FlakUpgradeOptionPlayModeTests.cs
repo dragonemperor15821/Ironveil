@@ -177,7 +177,35 @@ namespace Ironveil.BaseMenu.Tests
 
             BaseController a = bases[0], b = bases[1], c = bases[2];
             List<BaseController> others = bases.Skip(3).ToList();
+            // Flak purchases need a player-owned base: capture A, B and C (existing debug ownership API; time is frozen).
+            foreach (BaseController owned in new[] { a, b, c })
+                Assert.IsTrue(DebugOwnership.TryAssignToPlayer(owned, out string ownError), ownError);
             var otherFlaks = others.ToDictionary(x => x, x => x.GetComponentsInChildren<BuildingInstance>().Where(f => f.Type == BuildingType.Flak).ToArray());
+
+            // ---- A neutral base: both Flak boxes show the unavailable state and clicks buy nothing.
+            BaseController neutral = others[0];
+            Assert.IsFalse(neutral.IsPlayerOwned, "generated bases start neutral");
+            OpenOn(neutral);
+            yield return Frames(2);
+            _upgrade.Cell.SetHovered(true);
+            yield return Frames(1);
+            Assert.AreEqual("FLAK UPGRADE UNAVAILABLE", _upgrade.Info.Title.text);
+            Assert.AreEqual("Not your base", Row("Availability"));
+            Assert.IsNull(Row("Cost"), "no upgrade offer");
+            long goldNeutral = Gold();
+            _upgrade.Cell.Click();
+            Assert.AreEqual(FlakUpgradeResult.NotOwned, _upgrade.LastClickResult);
+            _upgrade.Cell.SetHovered(false);
+            Rehover(_build.Cell);
+            yield return Frames(1);
+            Assert.AreEqual("TURRET CONSTRUCTION UNAVAILABLE", _build.Info.Title.text);
+            _build.Cell.Click();
+            Assert.AreEqual(FlakConstructionResult.NotOwned, _build.LastClickResult);
+            Assert.AreEqual(goldNeutral, Gold());
+            Assert.AreEqual(1, FlakLevel(neutral));
+            BaseFlakConstruction neutralQueue = BaseConstruction.GetConstructionQueue(neutral);
+            Assert.IsTrue(neutralQueue == null || neutralQueue.Count == 0, "nothing queued on the neutral base");
+            _build.Cell.SetHovered(false);
 
             // ---- Base A at L1: L2 image, hover 19 Gold.
             OpenOn(a);

@@ -75,6 +75,7 @@ namespace Ironveil.Construction.Tests
             controller.InitializeIdentity(id, "Test Base " + id);
             Assert.AreEqual(BaseConstruction.InitResult.Initialised,
                 BaseConstruction.InitialiseBase(controller, _settings, SlopedGround, out string error), error);
+            controller.SetOwner(BaseController.PlayerOwnerId); // Flak purchases need a player-owned base
             return controller;
         }
 

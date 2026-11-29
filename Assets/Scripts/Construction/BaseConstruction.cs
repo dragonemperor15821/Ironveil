@@ -149,7 +149,8 @@ public static class BaseConstruction
 
     /// <summary>
     /// Same as <see cref="EvaluateFlakUpgrade(BaseController)"/> with explicit dependencies.
-    /// Checks, in order: base, initialisation, an upgrade already running, at least one
+    /// Checks, in order: base, initialisation, an upgrade already running, player ownership
+    /// (BaseController.IsPlayerOwned; neutral / enemy bases: NotOwned), at least one
     /// Flak, below L4, next-level model registered, next upgrade's price approved,
     /// resource system, shared Gold.
     /// </summary>
@@ -177,6 +178,7 @@ public static class BaseConstruction
         if (resources != null && resources.IsInitialized) resources.TryGetBalance(ResourceType.Gold, out quote.goldBalance);
 
         if (defence.IsUpgrading) quote.status = FlakUpgradeResult.UpgradeInProgress;
+        else if (!controller.IsPlayerOwned) quote.status = FlakUpgradeResult.NotOwned; // neutral / enemy base
         else if (quote.flakCount <= 0) quote.status = FlakUpgradeResult.NoFlaks;
         else if (!FlakUpgradeRules.CanUpgradeFrom(quote.currentLevel)) quote.status = FlakUpgradeResult.AtMaximumLevel;
         else if (flakDefinition == null || flakDefinition.Type != BuildingType.Flak || !flakDefinition.HasLevel(quote.nextLevel))
@@ -296,7 +298,7 @@ public static class BaseConstruction
 
     /// <summary>
     /// Same with explicit dependencies. Checks, in order: base, initialisation, an upgrade running,
-    /// at least one Flak (a base with none has fallen), capacity (built + queued below 28 and a free
+    /// player ownership (neutral / enemy bases: NotOwned), at least one Flak (a base with none has fallen), capacity (built + queued below 28 and a free
     /// position), the Flak number (#2 only as the conditional rebuild), a model for the base's Flak
     /// level, the resource system, then every resource against BOTH the player's storage capacity
     /// (#13..#28 need storage expanded by additional bases) and the current balance. Capacity is never
@@ -342,6 +344,13 @@ public static class BaseConstruction
         if (defence.IsUpgrading)
         {
             quote.status = FlakConstructionResult.UpgradeInProgress;
+            return quote;
+        }
+
+        // Only the player's own bases (BaseController ownership). No turret number or price is offered elsewhere.
+        if (!controller.IsPlayerOwned)
+        {
+            quote.status = FlakConstructionResult.NotOwned;
             return quote;
         }
 

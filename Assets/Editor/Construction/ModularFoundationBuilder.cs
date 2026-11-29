@@ -84,25 +84,50 @@ public static class ModularFoundationBuilder
 
     private const string Tripo = "Assets/TripoModels/";
 
+    /// <summary>Prefab variant of an intermediate building level (Assets/Prefabs/Buildings/Level N/Level N &lt;name&gt;.prefab).</summary>
+    private static string Lv(int level, string name) => $"Assets/Prefabs/Buildings/Level {level}/Level {level} {name}.prefab";
+
     public static readonly BuildingSpec[] Buildings =
     {
         new BuildingSpec { type = BuildingType.BaseCommand, anchorName = "Base Command", slotId = "BaseCommand",
             displayName = "Base Command", level1PrefabName = "Level 1 Base Command",
             level1Fbx = Tripo + "Level 1 Base Command/futuristic_bunker_3d_model.fbx",
-            higherLevels = new[] { 5 }, higherModels = new[] { Tripo + "Level 5 Base Command/futuristic_tower_3d_model.fbx" } },
+            // Row 1 Box 6: L2..L4 are prefab variants of the intermediate exports; L5 the existing tower model.
+            higherLevels = new[] { 2, 3, 4, 5 },
+            higherModels = new[] { Lv(2, "Base Command"), Lv(3, "Base Command"), Lv(4, "Base Command"), Tripo + "Level 5 Base Command/futuristic_tower_3d_model.fbx" },
+            note = "L5 is the approved maximum Base Command level (Row 1 Box 6, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply." },
         new BuildingSpec { type = BuildingType.MilitaryCentral, anchorName = "Military Central", slotId = "MilitaryCentral",
             displayName = "Military Central", level1PrefabName = "Level 1 Military Central",
             level1Fbx = Tripo + "Level 1 Military Central/sci-fi_outpost_3d_model.fbx",
-            higherLevels = new[] { 10 }, higherModels = new[] { Tripo + "Level 10 Military Central/sci-fi_fortress_3d_model.fbx" } },
+            // Row 1 Box 4: L2..L9 are prefab variants of the intermediate exports; L10 the existing fortress model.
+            higherLevels = new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10 },
+            higherModels = new[]
+            {
+                Lv(2, "Military Central"), Lv(3, "Military Central"), Lv(4, "Military Central"), Lv(5, "Military Central"),
+                Lv(6, "Military Central"), Lv(7, "Military Central"), Lv(8, "Military Central"), Lv(9, "Military Central"),
+                Tripo + "Level 10 Military Central/sci-fi_fortress_3d_model.fbx"
+            },
+            note = "L10 is the approved maximum Military Central level (Row 1 Box 4, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply." },
         new BuildingSpec { type = BuildingType.PowerPlant, anchorName = "Power Plant", slotId = "PowerPlant",
             displayName = "Power Plant", level1PrefabName = "Level 1 Power Plant",
             level1Fbx = Tripo + "Level 1 Power Plant/industrial_tank_3d_model.fbx",
-            higherLevels = new[] { 10 }, higherModels = new[] { Tripo + "Level 10 Power Plant/industrial_refinery_3d_model.fbx" } },
+            // Row 1 Box 5: L2..L9 are prefab variants of the intermediate exports; L10 the existing refinery model.
+            higherLevels = new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10 },
+            higherModels = new[]
+            {
+                Lv(2, "Power Plant"), Lv(3, "Power Plant"), Lv(4, "Power Plant"), Lv(5, "Power Plant"),
+                Lv(6, "Power Plant"), Lv(7, "Power Plant"), Lv(8, "Power Plant"), Lv(9, "Power Plant"),
+                Tripo + "Level 10 Power Plant/industrial_refinery_3d_model.fbx"
+            },
+            note = "L10 is the approved maximum Power Plant level (Row 1 Box 5, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply." },
         new BuildingSpec { type = BuildingType.FactoryRefinery, anchorName = "Refinery", slotId = "FactoryRefinery",
             displayName = "Factory / Refinery", level1PrefabName = "Level 1 Factory Refinery",
             level1Fbx = Tripo + "Level 1 Factory/industrial_building_3d_model.fbx",
-            higherLevels = new[] { 5 }, higherModels = new[] { Tripo + "Level 5 Refinery/industrial_factory_3d_model.fbx" },
-            note = "Factory and Refinery are one building type. The L1 model folder is 'Level 1 Factory', the L5 folder 'Level 5 Refinery'." },
+            // Row 1 Box 3: L2..L4 are prefab variants of the intermediate exports; L5 the existing refinery model.
+            higherLevels = new[] { 2, 3, 4, 5 },
+            higherModels = new[] { Lv(2, "Factory Refinery"), Lv(3, "Factory Refinery"), Lv(4, "Factory Refinery"), Tripo + "Level 5 Refinery/industrial_factory_3d_model.fbx" },
+            note = "Factory and Refinery are one building type. The L1 model folder is 'Level 1 Factory', the L5 folder 'Level 5 Refinery'. " +
+                   "L5 is the approved maximum Factory / Refinery level (Row 1 Box 3, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply." },
         new BuildingSpec { type = BuildingType.Flak, anchorName = null, slotId = null,
             displayName = "Flak", level1PrefabName = "Level 1 Flak",
             level1Fbx = Tripo + "Level 1 Base Flak/futuristic_dual-barrel_turret_3d_model.fbx",

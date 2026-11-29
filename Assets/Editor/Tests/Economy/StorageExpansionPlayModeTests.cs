@@ -180,10 +180,10 @@ namespace Ironveil.Economy.Tests
                 CollectionAssert.AreEqual(MeshSignature(someTank), MeshSignature(home), "same Tank Base prefab and starting buildings");
 
                 // ---- Real storage: Home Base L1 = normal contribution only.
-                Assert.AreEqual(1_310_000, Cap(manager, ResourceType.Concrete));
-                Assert.AreEqual(905_000, Cap(manager, ResourceType.Iron));
-                Assert.AreEqual(402_000, Cap(manager, ResourceType.Aluminium));
-                Assert.AreEqual(101_000, Cap(manager, ResourceType.Fuel));
+                Assert.AreEqual(1_320_000, Cap(manager, ResourceType.Concrete));
+                Assert.AreEqual(911_000, Cap(manager, ResourceType.Iron));
+                Assert.AreEqual(406_000, Cap(manager, ResourceType.Aluminium));
+                Assert.AreEqual(102_000, Cap(manager, ResourceType.Fuel));
                 Assert.AreEqual(10_000, Cap(manager, ResourceType.Gold));
                 Assert.AreEqual(1, Object.FindObjectsByType<ResourceManager>(FindObjectsInactive.Include).Length, "one shared manager");
 
@@ -222,7 +222,7 @@ namespace Ironveil.Economy.Tests
                 Assert.AreSame(spawner.LastHomeBase, PlayerHomeBase.Current, "exactly one Home Base, re-designated");
                 Assert.AreEqual(1, AllBases(spawner).Count(b => b.IsHomeBase));
                 yield return WaitForInitialState(spawner.LastHomeBase);
-                Assert.AreEqual(1_310_000, Cap(manager, ResourceType.Concrete), "new Home Base at L1");
+                Assert.AreEqual(1_320_000, Cap(manager, ResourceType.Concrete), "new Home Base at L1");
 
                 // ---- The initial generation is unchanged by the Home Base: the world-seed layout with a Home Base equals
                 // the INITIAL generation (captured in GenerationCompleted) of a fresh load with the Home Base switched off.
@@ -277,8 +277,8 @@ namespace Ironveil.Economy.Tests
                 BaseController home = PlayerHomeBase.Current;
                 Assert.IsNotNull(home, spawner.LastHomeBaseFailure);
                 yield return WaitForInitialState(home);
-                Assert.AreEqual(1_310_000, Cap(manager, ResourceType.Concrete), "Home Base L1 contribution");
-                Assert.AreEqual(101_000, Cap(manager, ResourceType.Fuel));
+                Assert.AreEqual(1_320_000, Cap(manager, ResourceType.Concrete), "Home Base L1 contribution");
+                Assert.AreEqual(102_000, Cap(manager, ResourceType.Fuel));
 
                 var settings = Resources.Load<ConstructionSettings>(ConstructionSettings.ResourcePath);
                 root = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/BaseFoundations/Tank Foundation.prefab"),
@@ -289,17 +289,17 @@ namespace Ironveil.Economy.Tests
                 Assert.AreEqual(BaseConstruction.InitResult.Initialised, BaseConstruction.InitialiseBase(b, settings, null, out string error), error);
 
                 b.SetOwner(BaseController.PlayerOwnerId);
-                Assert.AreEqual(1_320_000, Cap(manager, ResourceType.Concrete));
-                Assert.AreEqual(102_000, Cap(manager, ResourceType.Fuel));
+                Assert.AreEqual(1_330_000, Cap(manager, ResourceType.Concrete));
+                Assert.AreEqual(103_000, Cap(manager, ResourceType.Fuel));
                 yield return null;
                 ResourceHud hud = Object.FindAnyObjectByType<ResourceHud>();
-                if (hud != null) Assert.AreEqual("/ 1,320,000", hud.Items[(int)ResourceType.Concrete].Capacity.text, "HUD shows the live limit");
+                if (hud != null) Assert.AreEqual("/ 1,330,000", hud.Items[(int)ResourceType.Concrete].Capacity.text, "HUD shows the live limit");
 
                 Object.Destroy(root);
                 root = null;
                 yield return null;
-                Assert.AreEqual(1_310_000, Cap(manager, ResourceType.Concrete), "a destroyed owned base stops contributing");
-                if (hud != null) Assert.AreEqual("/ 1,310,000", hud.Items[(int)ResourceType.Concrete].Capacity.text);
+                Assert.AreEqual(1_320_000, Cap(manager, ResourceType.Concrete), "a destroyed owned base stops contributing");
+                if (hud != null) Assert.AreEqual("/ 1,320,000", hud.Items[(int)ResourceType.Concrete].Capacity.text);
             }
             finally
             {

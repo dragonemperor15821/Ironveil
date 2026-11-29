@@ -63,6 +63,7 @@ namespace Ironveil.BaseMenu.Tests
             BaseController c = root.AddComponent<BaseController>();
             c.InitializeIdentity("BASE_TANK_001", "Tank Base");
             Assert.AreEqual(BaseConstruction.InitResult.Initialised, BaseConstruction.InitialiseBase(c, _settings, null, out string e), e);
+            c.SetOwner(BaseController.PlayerOwnerId); // Flak purchases need a player-owned base
             return c;
         }
 
@@ -203,7 +204,16 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual("BUILD 13TH BASE TURRET", content.title);
             Assert.AreEqual("Needs more storage", Row("Availability"));
             StringAssert.StartsWith("1,350,000 / ", Row("Concrete"));
-            Assert.AreEqual("Storage too small: this turret costs more than you can store. Expand storage with additional bases: Concrete (+50,000), Iron (+31,500), Aluminium (+18,500).",
+            // Shortfall = #13 price - live storage limit. The base is player-owned (Flak construction needs ownership), so when
+            // storage expansion is attached its own L1 contribution is included: 1,300,000 base config, +10,000 when counted.
+            string Over(ResourceType r, long price)
+            {
+                Assert.IsTrue(_resources.TryGetCapacity(r, out long cap));
+                return ResourceHudFormat.Amount(price - cap);
+            }
+
+            Assert.AreEqual("Storage too small: this turret costs more than you can store. Expand storage with additional bases: " +
+                            $"Concrete (+{Over(ResourceType.Concrete, 1_350_000)}), Iron (+{Over(ResourceType.Iron, 931_500)}), Aluminium (+{Over(ResourceType.Aluminium, 418_500)}).",
                 BaseMenuFlakBuildOption.StatusText(q));
             StringAssert.Contains("Expand storage with additional bases", content.description);
         }

@@ -18,9 +18,18 @@ MonoBehaviour:
   - level: 1
     prefab: {fileID: 4349967137108036499, guid: 97ea11120c104ea4b90dcf20609ba900, type: 3}
     facingYawOffset: 0
+  - level: 2
+    prefab: {fileID: 8585441586706597533, guid: 38398c79833d4774ca6160f58eae081b, type: 3}
+    facingYawOffset: 0
+  - level: 3
+    prefab: {fileID: 5877539347879254237, guid: 591137799ef70034f81cb5a8c63d6ec8, type: 3}
+    facingYawOffset: 0
+  - level: 4
+    prefab: {fileID: 3692422762486456143, guid: 0314a8172cf1fe94489aa976cde43d5c, type: 3}
+    facingYawOffset: 0
   - level: 5
     prefab: {fileID: 919132149155446097, guid: 109ccf93d63a5e7468c45da552ed700a, type: 3}
     facingYawOffset: 0
   instanceScale: 0.2
   maxCount: 0
-  missingLevelsNote: Models present for building levels 1, 5. No models for levels 2, 3, 4. Maximum building level NOT confirmed (levels above 5 unknown). Factory and Refinery are one building type. The L1 model folder is 'Level 1 Factory', the L5 folder 'Level 5 Refinery'.
+  missingLevelsNote: Models present for building levels 1, 2, 3, 4, 5. Maximum building level NOT confirmed (levels above 5 unknown). Factory and Refinery are one building type. The L1 model folder is 'Level 1 Factory', the L5 folder 'Level 5 Refinery'. L5 is the approved maximum Factory / Refinery level (Row 1 Box 3, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply.

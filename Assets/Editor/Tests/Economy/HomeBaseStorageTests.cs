@@ -156,21 +156,22 @@ namespace Ironveil.Economy.Tests
             BaseController b = NewBase("BASE_TANK_002", 80f);
             Assert.IsTrue(DebugOwnership.TryAssignToPlayer(b, out _));
             Assert.AreEqual(BaseController.PlayerOwnerId, b.OwnerId);
-            Assert.AreEqual(HC + 20_000, Cap(C), "home L1 + ordinary L1, recalculated");
+            Assert.AreEqual(HC + 30_000, Cap(C), "home L1 (normal + Factory L1 special) + ordinary L1, recalculated");
             Assert.IsTrue(DebugOwnership.TryReturnToNeutral(b, out _));
             Assert.AreEqual(BaseController.NeutralOwnerId, b.OwnerId);
-            Assert.AreEqual(HC + 10_000, Cap(C), "ordinary contribution removed");
+            Assert.AreEqual(HC + 20_000, Cap(C), "ordinary contribution removed");
             Assert.IsFalse(DebugOwnership.TryAssignToPlayer(null, out _));
         }
 
         // ------------------------------------------------------------ storage
 
         [Test]
-        public void HomeBaseL1_GetsTheNormalContributionOnly()
+        public void HomeBaseL1_GetsTheNormalContributionPlusTheL1SpecialBonus()
         {
             NewHomeBase();
-            AssertCaps(HC + 10_000, HI + 5_000, HA + 2_000, HF + 1_000);
-            Assert.IsFalse(ResourceStorageExpansion.LastCalculation.homeBaseBonusApplied);
+            AssertCaps(HC + 10_000 + 10_000, HI + 5_000 + 6_000, HA + 2_000 + 4_000, HF + 1_000 + 1_000);
+            Assert.IsTrue(ResourceStorageExpansion.LastCalculation.homeBaseBonusApplied, "Row 1 Box 3: the Home Factory bonus starts at L1");
+            Assert.AreEqual(1, ResourceStorageExpansion.LastCalculation.homeBaseFactoryLevel);
             Assert.AreEqual(PlayerHomeBase.HomeBaseId, ResourceStorageExpansion.LastCalculation.homeBaseId);
         }
 
@@ -182,7 +183,7 @@ namespace Ironveil.Economy.Tests
             AssertCaps(HC + 30_500 + 50_000, HI + 21_100 + 30_000, HA + 9_500 + 20_000, HF + 6_000 + 5_000);
             Assert.IsTrue(ResourceStorageExpansion.LastCalculation.homeBaseBonusApplied);
             SetRefinery(home, 1);
-            AssertCaps(HC + 10_000, HI + 5_000, HA + 2_000, HF + 1_000, "back to L1: special bonus gone");
+            AssertCaps(HC + 20_000, HI + 11_000, HA + 6_000, HF + 2_000, "back to L1: special bonus back to its L1 amount");
         }
 
         [Test]
@@ -244,17 +245,17 @@ namespace Ironveil.Economy.Tests
         public void Shrinking_PreservesExcess_Growing_ReplenishesImmediately()
         {
             BaseController home = NewHomeBase();
-            Assert.AreEqual(HC + 10_000, Cap(C));
+            Assert.AreEqual(HC + 20_000, Cap(C));
             Assert.AreEqual(1, _resources.Ledger.GetActiveCycleCount(C), "storage grew while full: refilling started without a spend");
             _resources.Tick(5f);
-            Assert.AreEqual(HC + 10_000, Bal(C), "filled to the new limit");
+            Assert.AreEqual(HC + 20_000, Bal(C), "filled to the new limit");
 
             SetRefinery(home, 0); // shrink below the balance
             Assert.AreEqual(HC, Cap(C));
-            Assert.AreEqual(HC + 10_000, Bal(C), "excess preserved");
+            Assert.AreEqual(HC + 20_000, Bal(C), "excess preserved");
             Assert.AreEqual(0, _resources.Ledger.GetActiveCycleCount(C), "no replenishment above the limit");
             _resources.Tick(60f);
-            Assert.AreEqual(HC + 10_000, Bal(C));
+            Assert.AreEqual(HC + 20_000, Bal(C));
             Assert.IsTrue(_resources.TrySpend(C, 50_000));
             Assert.AreEqual(1, _resources.Ledger.GetActiveCycleCount(C), "below the limit: replenishment resumes");
         }
@@ -304,6 +305,7 @@ namespace Ironveil.Economy.Tests
         {
             BaseController builder = NewBase("BUILDER");
             ResourceStorageExpansion.Detach();
+            builder.SetOwner(BaseController.PlayerOwnerId); // Flak construction needs a player-owned base (limits come from the pure calculation)
             ResourceStorageExpansion.Apply(_resources, ResourceStorageExpansion.Calculate(_config, TwoHundredWithHome()));
             AssertCaps(7_450_000, 5_150_000, 2_320_000, 1_305_000);
             for (int n = 3; n <= 27; n++)

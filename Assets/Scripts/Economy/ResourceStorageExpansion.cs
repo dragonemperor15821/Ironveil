@@ -14,19 +14,28 @@ namespace Ironveil.Economy
     ///   Aluminium        +2,000             +7,500             9,500
     ///   Fuel             +1,000             +5,000             6,000
     ///
-    /// Only L1 and L5 are defined. L2..L4 have no approved values and no models in FactoryRefinery.asset, so a
-    /// Factory / Refinery at any other level contributes nothing and is reported (never guessed).
+    /// Row 1 Box 3 (Factory upgrades L1..L5): only L1 and L5 have approved per-base values. L2..L4 contribute the
+    /// L1 amount (the highest approved value not above the level), so an upgrade never lowers storage and no new
+    /// per-base value is invented. Levels outside 1..5 contribute nothing and are reported.
     ///
-    /// Stage 8B: the player's designated Home Base (PlayerHomeBase) also gets a SPECIAL bonus, only while its
-    /// Factory / Refinery is at L5, on top of its normal L1 + L5 contribution:
-    ///   Concrete +50,000   Iron +30,000   Aluminium +20,000   Fuel +5,000
+    /// Stage 8B / Row 1 Box 3: the player's designated Home Base (PlayerHomeBase) also gets a SPECIAL bonus that grows
+    /// with its Factory / Refinery level, on top of its normal contribution (L5 = the full Stage 8B amounts):
+    ///   Factory level   Concrete   Iron     Aluminium   Fuel
+    ///   L1               10,000    6,000      4,000    1,000
+    ///   L2               20,000   12,000      8,000    2,000
+    ///   L3               30,000   18,000     12,000    3,000
+    ///   L4               40,000   24,000     16,000    4,000
+    ///   L5               50,000   30,000     20,000    5,000
     /// Ordinary owned bases never get it. Gold, Economy and Military storage are not affected. The starting storage
-    /// is the capacity in HomeBaseResourceConfig (maps with a Home Base).
+    /// is the capacity in HomeBaseResourceConfig (maps with a Home Base). Every recalculation rebuilds the totals
+    /// from the current Factory levels, so a bonus can never be added twice.
     /// </summary>
     public static class BaseStorageRules
     {
         public const int L1 = 1;
         public const int L5 = 5;
+        /// <summary>Highest Factory / Refinery level (BuildingUpgradeRules.FactoryMaxLevel).</summary>
+        public const int MaxLevel = 5;
 
         /// <summary>The resources whose storage grows with owned bases, in application order.</summary>
         public static readonly IReadOnlyList<ResourceType> Resources = new[]
@@ -34,8 +43,8 @@ namespace Ironveil.Economy
             ResourceType.Concrete, ResourceType.Iron, ResourceType.Aluminium, ResourceType.Fuel,
         };
 
-        /// <summary>True for the levels with approved values (L1, L5).</summary>
-        public static bool IsSupportedLevel(int level) => level == L1 || level == L5;
+        /// <summary>True for the Factory / Refinery levels that contribute storage (L1..L5).</summary>
+        public static bool IsSupportedLevel(int level) => level >= L1 && level <= MaxLevel;
 
         public static long L1Contribution(ResourceType resource)
         {
@@ -61,24 +70,43 @@ namespace Ironveil.Economy
             }
         }
 
-        /// <summary>Special Home Base bonus (Home Base with its Factory / Refinery at L5 only).</summary>
-        public static long HomeBaseL5Bonus(ResourceType resource)
+        /// <summary>Special Home Base bonus at Factory / Refinery L5 (the full amount).</summary>
+        public static long HomeBaseL5Bonus(ResourceType resource) => HomeBaseFactoryBonus(L5, resource);
+
+        /// <summary>Special Home Base bonus for its Factory / Refinery at <paramref name="level"/> (0 outside 1..5).</summary>
+        public static long HomeBaseFactoryBonus(int level, ResourceType resource)
         {
-            switch (resource)
+            switch (level)
             {
-                case ResourceType.Concrete: return 50_000;
-                case ResourceType.Iron: return 30_000;
-                case ResourceType.Aluminium: return 20_000;
-                case ResourceType.Fuel: return 5_000;
+                case 1: return HomeBonus(resource, 10_000, 6_000, 4_000, 1_000);
+                case 2: return HomeBonus(resource, 20_000, 12_000, 8_000, 2_000);
+                case 3: return HomeBonus(resource, 30_000, 18_000, 12_000, 3_000);
+                case 4: return HomeBonus(resource, 40_000, 24_000, 16_000, 4_000);
+                case 5: return HomeBonus(resource, 50_000, 30_000, 20_000, 5_000);
                 default: return 0;
             }
         }
 
-        /// <summary>Storage one base adds with a Factory / Refinery at <paramref name="level"/>; false (0) for an unsupported level.</summary>
+        private static long HomeBonus(ResourceType resource, long concrete, long iron, long aluminium, long fuel)
+        {
+            switch (resource)
+            {
+                case ResourceType.Concrete: return concrete;
+                case ResourceType.Iron: return iron;
+                case ResourceType.Aluminium: return aluminium;
+                case ResourceType.Fuel: return fuel;
+                default: return 0;
+            }
+        }
+
+        /// <summary>
+        /// Storage one base adds with a Factory / Refinery at <paramref name="level"/>: L1..L4 the L1 amount, L5 L1 + the
+        /// L5 bonus; false (0) outside 1..5.
+        /// </summary>
         public static bool TryGetContribution(int level, ResourceType resource, out long amount)
         {
-            if (level == L1) { amount = L1Contribution(resource); return true; }
             if (level == L5) { amount = L1Contribution(resource) + L5Bonus(resource); return true; }
+            if (IsSupportedLevel(level)) { amount = L1Contribution(resource); return true; }
             amount = 0;
             return false;
         }
@@ -131,8 +159,10 @@ namespace Ironveil.Economy
         public int missingIdCount;
         /// <summary>The Home Base counted (null when none is owned).</summary>
         public string homeBaseId;
-        /// <summary>True when the special Home Base L5 bonus is included.</summary>
+        /// <summary>True when the special Home Base Factory bonus is included (an owned Home Base with a Factory, L1..L5).</summary>
         public bool homeBaseBonusApplied;
+        /// <summary>Factory / Refinery level of the counted Home Base (0 when none is owned or it has no Factory).</summary>
+        public int homeBaseFactoryLevel;
         /// <summary>Further sources claiming to be the Home Base (ignored for the special bonus; at most one Home Base).</summary>
         public readonly List<string> extraHomeBaseIds = new List<string>();
 
@@ -155,7 +185,7 @@ namespace Ironveil.Economy
             var parts = new List<string>();
             foreach (ResourceType r in BaseStorageRules.Resources)
                 parts.Add($"{r} {TargetCapacity(r):N0}");
-            return $"{ContributingCount} owned bases ({l5Count} at L5{(homeBaseBonusApplied ? ", Home Base L5 bonus" : string.Empty)}): " + string.Join(", ", parts);
+            return $"{ContributingCount} owned bases ({l5Count} at L5{(homeBaseBonusApplied ? $", Home Base Factory L{homeBaseFactoryLevel} bonus" : string.Empty)}): " + string.Join(", ", parts);
         }
     }
 
@@ -313,15 +343,20 @@ namespace Ironveil.Economy
                 }
             }
 
-            // Special Home Base bonus: the one designated Home Base, owned, Factory / Refinery at L5.
+            // Special Home Base bonus: the one designated Home Base, owned, by its current Factory / Refinery level.
             foreach (KeyValuePair<string, BaseStorageSource> kv in byId)
             {
                 if (!kv.Value.isHomeBase) continue;
                 if (result.homeBaseId != null) { result.extraHomeBaseIds.Add(kv.Key); continue; }
                 result.homeBaseId = kv.Key;
-                if (kv.Value.refineryLevel != BaseStorageRules.L5) continue;
-                result.homeBaseBonusApplied = true;
-                foreach (ResourceType r in BaseStorageRules.Resources) result.Add(r, BaseStorageRules.HomeBaseL5Bonus(r));
+                result.homeBaseFactoryLevel = kv.Value.refineryLevel;
+                foreach (ResourceType r in BaseStorageRules.Resources)
+                {
+                    long bonus = BaseStorageRules.HomeBaseFactoryBonus(kv.Value.refineryLevel, r);
+                    if (bonus <= 0) continue;
+                    result.homeBaseBonusApplied = true;
+                    result.Add(r, bonus);
+                }
             }
             return result;
         }

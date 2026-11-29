@@ -95,6 +95,8 @@ public enum FlakUpgradeResult
     ReplacementFailed,
     /// <summary>The next upgrade exists but its Gold price is not approved yet (L3 -> L4, FlakUpgradeRules.GoldCostL3ToL4).</summary>
     PriceNotSet,
+    /// <summary>The base is not owned by the player (neutral or enemy): its Flaks cannot be upgraded.</summary>
+    NotOwned,
 }
 
 /// <summary>What an upgrade of one base would do right now (read-only; nothing is spent or changed).</summary>

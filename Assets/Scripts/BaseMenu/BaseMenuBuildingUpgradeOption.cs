@@ -1,0 +1,681 @@
+using System.Collections.Generic;
+using System.Text;
+using Ironveil.Economy;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Base Management Menu: Row 1, Boxes 3-6 - building upgrades (Box 3 Factory / Refinery, Box 4 Military
+/// Central, Box 5 Power Plant, Box 6 Base Command). One component per building, added by BaseMenuBootstrap
+/// next to BaseMenuView and configured with <see cref="Configure"/>; independent of Boxes 1 and 2.
+///
+/// Same interaction as Box 1 (BaseMenuFlakUpgradeOption):
+///   - the cell shows the selected base's CURRENT building level image; at the maximum level that image is
+///     dimmed with a MAX LEVEL badge and there is no upgrade action;
+///   - hovering shows a panel built from BuildingUpgrades.Evaluate: the NEXT level image, current / next level,
+///     the price, the player's resources and availability;
+///   - a click buys the upgrade through BuildingUpgrades.TryUpgrade, then the cell shows the new level.
+/// The menu holds no prices or level rules (BuildingUpgradeRules owns them) and never touches models itself.
+///
+/// Purchases are protected against stale and duplicate clicks exactly like Box 1: the click passes the level the
+/// cell was SHOWING as expectedCurrentLevel, a click for a base other than the one shown (or in the frame the shown
+/// base or level changed) buys nothing, and after a purchase further clicks on that base are ignored for a short
+/// guard time. Everything is refreshed from live state every frame.
+/// </summary>
+[DefaultExecutionOrder(1032)] // after BaseMenuView (1020) has positioned the panel
+[AddComponentMenu("")]
+public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
+{
+    public const string IconNamePrefix = "Building Upgrade Icon ";
+    public const string MaxBadgeNamePrefix = "Building Max Level Badge ";
+
+    /// <summary>Icon tint at the maximum level (the artwork stays visible but reads as unavailable).</summary>
+    public static readonly Color MaxLevelIconTint = BaseMenuFlakUpgradeOption.MaxLevelIconTint;
+
+    [SerializeField] private BuildingType buildingType = BuildingType.FactoryRefinery;
+    [SerializeField] private bool configured;
+
+    [Tooltip("Optional; when empty the config is loaded from Resources (BuildingUpgradeOptionConfig.ResourcePathFor).")]
+    [SerializeField] private BuildingUpgradeOptionConfig configOverride;
+
+    private BuildingUpgradeOptionConfig config;
+    private BaseMenuView view;
+    private BaseMenuCell cell;
+    private Image icon;
+    private RectTransform maxBadge;
+    private Text maxBadgeText;
+    private BaseMenuInfoPanel info;
+    private bool hovered;
+    private bool reportedMissing;
+    private readonly List<KeyValuePair<string, string>> rows = new List<KeyValuePair<string, string>>(10);
+
+    private ResourceManager subscribedResources;
+    private bool subscribedEvents;
+
+    private BaseController shownBase;
+    private int shownLevel;
+    private bool hasShown;
+    private int shownChangedFrame = -1;
+
+    private BaseController feedbackBase;
+    private string feedback;
+
+    private BaseController guardBase;
+    private float guardUntil;
+
+    private string shownKey;
+    private BaseController shownKeyBase;
+
+    public BuildingType BuildingType => buildingType;
+    public BuildingUpgradeOptionConfig Config => config;
+    public BaseMenuCell Cell => cell;
+    public Image Icon => icon;
+    public BaseMenuInfoPanel Info => info;
+    public RectTransform MaxBadge => maxBadge;
+    public Text MaxBadgeText => maxBadgeText;
+
+    /// <summary>The quote the cell and panel were last refreshed from.</summary>
+    public BuildingUpgradeQuote CurrentQuote { get; private set; }
+
+    /// <summary>The base the cell is showing (null when the menu has no base).</summary>
+    public BaseController ShownBase => hasShown ? shownBase : null;
+
+    /// <summary>The building level of <see cref="ShownBase"/> the cell is showing.</summary>
+    public int ShownLevel => shownLevel;
+
+    /// <summary>Result of the most recent click (Available when nothing has been clicked yet).</summary>
+    public BuildingUpgradeResult LastClickResult { get; private set; } = BuildingUpgradeResult.Available;
+
+    public string LastFeedback => feedback;
+
+    /// <summary>Selects the building this component shows (BaseMenuBootstrap calls it right after AddComponent).</summary>
+    public void Configure(BuildingType type, BuildingUpgradeOptionConfig overrideConfig = null)
+    {
+        if (configured && type == buildingType && overrideConfig == configOverride) return;
+        buildingType = type;
+        configOverride = overrideConfig;
+        configured = true;
+        config = null;
+        reportedMissing = false;
+        TryBind();
+    }
+
+    /// <summary>The option component for <paramref name="type"/> on <paramref name="host"/>, or null.</summary>
+    public static BaseMenuBuildingUpgradeOption Find(GameObject host, BuildingType type)
+    {
+        if (host == null) return null;
+        foreach (BaseMenuBuildingUpgradeOption option in host.GetComponents<BaseMenuBuildingUpgradeOption>())
+            if (option.configured && option.buildingType == type) return option;
+        return null;
+    }
+
+    private void OnEnable()
+    {
+        TryBind();
+        SubscribeEvents();
+    }
+
+    private void OnDisable()
+    {
+        Unbind();
+        UnsubscribeResources();
+        UnsubscribeEvents();
+        info?.Hide();
+    }
+
+    private void OnDestroy()
+    {
+        Unbind();
+        UnsubscribeResources();
+        UnsubscribeEvents();
+        info?.Destroy();
+        info = null;
+        DestroyUi(icon != null ? icon.gameObject : null);
+        DestroyUi(maxBadge != null ? maxBadge.gameObject : null);
+    }
+
+    private static void DestroyUi(GameObject go)
+    {
+        if (go == null) return;
+        if (Application.isPlaying) Destroy(go);
+        else DestroyImmediate(go);
+    }
+
+    // ------------------------------------------------------------------ binding
+
+    /// <summary>Finds the view, config and target cell; places the icon. Idempotent.</summary>
+    public bool TryBind()
+    {
+        if (!configured) return false;
+        if (config == null)
+        {
+            string path = BuildingUpgradeOptionConfig.ResourcePathFor(buildingType);
+            config = configOverride != null ? configOverride : path != null ? Resources.Load<BuildingUpgradeOptionConfig>(path) : null;
+        }
+
+        if (config == null || config.buildingType != buildingType || !config.HasCompleteArtwork())
+        {
+            if (!reportedMissing)
+            {
+                reportedMissing = true;
+                Debug.LogError($"BaseMenuBuildingUpgradeOption: config or artwork missing for {buildingType} " +
+                               $"(Resources/{BuildingUpgradeOptionConfig.ResourcePathFor(buildingType)}); its Row 1 box stays empty.", this);
+            }
+
+            config = null;
+            return false;
+        }
+
+        BaseMenuView target = GetComponent<BaseMenuView>();
+        if (target == null) target = BaseMenuView.Instance;
+        if (target == null || !target.IsBuilt) return false;
+
+        BaseMenuCell slot = target.GetSlot(config.row, config.column);
+        if (slot == null)
+        {
+            if (!reportedMissing)
+            {
+                reportedMissing = true;
+                Debug.LogError($"BaseMenuBuildingUpgradeOption: no menu slot at row {config.row}, column {config.column} ({buildingType}).", this);
+            }
+
+            return false;
+        }
+
+        if (view != target)
+        {
+            Unbind();
+            view = target;
+            view.CellHoverChanged += OnCellHoverChanged;
+            view.CellClicked += OnCellClicked;
+        }
+
+        if (cell != slot || icon == null)
+        {
+            cell = slot;
+            PlaceIcon();
+            hovered = cell.IsHovered;
+            shownKey = null;
+        }
+
+        if (info == null && view.Canvas != null) info = new BaseMenuInfoPanel(view.Canvas.transform);
+        return true;
+    }
+
+    private void Unbind()
+    {
+        if (view != null)
+        {
+            view.CellHoverChanged -= OnCellHoverChanged;
+            view.CellClicked -= OnCellClicked;
+        }
+
+        view = null;
+        hovered = false;
+    }
+
+    private void SubscribeEvents()
+    {
+        if (subscribedEvents) return;
+        BaseBuildingLevels.Changed += OnLevelsChanged;
+        BaseFlakDefence.Changed += OnDefenceChanged;
+        BuildingPlacement.Changed += OnBuildingChanged;
+        subscribedEvents = true;
+    }
+
+    private void UnsubscribeEvents()
+    {
+        if (!subscribedEvents) return;
+        BaseBuildingLevels.Changed -= OnLevelsChanged;
+        BaseFlakDefence.Changed -= OnDefenceChanged;
+        BuildingPlacement.Changed -= OnBuildingChanged;
+        subscribedEvents = false;
+    }
+
+    private void EnsureResourceSubscription()
+    {
+        ResourceManager current = ResourceManager.Instance;
+        if (ReferenceEquals(current, subscribedResources)) return;
+        UnsubscribeResources();
+        if (current == null) return;
+        current.ResourceChanged += OnResourceChanged;
+        current.CapacityChanged += OnCapacityChanged;
+        current.LedgerReset += OnLedgerReset;
+        subscribedResources = current;
+    }
+
+    private void UnsubscribeResources()
+    {
+        if (!ReferenceEquals(subscribedResources, null) && subscribedResources != null)
+        {
+            subscribedResources.ResourceChanged -= OnResourceChanged;
+            subscribedResources.CapacityChanged -= OnCapacityChanged;
+            subscribedResources.LedgerReset -= OnLedgerReset;
+        }
+
+        subscribedResources = null;
+    }
+
+    private void OnLevelsChanged(BaseBuildingLevels levels, BuildingType type)
+    {
+        if (type == buildingType) shownKey = null;
+    }
+
+    private void OnDefenceChanged(BaseFlakDefence changed) => shownKey = null;
+
+    private void OnBuildingChanged(BuildingSlot slot, BuildingType type)
+    {
+        if (type == buildingType) shownKey = null;
+    }
+
+    private void OnResourceChanged(ResourceChange change) => shownKey = null;
+
+    private void OnCapacityChanged(ResourceCapacityChange change) => shownKey = null;
+
+    private void OnLedgerReset() => shownKey = null;
+
+    private void PlaceIcon()
+    {
+        DestroyUi(icon != null ? icon.gameObject : null);
+        icon = null;
+
+        GameObject go = new GameObject(IconNamePrefix + buildingType, typeof(RectTransform));
+        go.layer = 5;
+        RectTransform rect = (RectTransform)go.transform;
+        rect.SetParent(cell.Content, false);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+
+        // Same padding rule as Boxes 1 and 2: a fraction of the cell height, as relative insets.
+        Rect px = view.Layout.GetSlotPixelRect(config.row, config.column);
+        float pad = Mathf.Clamp01(config.cellPadding);
+        float padX = px.width > 0f ? pad * px.height / px.width : 0f;
+        rect.anchorMin = new Vector2(padX, pad);
+        rect.anchorMax = new Vector2(1f - padX, 1f - pad);
+
+        icon = go.AddComponent<Image>();
+        icon.sprite = config.CellArtwork(BuildingUpgradeRules.StartingLevel);
+        icon.type = Image.Type.Simple;
+        icon.preserveAspect = true;
+        icon.color = Color.white;
+        icon.raycastTarget = false; // hover and clicks belong to the cell underneath
+
+        PlaceMaxBadge();
+    }
+
+    private void PlaceMaxBadge()
+    {
+        DestroyUi(maxBadge != null ? maxBadge.gameObject : null);
+        maxBadge = null;
+
+        GameObject root = new GameObject(MaxBadgeNamePrefix + buildingType, typeof(RectTransform));
+        root.layer = 5;
+        maxBadge = (RectTransform)root.transform;
+        maxBadge.SetParent(cell.Content, false);
+        maxBadge.anchorMin = new Vector2(0.04f, 0.04f);
+        maxBadge.anchorMax = new Vector2(0.96f, 0.30f);
+        maxBadge.offsetMin = Vector2.zero;
+        maxBadge.offsetMax = Vector2.zero;
+        Image back = root.AddComponent<Image>();
+        back.color = new Color(0.04f, 0.06f, 0.08f, 0.82f);
+        back.raycastTarget = false;
+
+        GameObject label = new GameObject("Label", typeof(RectTransform));
+        label.layer = 5;
+        RectTransform labelRect = (RectTransform)label.transform;
+        labelRect.SetParent(maxBadge, false);
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = new Vector2(2f, 0f);
+        labelRect.offsetMax = new Vector2(-2f, 0f);
+        maxBadgeText = label.AddComponent<Text>();
+        maxBadgeText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        maxBadgeText.alignment = TextAnchor.MiddleCenter;
+        maxBadgeText.color = BaseMenuInfoPanel.Gold;
+        maxBadgeText.fontStyle = FontStyle.Bold;
+        maxBadgeText.resizeTextForBestFit = true;
+        maxBadgeText.resizeTextMinSize = 6;
+        maxBadgeText.resizeTextMaxSize = 40;
+        maxBadgeText.raycastTarget = false;
+        maxBadgeText.text = !string.IsNullOrEmpty(config.maxLevelLabel) ? config.maxLevelLabel : "MAX LEVEL";
+        Outline outline = label.AddComponent<Outline>();
+        outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+
+        root.SetActive(false);
+    }
+
+    // ------------------------------------------------------------------ input
+
+    private void OnCellHoverChanged(BaseMenuCell changed, bool isHovered)
+    {
+        if (changed != cell) return;
+        hovered = isHovered;
+        Refresh(true);
+    }
+
+    private void OnCellClicked(BaseMenuView.CellClick click)
+    {
+        if (click.cell == null || click.cell != cell) return; // another box: not ours
+        HandleClick(click.selected);
+    }
+
+    /// <summary>
+    /// A click on the cell for the menu's base <paramref name="selected"/>. Buys the upgrade through
+    /// BuildingUpgrades.TryUpgrade when Evaluate allows it; otherwise only reports the status.
+    /// </summary>
+    public BuildingUpgradeResult HandleClick(BaseContext selected)
+    {
+        BaseController controller = selected != null && selected.Controller != null ? selected.Controller : null;
+        BuildingUpgradeQuote quote = BuildingUpgrades.Evaluate(controller, buildingType);
+        BuildingUpgradeResult result;
+
+        if (controller != null && ReferenceEquals(controller, guardBase) && Time.realtimeSinceStartup < guardUntil)
+        {
+            result = BuildingUpgradeResult.UpgradeInProgress; // a double click: ignored, the purchase message stays
+        }
+        else if (!hasShown || !ReferenceEquals(controller, shownBase) || Time.frameCount == shownChangedFrame)
+        {
+            result = BuildingUpgradeResult.LevelChanged;
+            SetFeedback(controller, "The menu was still showing another base; nothing was bought.");
+        }
+        else if (!quote.CanUpgrade)
+        {
+            result = quote.status;
+            SetFeedback(controller, StatusText(quote));
+        }
+        else
+        {
+            result = BuildingUpgrades.TryUpgrade(controller, buildingType, shownLevel);
+            switch (result)
+            {
+                case BuildingUpgradeResult.Upgraded:
+                    guardBase = controller;
+                    guardUntil = Time.realtimeSinceStartup + (config != null ? config.clickGuardSeconds : 0f);
+                    SetFeedback(controller, $"Upgraded {Name(config)} to L{quote.nextLevel} for {CostText(quote.cost)}.");
+                    break;
+                case BuildingUpgradeResult.LevelChanged:
+                    SetFeedback(controller, $"This base's {Name(config)} level had already changed; nothing was bought.");
+                    break;
+                default:
+                    BuildingUpgradeQuote after = BuildingUpgrades.Evaluate(controller, buildingType);
+                    after.status = result;
+                    SetFeedback(controller, "Upgrade failed: " + StatusText(after) + " Nothing was spent.");
+                    break;
+            }
+        }
+
+        LastClickResult = result;
+        Refresh(true);
+        return result;
+    }
+
+    private void SetFeedback(BaseController controller, string text)
+    {
+        feedbackBase = controller;
+        feedback = text;
+    }
+
+    // ------------------------------------------------------------------ refresh
+
+    private void LateUpdate()
+    {
+        if (view == null || icon == null) TryBind();
+        EnsureResourceSubscription();
+        Refresh(false);
+    }
+
+    /// <summary>
+    /// Re-reads the selected base and its upgrade quote; updates the cell artwork and shows, refreshes or hides
+    /// the hover panel. Tests call it directly.
+    /// </summary>
+    public void Refresh(bool force)
+    {
+        if (config == null || cell == null || icon == null || view == null) return;
+
+        BaseMenuController controller = BaseMenuController.Instance;
+        BaseContext selected = controller != null ? controller.SelectedContext : null;
+        BaseController selectedBase = selected != null && selected.Controller != null ? selected.Controller : null;
+        BuildingUpgradeQuote quote = BuildingUpgrades.Evaluate(selectedBase, buildingType);
+        CurrentQuote = quote;
+
+        Sprite art = config.CellArtwork(quote.currentLevel);
+        if (art != null && icon.sprite != art) icon.sprite = art;
+        bool atMax = IsMaxLevelState(quote);
+        Color tint = atMax ? MaxLevelIconTint : Color.white;
+        if (icon.color != tint) icon.color = tint;
+        if (maxBadge != null && maxBadge.gameObject.activeSelf != atMax) maxBadge.gameObject.SetActive(atMax);
+
+        if (!ReferenceEquals(selectedBase, shownBase) && !ReferenceEquals(feedbackBase, selectedBase))
+        {
+            feedback = null; // feedback belongs to the base it was made on
+            feedbackBase = null;
+        }
+
+        if (!ReferenceEquals(selectedBase, shownBase) || quote.currentLevel != shownLevel) shownChangedFrame = Time.frameCount;
+        shownBase = selectedBase;
+        shownLevel = quote.currentLevel;
+        hasShown = selectedBase != null;
+
+        if (info == null) return;
+
+        bool visible = hovered && view.IsShown && cell.IsHovered;
+        if (!visible)
+        {
+            info.Hide();
+            shownKey = null;
+            return;
+        }
+
+        Rect panel = view.PanelScreenRect;
+        Vector2 screen = view.ScreenSize;
+        string key = $"{selected?.BaseId}|{quote.status}|{quote.currentLevel}|{quote.goldBalance}|{quote.concreteBalance}|{quote.ironBalance}|" +
+                     $"{quote.aluminiumBalance}|{quote.concreteCapacity}|{quote.ironCapacity}|{quote.aluminiumCapacity}|{feedback}|{panel}|{screen}";
+        if (!force && info.IsShown && key == shownKey && ReferenceEquals(selectedBase, shownKeyBase)) return;
+
+        string shownFeedback = ReferenceEquals(feedbackBase, selectedBase) ? feedback : null;
+        bool isHome = selectedBase != null && PlayerHomeBase.IsHomeBase(selectedBase);
+        info.Show(BuildContent(config, quote, selected != null ? selected.BaseName : null, selected != null ? selected.BaseId : null,
+            isHome, shownFeedback, rows), CellScreenRect(), panel, screen, BaseMenuFlakUpgradeOption.InfoWidth(panel.height));
+        shownKey = key;
+        shownKeyBase = selectedBase;
+    }
+
+    /// <summary>The target cell's rectangle in screen pixels (bottom-left origin).</summary>
+    public Rect CellScreenRect()
+    {
+        Rect panel = view.PanelScreenRect;
+        Rect px = view.Layout.GetSlotPixelRect(config.row, config.column);
+        Vector2 art = view.Layout.artworkSize;
+        float sx = panel.width / Mathf.Max(1f, art.x);
+        float sy = panel.height / Mathf.Max(1f, art.y);
+        return new Rect(panel.x + px.xMin * sx, panel.y + (art.y - px.yMax) * sy, px.width * sx, px.height * sy);
+    }
+
+    // ------------------------------------------------------------------ content (pure)
+
+    /// <summary>Thousands-separated amount, culture independent (same format as the resource HUD).</summary>
+    private static string N(long value) => ResourceHudFormat.Amount(value);
+
+    private static string Name(BuildingUpgradeOptionConfig c) => c != null && !string.IsNullOrEmpty(c.displayName) ? c.displayName : "building";
+
+    /// <summary>True when the quote's building exists and is at its maximum level (MAX LEVEL badge, no action). Pure.</summary>
+    public static bool IsMaxLevelState(BuildingUpgradeQuote q)
+    {
+        return q.status != BuildingUpgradeResult.InvalidBase && q.status != BuildingUpgradeResult.NotInitialised &&
+               q.status != BuildingUpgradeResult.NotUpgradable && q.maxLevel > 0 && q.currentLevel >= q.maxLevel;
+    }
+
+    /// <summary>"5 Gold" or "1,250,000 Concrete, 850,000 Iron, 390,000 Aluminium, 98,000 Fuel". Pure.</summary>
+    public static string CostText(BuildingUpgradeCost cost)
+    {
+        var sb = new StringBuilder();
+        foreach (KeyValuePair<ResourceType, long> amount in cost.Amounts())
+        {
+            if (sb.Length > 0) sb.Append(", ");
+            sb.Append(N(amount.Value)).Append(' ').Append(amount.Key);
+        }
+
+        return sb.Length > 0 ? sb.ToString() : "-";
+    }
+
+    private static string AmountsText(List<KeyValuePair<ResourceType, long>> amounts)
+    {
+        var sb = new StringBuilder();
+        if (amounts == null) return string.Empty;
+        foreach (KeyValuePair<ResourceType, long> a in amounts)
+        {
+            if (sb.Length > 0) sb.Append(", ");
+            sb.Append(N(a.Value)).Append(' ').Append(a.Key);
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>One-line availability / status for a quote. Pure; used by tests.</summary>
+    public static string StatusText(BuildingUpgradeQuote q)
+    {
+        switch (q.status)
+        {
+            case BuildingUpgradeResult.Available: return "Available: click to upgrade.";
+            case BuildingUpgradeResult.Upgraded: return "Upgraded.";
+            case BuildingUpgradeResult.InsufficientGold:
+                return $"Not enough Gold: {N(q.cost.gold)} needed, {N(q.goldBalance)} available ({N(q.cost.gold - q.goldBalance)} short).";
+            case BuildingUpgradeResult.InsufficientResources: return $"Not enough resources: {AmountsText(q.missing)} short.";
+            case BuildingUpgradeResult.StorageInsufficient:
+                return $"Storage too small: the price exceeds your storage limit by {AmountsText(q.exceedsStorage)}. Capture more bases to expand storage.";
+            case BuildingUpgradeResult.InvalidBase: return "Base destroyed: it no longer exists.";
+            case BuildingUpgradeResult.BaseDestroyed: return "Base destroyed: it has no surviving Flak turrets.";
+            case BuildingUpgradeResult.NotOwned: return "Unavailable: you do not control this base. Capture it to upgrade its buildings.";
+            case BuildingUpgradeResult.NotInitialised: return "Unavailable: this base has no building slots.";
+            case BuildingUpgradeResult.NotUpgradable: return "Unavailable: this building cannot be upgraded.";
+            case BuildingUpgradeResult.BuildingMissing: return "Unavailable: the building is not standing on this base.";
+            case BuildingUpgradeResult.AtMaximumLevel: return "MAX LEVEL: no further upgrade.";
+            case BuildingUpgradeResult.ModelMissing: return $"Unavailable: no L{q.nextLevel} model is configured.";
+            case BuildingUpgradeResult.NoResourceSystem: return "Unavailable: the resource system is not running.";
+            case BuildingUpgradeResult.UpgradeInProgress: return "An upgrade on this base is in progress.";
+            case BuildingUpgradeResult.LevelChanged: return "This building's level has changed.";
+            case BuildingUpgradeResult.SpendFailed: return "The resources could not be spent.";
+            case BuildingUpgradeResult.ReplacementFailed: return "The building could not be replaced; everything was restored.";
+            default: return q.status.ToString();
+        }
+    }
+
+    /// <summary>Short availability value for the hover panel's two-column row. Pure; used by tests.</summary>
+    public static string AvailabilityText(BuildingUpgradeQuote q)
+    {
+        switch (q.status)
+        {
+            case BuildingUpgradeResult.Available: return "Click to upgrade";
+            case BuildingUpgradeResult.InsufficientGold: return $"Need {N(q.cost.gold - q.goldBalance)} more Gold";
+            case BuildingUpgradeResult.InsufficientResources: return "Not enough resources";
+            case BuildingUpgradeResult.StorageInsufficient: return "Needs more storage";
+            case BuildingUpgradeResult.InvalidBase:
+            case BuildingUpgradeResult.BaseDestroyed: return "Base destroyed";
+            case BuildingUpgradeResult.AtMaximumLevel: return "MAX LEVEL";
+            case BuildingUpgradeResult.ModelMissing: return "Model missing";
+            case BuildingUpgradeResult.BuildingMissing: return "Building missing";
+            case BuildingUpgradeResult.NotOwned: return "Not your base";
+            case BuildingUpgradeResult.UpgradeInProgress: return "In progress";
+            default: return "Unavailable";
+        }
+    }
+
+    /// <summary>Hover text for a quote. Pure; used by tests.</summary>
+    public static BaseMenuInfoPanel.Content BuildContent(BuildingUpgradeOptionConfig config, BuildingUpgradeQuote q, string baseName,
+        string baseId, bool isHomeBase, string feedback, List<KeyValuePair<string, string>> rowBuffer)
+    {
+        rowBuffer.Clear();
+        string name = Name(config);
+        string upper = name.ToUpperInvariant();
+        string identity = string.IsNullOrEmpty(baseName) ? baseId
+            : string.IsNullOrEmpty(baseId) ? baseName
+            : $"{baseName} ({baseId})";
+        string footer = identity ?? string.Empty;
+        if (!string.IsNullOrEmpty(feedback)) footer = string.IsNullOrEmpty(footer) ? feedback : feedback + "\n" + footer;
+
+        var content = new BaseMenuInfoPanel.Content
+        {
+            preview = config != null ? config.PreviewArtwork(q.currentLevel) : null,
+            rows = rowBuffer,
+            footer = footer
+        };
+
+        bool hasBase = q.status != BuildingUpgradeResult.InvalidBase && q.status != BuildingUpgradeResult.NotInitialised &&
+                       q.status != BuildingUpgradeResult.NotUpgradable;
+        switch (q.status)
+        {
+            case BuildingUpgradeResult.InvalidBase:
+                content.title = string.IsNullOrEmpty(baseId) ? "NO BASE SELECTED" : "BASE DESTROYED";
+                content.description = string.IsNullOrEmpty(baseId) ? $"Open the menu on a base to upgrade its {name}." : "This base no longer exists.";
+                break;
+            case BuildingUpgradeResult.BaseDestroyed:
+                content.title = "BASE DESTROYED";
+                content.description = "This base has no surviving Flak turrets; its buildings cannot be upgraded.";
+                break;
+            case BuildingUpgradeResult.NotInitialised:
+            case BuildingUpgradeResult.NotUpgradable:
+            case BuildingUpgradeResult.ModelMissing:
+            case BuildingUpgradeResult.NoResourceSystem:
+            case BuildingUpgradeResult.BuildingMissing:
+            case BuildingUpgradeResult.NotOwned:
+                content.title = $"{upper} UPGRADE UNAVAILABLE";
+                content.description = StatusText(q);
+                break;
+            case BuildingUpgradeResult.AtMaximumLevel:
+                content.title = $"{upper} AT MAX LEVEL";
+                content.description = $"The {name} on this base is at L{q.currentLevel}, the highest level. No further upgrade is available.";
+                break;
+            default:
+                content.title = $"UPGRADE {upper} TO L{q.nextLevel}";
+                content.description = config != null ? config.description : string.Empty;
+                if (q.status != BuildingUpgradeResult.Available)
+                {
+                    string reason = StatusText(q);
+                    content.description = string.IsNullOrEmpty(content.description) ? reason : content.description + "\n" + reason;
+                }
+
+                break;
+        }
+
+        if (hasBase && !q.hasModel && q.type != BuildingType.FactoryRefinery && q.status != BuildingUpgradeResult.BaseDestroyed &&
+            q.status != BuildingUpgradeResult.NotOwned)
+        {
+            const string note = "Not yet built on this base: its level is tracked and applies when it is.";
+            content.description = string.IsNullOrEmpty(content.description) ? note : content.description + "\n" + note;
+        }
+
+        if (hasBase) rowBuffer.Add(new KeyValuePair<string, string>("Current level", $"L{q.currentLevel} of {q.maxLevel}"));
+        if (IsMaxLevelState(q))
+        {
+            rowBuffer.Add(new KeyValuePair<string, string>("Next level", "MAX LEVEL"));
+        }
+        else if (hasBase && q.nextLevel > 0 && q.status != BuildingUpgradeResult.NotOwned)
+        {
+            rowBuffer.Add(new KeyValuePair<string, string>("Next level", "L" + q.nextLevel));
+            if (q.cost.IsGoldOnly)
+            {
+                rowBuffer.Add(new KeyValuePair<string, string>("Cost", $"{N(q.cost.gold)} Gold"));
+            }
+            else
+            {
+                foreach (KeyValuePair<ResourceType, long> amount in q.cost.Amounts())
+                    rowBuffer.Add(new KeyValuePair<string, string>(amount.Key.ToString(), $"{N(amount.Value)} (you {N(q.Balance(amount.Key))} / {N(q.Capacity(amount.Key))})"));
+            }
+
+            if (q.type == BuildingType.FactoryRefinery && isHomeBase)
+            {
+                rowBuffer.Add(new KeyValuePair<string, string>("Home storage bonus",
+                    $"+{N(BaseStorageRules.HomeBaseFactoryBonus(q.nextLevel, ResourceType.Concrete))} C, " +
+                    $"+{N(BaseStorageRules.HomeBaseFactoryBonus(q.nextLevel, ResourceType.Iron))} I, " +
+                    $"+{N(BaseStorageRules.HomeBaseFactoryBonus(q.nextLevel, ResourceType.Aluminium))} A, " +
+                    $"+{N(BaseStorageRules.HomeBaseFactoryBonus(q.nextLevel, ResourceType.Fuel))} F"));
+            }
+        }
+
+        if (q.cost.IsGoldOnly || q.type != BuildingType.FactoryRefinery)
+            rowBuffer.Add(new KeyValuePair<string, string>("Your Gold", q.status == BuildingUpgradeResult.NoResourceSystem ? "unavailable" : N(q.goldBalance)));
+        rowBuffer.Add(new KeyValuePair<string, string>("Availability", AvailabilityText(q)));
+        return content;
+    }
+}

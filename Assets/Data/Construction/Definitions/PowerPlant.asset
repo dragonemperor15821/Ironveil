@@ -18,9 +18,33 @@ MonoBehaviour:
   - level: 1
     prefab: {fileID: 6880327531696728804, guid: fd4e6ac1b08b80b49a3d6f562e19bf91, type: 3}
     facingYawOffset: 0
+  - level: 2
+    prefab: {fileID: 6538666278668254257, guid: ee7fa6ddac1d6a6439276a306ed01a80, type: 3}
+    facingYawOffset: 0
+  - level: 3
+    prefab: {fileID: 1433072060687469858, guid: 61c9757609823b744b880df341384578, type: 3}
+    facingYawOffset: 0
+  - level: 4
+    prefab: {fileID: 546304454403572705, guid: e65fdcdba70a6ba4384390cae57d35d7, type: 3}
+    facingYawOffset: 0
+  - level: 5
+    prefab: {fileID: 1099450228977983978, guid: ebdbfc0094258f342bfb11cdb225c095, type: 3}
+    facingYawOffset: 0
+  - level: 6
+    prefab: {fileID: 5670575100543549840, guid: a569b4d477eb9fc40aec340ef18cd7ff, type: 3}
+    facingYawOffset: 0
+  - level: 7
+    prefab: {fileID: 1363469419442193241, guid: aad72eafa2151874bb640a104d3560f8, type: 3}
+    facingYawOffset: 0
+  - level: 8
+    prefab: {fileID: 6455298736661579465, guid: 51034ef060562cc44afa9ed1d8bb6aab, type: 3}
+    facingYawOffset: 0
+  - level: 9
+    prefab: {fileID: 4680758876285503358, guid: 0fc050a61b46812419b372de4fe52f1a, type: 3}
+    facingYawOffset: 0
   - level: 10
     prefab: {fileID: 919132149155446097, guid: 9f12635f7ed1d5844a67f986c9865122, type: 3}
     facingYawOffset: 0
   instanceScale: 0.2
   maxCount: 0
-  missingLevelsNote: Models present for building levels 1, 10. No models for levels 2, 3, 4, 5, 6, 7, 8, 9. Maximum building level NOT confirmed (levels above 10 unknown).
+  missingLevelsNote: Models present for building levels 1, 2, 3, 4, 5, 6, 7, 8, 9, 10. Maximum building level NOT confirmed (levels above 10 unknown). L10 is the approved maximum Power Plant level (Row 1 Box 5, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply.

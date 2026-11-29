@@ -128,6 +128,9 @@ namespace Ironveil.BaseMenu.Tests
 
             BaseController a = bases[0], b = bases[1];
             BaseFlakDefence da = a.GetComponent<BaseFlakDefence>(), db = b.GetComponent<BaseFlakDefence>();
+            // Flak construction needs a player-owned base: capture both (existing debug ownership API; time is frozen).
+            Assert.IsTrue(DebugOwnership.TryAssignToPlayer(a, out string ownError), ownError);
+            Assert.IsTrue(DebugOwnership.TryAssignToPlayer(b, out ownError), ownError);
             List<string> order = da.Layout.InConstructionOrder().Select(p => p.slotId).ToList();
             Sprite box2Art = _build.Icon.sprite;
 

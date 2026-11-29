@@ -180,6 +180,8 @@ public enum FlakConstructionResult
     StorageInsufficient,
     /// <summary>#2 is a conditional rebuild: only when the base is down to exactly one Flak with nothing queued.</summary>
     RebuildNotEligible,
+    /// <summary>The base is not owned by the player (neutral or enemy): no turret can be built there.</summary>
+    NotOwned,
 }
 
 /// <summary>What starting a Flak construction on one base would do right now (read-only).</summary>

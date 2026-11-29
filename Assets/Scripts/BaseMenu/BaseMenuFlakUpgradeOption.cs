@@ -541,6 +541,7 @@ public sealed class BaseMenuFlakUpgradeOption : MonoBehaviour
             case FlakUpgradeResult.SpendFailed: return "The Gold could not be spent.";
             case FlakUpgradeResult.ReplacementFailed: return "The Flaks could not be replaced; everything was restored.";
             case FlakUpgradeResult.PriceNotSet: return $"Unavailable: the Gold price of the L{q.currentLevel} -> L{q.nextLevel} upgrade has not been approved yet.";
+            case FlakUpgradeResult.NotOwned: return "Unavailable: you do not control this base. Capture it to upgrade its Flaks.";
             default: return q.status.ToString();
         }
     }
@@ -558,6 +559,7 @@ public sealed class BaseMenuFlakUpgradeOption : MonoBehaviour
             case FlakUpgradeResult.ModelMissing: return "Model missing";
             case FlakUpgradeResult.PriceNotSet: return "Price not set";
             case FlakUpgradeResult.UpgradeInProgress: return "In progress";
+            case FlakUpgradeResult.NotOwned: return "Not your base";
             default: return "Unavailable";
         }
     }
@@ -594,6 +596,7 @@ public sealed class BaseMenuFlakUpgradeOption : MonoBehaviour
             case FlakUpgradeResult.NotInitialised:
             case FlakUpgradeResult.ModelMissing:
             case FlakUpgradeResult.NoResourceSystem:
+            case FlakUpgradeResult.NotOwned:
                 content.title = "FLAK UPGRADE UNAVAILABLE";
                 content.description = StatusText(q);
                 break;
@@ -619,7 +622,7 @@ public sealed class BaseMenuFlakUpgradeOption : MonoBehaviour
         {
             rowBuffer.Add(new KeyValuePair<string, string>("Next level", "MAX LEVEL"));
         }
-        else if (hasBase && q.nextLevel > 0)
+        else if (hasBase && q.nextLevel > 0 && q.status != FlakUpgradeResult.NotOwned) // no offer on a base the player does not own
         {
             rowBuffer.Add(new KeyValuePair<string, string>("Next level", "L" + q.nextLevel));
             rowBuffer.Add(new KeyValuePair<string, string>("Cost", CostText(q)));

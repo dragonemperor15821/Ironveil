@@ -107,7 +107,7 @@ namespace Ironveil.Economy.Tests
         // ------------------------------------------------------------ 0. rules
 
         [Test]
-        public void Rules_ApprovedL1AndL5Values_NoIntermediateLevels()
+        public void Rules_ApprovedL1AndL5Values_IntermediateLevelsKeepL1()
         {
             Assert.AreEqual(10_000, BaseStorageRules.L1Contribution(C)); Assert.AreEqual(20_500, BaseStorageRules.L5Bonus(C));
             Assert.AreEqual(5_000, BaseStorageRules.L1Contribution(I)); Assert.AreEqual(16_100, BaseStorageRules.L5Bonus(I));
@@ -116,13 +116,15 @@ namespace Ironveil.Economy.Tests
             Assert.AreEqual(0, BaseStorageRules.L1Contribution(ResourceType.Gold));
             Assert.AreEqual(0, BaseStorageRules.L5Bonus(ResourceType.Gold));
             Assert.IsTrue(BaseStorageRules.TryGetContribution(5, C, out long l5)); Assert.AreEqual(30_500, l5, "L5 = L1 + bonus");
+            // Row 1 Box 3: L2..L4 (now real Factory levels) keep the approved L1 amount; no new per-base value is invented.
             for (int level = 2; level <= 4; level++)
             {
-                Assert.IsFalse(BaseStorageRules.TryGetContribution(level, C, out long none), "L" + level);
-                Assert.AreEqual(0, none);
+                Assert.IsTrue(BaseStorageRules.TryGetContribution(level, C, out long kept), "L" + level);
+                Assert.AreEqual(10_000, kept, "L" + level);
             }
+            Assert.IsFalse(BaseStorageRules.TryGetContribution(0, C, out _));
             Assert.IsFalse(BaseStorageRules.TryGetContribution(6, C, out _));
-            CollectionAssert.AreEqual(new[] { 1, 5 }, _refinery.Levels.Select(l => l.level).ToArray(), "FactoryRefinery.asset has models for L1 and L5 only");
+            CollectionAssert.AreEqual(new[] { 1, 2, 3, 4, 5 }, _refinery.Levels.Select(l => l.level).ToArray(), "FactoryRefinery.asset has models for L1..L5");
         }
 
         // ------------------------------------------------------------ 1-4. contributions
@@ -225,15 +227,16 @@ namespace Ironveil.Economy.Tests
         }
 
         [Test]
-        public void IntermediateLevels_CannotBePlaced_AndWouldContributeNothing()
+        public void IntermediateLevels_ContributeTheL1Amount_OutOfRangeLevelsNothing()
         {
             BaseController b = NewBase("B1");
-            BuildingPlacement.Remove(RefinerySlot(b));
-            Assert.IsNull(BuildingPlacement.Place(RefinerySlot(b), _refinery, 3), "no L3 model exists");
-            StorageCalculation calc = ResourceStorageExpansion.Calculate(_config, new[] { new BaseStorageSource("X", true, 3) });
-            Assert.AreEqual(0, calc.ContributingCount);
-            CollectionAssert.AreEqual(new[] { "X" }, calc.unsupportedLevel);
-            Assert.AreEqual(HC, calc.TargetCapacity(C));
+            b.SetOwner(BaseController.PlayerOwnerId);
+            SetRefinery(b, 3);
+            AssertCaps(HC + 10_000, HI + 5_000, HA + 2_000, HF + 1_000, "ordinary base Factory L3 = L1 amount");
+            StorageCalculation calc = ResourceStorageExpansion.Calculate(_config, new[] { new BaseStorageSource("X", true, 3), new BaseStorageSource("Y", true, 7) });
+            Assert.AreEqual(1, calc.ContributingCount);
+            CollectionAssert.AreEqual(new[] { "Y" }, calc.unsupportedLevel);
+            Assert.AreEqual(HC + 10_000, calc.TargetCapacity(C));
         }
 
         // ------------------------------------------------------------ 10. duplicates
@@ -346,6 +349,8 @@ namespace Ironveil.Economy.Tests
         public void Recalculation_PreservesBalancesCyclesAndConstructionQueues()
         {
             BaseController b = NewBase("B1");
+            b.SetOwner(BaseController.PlayerOwnerId); // Flak construction needs a player-owned base
+            _resources.Tick(5f); // refill to the grown limit, so the snapshot below starts from a settled ledger
             Assert.AreEqual(FlakConstructionResult.Started, BaseConstruction.TryStartFlakConstruction(b, _flak, _resources));
             _resources.Tick(2f);
             var balances = BaseStorageRules.Resources.Select(Bal).ToArray();
@@ -476,6 +481,7 @@ namespace Ironveil.Economy.Tests
         {
             BaseController b = NewBase("BUILDER");
             ResourceStorageExpansion.Detach(); // drive the limits from the pure calculation only
+            b.SetOwner(BaseController.PlayerOwnerId); // Flak construction needs a player-owned base
             ResourceStorageExpansion.Apply(_resources, ResourceStorageExpansion.Calculate(_config, Owned(200, 0)));
             AssertCaps(7_400_000, 5_120_000, 2_300_000, 1_300_000);
 

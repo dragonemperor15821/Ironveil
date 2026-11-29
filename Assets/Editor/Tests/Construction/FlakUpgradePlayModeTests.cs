@@ -64,6 +64,8 @@ namespace Ironveil.Construction.Tests
                 BaseController a = controllers[0];
                 BaseController b = controllers[1];
                 BaseFlakDefence da = a.GetComponent<BaseFlakDefence>(), db = b.GetComponent<BaseFlakDefence>();
+                // Flak purchases need a player-owned base: capture A (existing debug ownership API). B stays neutral.
+                Assert.IsTrue(DebugOwnership.TryAssignToPlayer(a, out string ownError), ownError);
 
                 Assert.IsNotNull(BaseConstruction.TryConstructFlak(a), "third Flak on the real terrain");
                 var before = da.Layout.InConstructionOrder().Select(p => da.GetSlot(p.slotId)).Where(s => s.IsOccupied)

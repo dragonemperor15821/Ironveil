@@ -232,7 +232,7 @@ MonoBehaviour:
   slotId: PowerPlant
   acceptedTypes: 02000000i
   instanceScale: 0.2
-  reservedFootprint: {x: 0.1818848, y: 0.1512574}
+  reservedFootprint: {x: 0.1818848, y: 0.18277596}
   groundOnTerrain: 0
   hasFoundationSupport: 1
   occupant: {fileID: 0}
@@ -656,7 +656,7 @@ MonoBehaviour:
   slotId: FactoryRefinery
   acceptedTypes: 03000000i
   instanceScale: 0.2
-  reservedFootprint: {x: 0.19228517, y: 0.20000009}
+  reservedFootprint: {x: 0.2, y: 0.20000009}
   groundOnTerrain: 0
   hasFoundationSupport: 1
   occupant: {fileID: 0}
@@ -1862,7 +1862,7 @@ MonoBehaviour:
   slotId: MilitaryCentral
   acceptedTypes: 01000000i
   instanceScale: 0.2
-  reservedFootprint: {x: 0.2, y: 0.19910896}
+  reservedFootprint: {x: 0.20000003, y: 0.20000009}
   groundOnTerrain: 0
   hasFoundationSupport: 1
   occupant: {fileID: 0}

@@ -108,6 +108,15 @@ public sealed class BaseMenuBootstrap : MonoBehaviour
         {
             gameObject.AddComponent<BaseMenuFlakUpgradeOption>();
         }
+
+        // Row 1, Boxes 3-6: Factory / Refinery, Military Central, Power Plant, Base Command upgrades (one each).
+        foreach (BuildingType type in BuildingUpgradeRules.UpgradableTypes)
+        {
+            if (BaseMenuBuildingUpgradeOption.Find(gameObject, type) == null)
+            {
+                gameObject.AddComponent<BaseMenuBuildingUpgradeOption>().Configure(type);
+            }
+        }
     }
 
     private void Start()

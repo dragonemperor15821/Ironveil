@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b79c2df89f4846cb9eb65913096b9703, type: 3}
+  m_Name: IronveilPowerPlantUpgradeOption
+  m_EditorClassIdentifier: 
+  buildingType: 2
+  displayName: Power Plant
+  artwork:
+  - level: 1
+    sprite: {fileID: 21300000, guid: 951f95947fef48bdb04f051f977e9921, type: 3}
+  - level: 2
+    sprite: {fileID: 21300000, guid: ab171b569e6a46f5aa90a1b7acca72f3, type: 3}
+  - level: 3
+    sprite: {fileID: 21300000, guid: 2c744aa897d94ee88cee040f8ac3b6af, type: 3}
+  - level: 4
+    sprite: {fileID: 21300000, guid: 5214128e4b584d60aae4879efd4baafd, type: 3}
+  - level: 5
+    sprite: {fileID: 21300000, guid: 3119a3d7bb324b9f8970d1b3e1f678ab, type: 3}
+  - level: 6
+    sprite: {fileID: 21300000, guid: 16a87318702c4ca4ad73122f49fb131b, type: 3}
+  - level: 7
+    sprite: {fileID: 21300000, guid: 25814dfd752144f1920450ab2e7476d7, type: 3}
+  - level: 8
+    sprite: {fileID: 21300000, guid: cecca10eae2b4b27bda3c93a46362b9f, type: 3}
+  - level: 9
+    sprite: {fileID: 21300000, guid: ae03164ca3054af197c2e3b8bd458055, type: 3}
+  - level: 10
+    sprite: {fileID: 21300000, guid: 801dce212c7d4932a3672d496293480a, type: 3}
+  maxLevelLabel: MAX LEVEL
+  row: 0
+  column: 4
+  cellPadding: 0.08
+  clickGuardSeconds: 0.35
+  description: 'Upgrade this base''s Power Plant to the next level for a fixed Gold price.'

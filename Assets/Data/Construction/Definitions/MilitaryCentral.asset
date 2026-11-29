@@ -18,9 +18,33 @@ MonoBehaviour:
   - level: 1
     prefab: {fileID: 2221946586050731148, guid: 43426e42f879f474dadddaddeb57edcb, type: 3}
     facingYawOffset: 0
+  - level: 2
+    prefab: {fileID: 6039431856560578997, guid: 6fd4951273d50c44fa95834502f616d5, type: 3}
+    facingYawOffset: 0
+  - level: 3
+    prefab: {fileID: 3606957381386201162, guid: 591590bf7eae09e42bbe3d9f99c63f8b, type: 3}
+    facingYawOffset: 0
+  - level: 4
+    prefab: {fileID: 575157576405867418, guid: a4968bddf1e3fd24d9c9be6fe88ae61c, type: 3}
+    facingYawOffset: 0
+  - level: 5
+    prefab: {fileID: 2995252959545317302, guid: 30ba1d753bd7fc347bbac0e5857b4864, type: 3}
+    facingYawOffset: 0
+  - level: 6
+    prefab: {fileID: 5736098076870623728, guid: c679c2d8bc9c8f3458fae93de4aa1fbd, type: 3}
+    facingYawOffset: 0
+  - level: 7
+    prefab: {fileID: 2920632078026487092, guid: d67d76b0f7543414db3231ea7ba68d5d, type: 3}
+    facingYawOffset: 0
+  - level: 8
+    prefab: {fileID: 819946411230925093, guid: 315e2ef5426cc1246bda29112a302aa8, type: 3}
+    facingYawOffset: 0
+  - level: 9
+    prefab: {fileID: 7292179947946353658, guid: d709dd4e2fe679f499120620ea8406c3, type: 3}
+    facingYawOffset: 0
   - level: 10
     prefab: {fileID: 919132149155446097, guid: ebb0e7e71cb490b41b0d25d910031981, type: 3}
     facingYawOffset: 0
   instanceScale: 0.2
   maxCount: 0
-  missingLevelsNote: Models present for building levels 1, 10. No models for levels 2, 3, 4, 5, 6, 7, 8, 9. Maximum building level NOT confirmed (levels above 10 unknown).
+  missingLevelsNote: Models present for building levels 1, 2, 3, 4, 5, 6, 7, 8, 9, 10. Maximum building level NOT confirmed (levels above 10 unknown). L10 is the approved maximum Military Central level (Row 1 Box 4, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply.

@@ -581,6 +581,7 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             case FlakConstructionResult.ReservationFailed: return "No free position could be reserved; the resources were refunded.";
             case FlakConstructionResult.StorageInsufficient: return "Storage too small: this turret costs more than you can store. Expand storage with additional bases: " + StorageList(q, true) + ".";
             case FlakConstructionResult.RebuildNotEligible: return $"Turret #{FlakConstructionRules.RebuildFlak} can only be rebuilt when attacks have left the base with one turret.";
+            case FlakConstructionResult.NotOwned: return "Unavailable: you do not control this base. Capture it to build turrets.";
             default: return q.status.ToString();
         }
     }
@@ -599,6 +600,7 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             case FlakConstructionResult.ModelMissing: return "Model missing";
             case FlakConstructionResult.StorageInsufficient: return "Needs more storage";
             case FlakConstructionResult.RebuildNotEligible: return "Rebuild only";
+            case FlakConstructionResult.NotOwned: return "Not your base";
             default: return "Unavailable";
         }
     }
@@ -640,6 +642,7 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             case FlakConstructionResult.NotInitialised:
             case FlakConstructionResult.ModelMissing:
             case FlakConstructionResult.NoResourceSystem:
+            case FlakConstructionResult.NotOwned:
                 content.title = "TURRET CONSTRUCTION UNAVAILABLE";
                 content.description = StatusText(q);
                 break;

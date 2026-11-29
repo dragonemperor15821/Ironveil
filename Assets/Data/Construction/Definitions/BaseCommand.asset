@@ -18,9 +18,18 @@ MonoBehaviour:
   - level: 1
     prefab: {fileID: 3480778997726301610, guid: 31f24278d88c6c340b9cbab7a3d63511, type: 3}
     facingYawOffset: 0
+  - level: 2
+    prefab: {fileID: 4739110235569759028, guid: 2b2c0ddecfe07f749a7db37a4743583d, type: 3}
+    facingYawOffset: 0
+  - level: 3
+    prefab: {fileID: 8818726709506240655, guid: 8491dbe56723920448066e46d04458e5, type: 3}
+    facingYawOffset: 0
+  - level: 4
+    prefab: {fileID: 2249519962235014442, guid: 6ea337ee30cefff4b88d6167103c7757, type: 3}
+    facingYawOffset: 0
   - level: 5
     prefab: {fileID: 919132149155446097, guid: 110f44271ef003f4f82210df7fa092e4, type: 3}
     facingYawOffset: 0
   instanceScale: 0.2
   maxCount: 0
-  missingLevelsNote: Models present for building levels 1, 5. No models for levels 2, 3, 4. Maximum building level NOT confirmed (levels above 5 unknown).
+  missingLevelsNote: Models present for building levels 1, 2, 3, 4, 5. Maximum building level NOT confirmed (levels above 5 unknown). L5 is the approved maximum Base Command level (Row 1 Box 6, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply.

@@ -87,6 +87,7 @@ namespace Ironveil.Construction.Tests
             BaseController c = root.AddComponent<BaseController>();
             c.InitializeIdentity(id, type + " Base");
             Assert.AreEqual(BaseConstruction.InitResult.Initialised, BaseConstruction.InitialiseBase(c, _settings, null, out string error), error);
+            c.SetOwner(BaseController.PlayerOwnerId); // Flak purchases need a player-owned base
             return c;
         }
 
