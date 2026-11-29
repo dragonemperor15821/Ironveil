@@ -1,11 +1,19 @@
 using System;
 using UnityEngine;
 
+/// <summary>How a Row 1 building option upgrades: one level per purchase (Boxes 3-6) or straight to the maximum (Boxes 7-9).</summary>
+public enum BuildingUpgradeMode
+{
+    SingleLevel = 0,
+    Max = 1,
+}
+
 /// <summary>
 /// Base Management Menu: data for one Row 1 building upgrade option (Box 3 Factory / Refinery, Box 4 Military
 /// Central, Box 5 Power Plant, Box 6 Base Command). One asset per building in Assets/UI/Resources
 /// (IronveilFactoryUpgradeOption, IronveilMilitaryCentralUpgradeOption, IronveilPowerPlantUpgradeOption,
-/// IronveilBaseCommandUpgradeOption).
+/// IronveilBaseCommandUpgradeOption). Boxes 7-9 use the same asset type in MAX mode (IronveilMilitaryCentralMaxOption,
+/// IronveilPowerPlantMaxOption, IronveilFactoryMaxOption).
 ///
 /// Holds presentation only: the building, its cell, the artwork of each level and the hover description.
 /// Prices, levels and availability are NOT stored here; they come from BuildingUpgradeRules through
@@ -24,6 +32,9 @@ public sealed class BuildingUpgradeOptionConfig : ScriptableObject
 
     [Tooltip("The building this option upgrades (must be one of BuildingUpgradeRules.UpgradableTypes).")]
     public BuildingType buildingType = BuildingType.FactoryRefinery;
+
+    [Tooltip("SingleLevel: one level per purchase (Boxes 3-6). Max: one purchase straight to the maximum level (Boxes 7-9).")]
+    public BuildingUpgradeMode mode = BuildingUpgradeMode.SingleLevel;
 
     [Tooltip("Name shown in the hover panel title.")]
     public string displayName = "Factory";
@@ -50,7 +61,20 @@ public sealed class BuildingUpgradeOptionConfig : ScriptableObject
     [TextArea(2, 5)]
     public string description = string.Empty;
 
-    /// <summary>Resources path of the config asset for a building, or null for a type without an option.</summary>
+    /// <summary>Resources path of the config asset for a building and mode, or null when there is no such option.</summary>
+    public static string ResourcePathFor(BuildingType type, BuildingUpgradeMode mode)
+    {
+        if (mode == BuildingUpgradeMode.SingleLevel) return ResourcePathFor(type);
+        switch (type)
+        {
+            case BuildingType.MilitaryCentral: return "IronveilMilitaryCentralMaxOption";
+            case BuildingType.PowerPlant: return "IronveilPowerPlantMaxOption";
+            case BuildingType.FactoryRefinery: return "IronveilFactoryMaxOption";
+            default: return null;
+        }
+    }
+
+    /// <summary>Resources path of the single-level config asset for a building, or null for a type without an option.</summary>
     public static string ResourcePathFor(BuildingType type)
     {
         switch (type)
@@ -75,22 +99,28 @@ public sealed class BuildingUpgradeOptionConfig : ScriptableObject
         return null;
     }
 
-    /// <summary>True when every level L1..max of the building has artwork.</summary>
+    /// <summary>True for a MAX option (Boxes 7-9).</summary>
+    public bool IsMax => mode == BuildingUpgradeMode.Max;
+
+    /// <summary>True when every level L1..max of the building has artwork (MAX options: the maximum level's artwork).</summary>
     public bool HasCompleteArtwork()
     {
         int max = BuildingUpgradeRules.MaxLevel(buildingType);
         if (max <= 0) return false;
+        if (IsMax) return BuildingUpgradeRules.HasMaxUpgrade(buildingType) && ArtworkForLevel(max) != null;
         for (int level = 1; level <= max; level++)
             if (ArtworkForLevel(level) == null) return false;
         return true;
     }
 
-    /// <summary>Cell artwork: the CURRENT level (clamped into the building's range).</summary>
-    public Sprite CellArtwork(int currentLevel) => ArtworkForLevel(BuildingUpgradeRules.Sanitize(buildingType, currentLevel));
+    /// <summary>Cell artwork: the CURRENT level (clamped into the building's range); MAX options always show the maximum level.</summary>
+    public Sprite CellArtwork(int currentLevel) =>
+        IsMax ? ArtworkForLevel(BuildingUpgradeRules.MaxLevel(buildingType)) : ArtworkForLevel(BuildingUpgradeRules.Sanitize(buildingType, currentLevel));
 
-    /// <summary>Hover preview: the NEXT level, or the maximum level when fully upgraded.</summary>
+    /// <summary>Hover preview: the NEXT level, or the maximum level when fully upgraded (MAX options: always the maximum level).</summary>
     public Sprite PreviewArtwork(int currentLevel)
     {
+        if (IsMax) return ArtworkForLevel(BuildingUpgradeRules.MaxLevel(buildingType));
         int level = BuildingUpgradeRules.Sanitize(buildingType, currentLevel);
         int next = BuildingUpgradeRules.NextLevel(buildingType, level);
         return ArtworkForLevel(next != 0 ? next : level);

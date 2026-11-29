@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b79c2df89f4846cb9eb65913096b9703, type: 3}
+  m_Name: IronveilPowerPlantMaxOption
+  m_EditorClassIdentifier: 
+  buildingType: 2
+  mode: 1
+  displayName: Power Plant
+  artwork:
+  - level: 10
+    sprite: {fileID: 21300000, guid: 801dce212c7d4932a3672d496293480a, type: 3}
+  maxLevelLabel: MAXED OUT
+  row: 0
+  column: 7
+  cellPadding: 0.08
+  clickGuardSeconds: 0.35
+  description: 'One purchase upgrades this base''s Power Plant straight to its maximum level, whatever its current level.'

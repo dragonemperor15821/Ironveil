@@ -6,8 +6,11 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Base Management Menu: Row 1, Boxes 3-6 - building upgrades (Box 3 Factory / Refinery, Box 4 Military
-/// Central, Box 5 Power Plant, Box 6 Base Command). One component per building, added by BaseMenuBootstrap
-/// next to BaseMenuView and configured with <see cref="Configure"/>; independent of Boxes 1 and 2.
+/// Central, Box 5 Power Plant, Box 6 Base Command) - and, in MAX mode, Boxes 7-9 (MAX Military Central, MAX Power
+/// Plant, MAX Factory / Refinery: one purchase straight to the maximum level, BuildingUpgrades.EvaluateMax /
+/// TryUpgradeToMax; the cell always shows the maximum level's image, with a MAXED OUT badge once reached).
+/// One component per box, added by BaseMenuBootstrap next to BaseMenuView and configured with
+/// <see cref="Configure"/>; independent of Boxes 1 and 2.
 ///
 /// Same interaction as Box 1 (BaseMenuFlakUpgradeOption):
 ///   - the cell shows the selected base's CURRENT building level image; at the maximum level that image is
@@ -33,6 +36,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     public static readonly Color MaxLevelIconTint = BaseMenuFlakUpgradeOption.MaxLevelIconTint;
 
     [SerializeField] private BuildingType buildingType = BuildingType.FactoryRefinery;
+    [SerializeField] private BuildingUpgradeMode mode = BuildingUpgradeMode.SingleLevel;
     [SerializeField] private bool configured;
 
     [Tooltip("Optional; when empty the config is loaded from Resources (BuildingUpgradeOptionConfig.ResourcePathFor).")]
@@ -67,6 +71,8 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     private BaseController shownKeyBase;
 
     public BuildingType BuildingType => buildingType;
+    public BuildingUpgradeMode Mode => mode;
+    public bool IsMax => mode == BuildingUpgradeMode.Max;
     public BuildingUpgradeOptionConfig Config => config;
     public BaseMenuCell Cell => cell;
     public Image Icon => icon;
@@ -89,10 +95,15 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     public string LastFeedback => feedback;
 
     /// <summary>Selects the building this component shows (BaseMenuBootstrap calls it right after AddComponent).</summary>
-    public void Configure(BuildingType type, BuildingUpgradeOptionConfig overrideConfig = null)
+    public void Configure(BuildingType type, BuildingUpgradeOptionConfig overrideConfig = null) =>
+        Configure(type, BuildingUpgradeMode.SingleLevel, overrideConfig);
+
+    /// <summary>Selects the building and mode this component shows (Boxes 7-9: <see cref="BuildingUpgradeMode.Max"/>).</summary>
+    public void Configure(BuildingType type, BuildingUpgradeMode newMode, BuildingUpgradeOptionConfig overrideConfig = null)
     {
-        if (configured && type == buildingType && overrideConfig == configOverride) return;
+        if (configured && type == buildingType && newMode == mode && overrideConfig == configOverride) return;
         buildingType = type;
+        mode = newMode;
         configOverride = overrideConfig;
         configured = true;
         config = null;
@@ -100,12 +111,15 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         TryBind();
     }
 
-    /// <summary>The option component for <paramref name="type"/> on <paramref name="host"/>, or null.</summary>
-    public static BaseMenuBuildingUpgradeOption Find(GameObject host, BuildingType type)
+    /// <summary>The single-level option component for <paramref name="type"/> on <paramref name="host"/>, or null.</summary>
+    public static BaseMenuBuildingUpgradeOption Find(GameObject host, BuildingType type) => Find(host, type, BuildingUpgradeMode.SingleLevel);
+
+    /// <summary>The option component for <paramref name="type"/> and <paramref name="optionMode"/> on <paramref name="host"/>, or null.</summary>
+    public static BaseMenuBuildingUpgradeOption Find(GameObject host, BuildingType type, BuildingUpgradeMode optionMode)
     {
         if (host == null) return null;
         foreach (BaseMenuBuildingUpgradeOption option in host.GetComponents<BaseMenuBuildingUpgradeOption>())
-            if (option.configured && option.buildingType == type) return option;
+            if (option.configured && option.buildingType == type && option.mode == optionMode) return option;
         return null;
     }
 
@@ -149,17 +163,17 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         if (!configured) return false;
         if (config == null)
         {
-            string path = BuildingUpgradeOptionConfig.ResourcePathFor(buildingType);
+            string path = BuildingUpgradeOptionConfig.ResourcePathFor(buildingType, mode);
             config = configOverride != null ? configOverride : path != null ? Resources.Load<BuildingUpgradeOptionConfig>(path) : null;
         }
 
-        if (config == null || config.buildingType != buildingType || !config.HasCompleteArtwork())
+        if (config == null || config.buildingType != buildingType || config.mode != mode || !config.HasCompleteArtwork())
         {
             if (!reportedMissing)
             {
                 reportedMissing = true;
-                Debug.LogError($"BaseMenuBuildingUpgradeOption: config or artwork missing for {buildingType} " +
-                               $"(Resources/{BuildingUpgradeOptionConfig.ResourcePathFor(buildingType)}); its Row 1 box stays empty.", this);
+                Debug.LogError($"BaseMenuBuildingUpgradeOption: config or artwork missing for {buildingType} {mode} " +
+                               $"(Resources/{BuildingUpgradeOptionConfig.ResourcePathFor(buildingType, mode)}); its Row 1 box stays empty.", this);
             }
 
             config = null;
@@ -176,7 +190,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
             if (!reportedMissing)
             {
                 reportedMissing = true;
-                Debug.LogError($"BaseMenuBuildingUpgradeOption: no menu slot at row {config.row}, column {config.column} ({buildingType}).", this);
+                Debug.LogError($"BaseMenuBuildingUpgradeOption: no menu slot at row {config.row}, column {config.column} ({buildingType} {mode}).", this);
             }
 
             return false;
@@ -279,7 +293,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         DestroyUi(icon != null ? icon.gameObject : null);
         icon = null;
 
-        GameObject go = new GameObject(IconNamePrefix + buildingType, typeof(RectTransform));
+        GameObject go = new GameObject(IconNamePrefix + buildingType + (IsMax ? " MAX" : string.Empty), typeof(RectTransform));
         go.layer = 5;
         RectTransform rect = (RectTransform)go.transform;
         rect.SetParent(cell.Content, false);
@@ -309,7 +323,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         DestroyUi(maxBadge != null ? maxBadge.gameObject : null);
         maxBadge = null;
 
-        GameObject root = new GameObject(MaxBadgeNamePrefix + buildingType, typeof(RectTransform));
+        GameObject root = new GameObject(MaxBadgeNamePrefix + buildingType + (IsMax ? " MAX" : string.Empty), typeof(RectTransform));
         root.layer = 5;
         maxBadge = (RectTransform)root.transform;
         maxBadge.SetParent(cell.Content, false);
@@ -367,7 +381,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     public BuildingUpgradeResult HandleClick(BaseContext selected)
     {
         BaseController controller = selected != null && selected.Controller != null ? selected.Controller : null;
-        BuildingUpgradeQuote quote = BuildingUpgrades.Evaluate(controller, buildingType);
+        BuildingUpgradeQuote quote = Quote(controller);
         BuildingUpgradeResult result;
 
         if (controller != null && ReferenceEquals(controller, guardBase) && Time.realtimeSinceStartup < guardUntil)
@@ -386,19 +400,23 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         }
         else
         {
-            result = BuildingUpgrades.TryUpgrade(controller, buildingType, shownLevel);
+            result = IsMax
+                ? BuildingUpgrades.TryUpgradeToMax(controller, buildingType, shownLevel)
+                : BuildingUpgrades.TryUpgrade(controller, buildingType, shownLevel);
             switch (result)
             {
                 case BuildingUpgradeResult.Upgraded:
                     guardBase = controller;
                     guardUntil = Time.realtimeSinceStartup + (config != null ? config.clickGuardSeconds : 0f);
-                    SetFeedback(controller, $"Upgraded {Name(config)} to L{quote.nextLevel} for {CostText(quote.cost)}.");
+                    SetFeedback(controller, IsMax
+                        ? $"{Name(config)} maxed out: L{quote.currentLevel} -> L{quote.nextLevel} for {CostText(quote.cost)}."
+                        : $"Upgraded {Name(config)} to L{quote.nextLevel} for {CostText(quote.cost)}.");
                     break;
                 case BuildingUpgradeResult.LevelChanged:
                     SetFeedback(controller, $"This base's {Name(config)} level had already changed; nothing was bought.");
                     break;
                 default:
-                    BuildingUpgradeQuote after = BuildingUpgrades.Evaluate(controller, buildingType);
+                    BuildingUpgradeQuote after = Quote(controller);
                     after.status = result;
                     SetFeedback(controller, "Upgrade failed: " + StatusText(after) + " Nothing was spent.");
                     break;
@@ -409,6 +427,10 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         Refresh(true);
         return result;
     }
+
+    /// <summary>The live quote this box shows: single-level (Boxes 3-6) or MAX (Boxes 7-9).</summary>
+    private BuildingUpgradeQuote Quote(BaseController controller) =>
+        IsMax ? BuildingUpgrades.EvaluateMax(controller, buildingType) : BuildingUpgrades.Evaluate(controller, buildingType);
 
     private void SetFeedback(BaseController controller, string text)
     {
@@ -436,7 +458,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         BaseMenuController controller = BaseMenuController.Instance;
         BaseContext selected = controller != null ? controller.SelectedContext : null;
         BaseController selectedBase = selected != null && selected.Controller != null ? selected.Controller : null;
-        BuildingUpgradeQuote quote = BuildingUpgrades.Evaluate(selectedBase, buildingType);
+        BuildingUpgradeQuote quote = Quote(selectedBase);
         CurrentQuote = quote;
 
         Sprite art = config.CellArtwork(quote.currentLevel);
@@ -470,7 +492,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         Rect panel = view.PanelScreenRect;
         Vector2 screen = view.ScreenSize;
         string key = $"{selected?.BaseId}|{quote.status}|{quote.currentLevel}|{quote.goldBalance}|{quote.concreteBalance}|{quote.ironBalance}|" +
-                     $"{quote.aluminiumBalance}|{quote.concreteCapacity}|{quote.ironCapacity}|{quote.aluminiumCapacity}|{feedback}|{panel}|{screen}";
+                     $"{quote.aluminiumBalance}|{quote.economyBalance}|{quote.concreteCapacity}|{quote.ironCapacity}|{quote.aluminiumCapacity}|{feedback}|{panel}|{screen}";
         if (!force && info.IsShown && key == shownKey && ReferenceEquals(selectedBase, shownKeyBase)) return;
 
         string shownFeedback = ReferenceEquals(feedbackBase, selectedBase) ? feedback : null;
@@ -506,7 +528,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                q.status != BuildingUpgradeResult.NotUpgradable && q.maxLevel > 0 && q.currentLevel >= q.maxLevel;
     }
 
-    /// <summary>"5 Gold" or "1,250,000 Concrete, 850,000 Iron, 390,000 Aluminium, 98,000 Fuel". Pure.</summary>
+    /// <summary>"5 Gold", "100 Economy, 15 Gold" or "1,250,000 Concrete, 850,000 Iron, 390,000 Aluminium, 98,000 Fuel". Pure.</summary>
     public static string CostText(BuildingUpgradeCost cost)
     {
         var sb = new StringBuilder();
@@ -542,6 +564,8 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
             case BuildingUpgradeResult.InsufficientGold:
                 return $"Not enough Gold: {N(q.cost.gold)} needed, {N(q.goldBalance)} available ({N(q.cost.gold - q.goldBalance)} short).";
             case BuildingUpgradeResult.InsufficientResources: return $"Not enough resources: {AmountsText(q.missing)} short.";
+            case BuildingUpgradeResult.InsufficientEconomy:
+                return $"INSUFFICIENT ECONOMY: {N(q.cost.economy)} needed, {N(q.economyBalance)} available ({N(q.cost.economy - q.economyBalance)} short).";
             case BuildingUpgradeResult.StorageInsufficient:
                 return $"Storage too small: the price exceeds your storage limit by {AmountsText(q.exceedsStorage)}. Capture more bases to expand storage.";
             case BuildingUpgradeResult.InvalidBase: return "Base destroyed: it no longer exists.";
@@ -550,7 +574,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
             case BuildingUpgradeResult.NotInitialised: return "Unavailable: this base has no building slots.";
             case BuildingUpgradeResult.NotUpgradable: return "Unavailable: this building cannot be upgraded.";
             case BuildingUpgradeResult.BuildingMissing: return "Unavailable: the building is not standing on this base.";
-            case BuildingUpgradeResult.AtMaximumLevel: return "MAX LEVEL: no further upgrade.";
+            case BuildingUpgradeResult.AtMaximumLevel: return q.isMax ? $"MAXED OUT: already at L{q.currentLevel}, the maximum level." : "MAX LEVEL: no further upgrade.";
             case BuildingUpgradeResult.ModelMissing: return $"Unavailable: no L{q.nextLevel} model is configured.";
             case BuildingUpgradeResult.NoResourceSystem: return "Unavailable: the resource system is not running.";
             case BuildingUpgradeResult.UpgradeInProgress: return "An upgrade on this base is in progress.";
@@ -566,19 +590,51 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     {
         switch (q.status)
         {
-            case BuildingUpgradeResult.Available: return "Click to upgrade";
+            case BuildingUpgradeResult.Available: return q.isMax ? "Click to max out" : "Click to upgrade";
             case BuildingUpgradeResult.InsufficientGold: return $"Need {N(q.cost.gold - q.goldBalance)} more Gold";
-            case BuildingUpgradeResult.InsufficientResources: return "Not enough resources";
+            case BuildingUpgradeResult.InsufficientEconomy: return "INSUFFICIENT ECONOMY";
+            case BuildingUpgradeResult.InsufficientResources: return q.isMax ? "Need more Gold and Economy" : "Not enough resources";
             case BuildingUpgradeResult.StorageInsufficient: return "Needs more storage";
             case BuildingUpgradeResult.InvalidBase:
             case BuildingUpgradeResult.BaseDestroyed: return "Base destroyed";
-            case BuildingUpgradeResult.AtMaximumLevel: return "MAX LEVEL";
+            case BuildingUpgradeResult.AtMaximumLevel: return q.isMax ? "MAXED OUT" : "MAX LEVEL";
             case BuildingUpgradeResult.ModelMissing: return "Model missing";
             case BuildingUpgradeResult.BuildingMissing: return "Building missing";
             case BuildingUpgradeResult.NotOwned: return "Not your base";
             case BuildingUpgradeResult.UpgradeInProgress: return "In progress";
             default: return "Unavailable";
         }
+    }
+
+    /// <summary>MAX rows (Boxes 7-9): target level, the complete price with the matching balances, availability.</summary>
+    private static void AddMaxRows(BuildingUpgradeQuote q, bool hasBase, List<KeyValuePair<string, string>> rowBuffer)
+    {
+        bool offer = hasBase && q.nextLevel > 0 && q.status != BuildingUpgradeResult.NotOwned && q.status != BuildingUpgradeResult.BaseDestroyed &&
+                     q.status != BuildingUpgradeResult.BuildingMissing;
+        if (IsMaxLevelState(q))
+        {
+            rowBuffer.Add(new KeyValuePair<string, string>("Target level", "MAXED OUT"));
+        }
+        else if (hasBase)
+        {
+            rowBuffer.Add(new KeyValuePair<string, string>("Target level", "L" + q.maxLevel));
+        }
+
+        if (offer)
+        {
+            if (q.cost.economy > 0)
+            {
+                rowBuffer.Add(new KeyValuePair<string, string>("Economy", $"{N(q.cost.economy)} (you {N(q.economyBalance)})"));
+                rowBuffer.Add(new KeyValuePair<string, string>("Gold", $"{N(q.cost.gold)} (you {N(q.goldBalance)})"));
+            }
+            else
+            {
+                rowBuffer.Add(new KeyValuePair<string, string>("Cost", $"{N(q.cost.gold)} Gold"));
+                rowBuffer.Add(new KeyValuePair<string, string>("Your Gold", q.status == BuildingUpgradeResult.NoResourceSystem ? "unavailable" : N(q.goldBalance)));
+            }
+        }
+
+        rowBuffer.Add(new KeyValuePair<string, string>("Availability", AvailabilityText(q)));
     }
 
     /// <summary>Hover text for a quote. Pure; used by tests.</summary>
@@ -623,11 +679,11 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                 content.description = StatusText(q);
                 break;
             case BuildingUpgradeResult.AtMaximumLevel:
-                content.title = $"{upper} AT MAX LEVEL";
+                content.title = q.isMax ? $"{upper} MAXED OUT" : $"{upper} AT MAX LEVEL";
                 content.description = $"The {name} on this base is at L{q.currentLevel}, the highest level. No further upgrade is available.";
                 break;
             default:
-                content.title = $"UPGRADE {upper} TO L{q.nextLevel}";
+                content.title = q.isMax ? $"MAX {upper} TO L{q.maxLevel}" : $"UPGRADE {upper} TO L{q.nextLevel}";
                 content.description = config != null ? config.description : string.Empty;
                 if (q.status != BuildingUpgradeResult.Available)
                 {
@@ -646,6 +702,12 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         }
 
         if (hasBase) rowBuffer.Add(new KeyValuePair<string, string>("Current level", $"L{q.currentLevel} of {q.maxLevel}"));
+        if (q.isMax)
+        {
+            AddMaxRows(q, hasBase, rowBuffer);
+            return content;
+        }
+
         if (IsMaxLevelState(q))
         {
             rowBuffer.Add(new KeyValuePair<string, string>("Next level", "MAX LEVEL"));

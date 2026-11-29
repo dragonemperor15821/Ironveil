@@ -111,14 +111,26 @@ namespace Ironveil.BaseMenu.Tests
             _resources = ResourceManager.Instance;
             Assert.IsNotNull(_resources);
 
-            BaseMenuBuildingUpgradeOption[] options = Object.FindObjectsByType<BaseMenuBuildingUpgradeOption>(FindObjectsInactive.Include);
-            Assert.AreEqual(4, options.Length, "BaseMenuBootstrap adds Boxes 3-6 once each");
+            BaseMenuBuildingUpgradeOption[] all = Object.FindObjectsByType<BaseMenuBuildingUpgradeOption>(FindObjectsInactive.Include);
+            Assert.AreEqual(7, all.Length, "BaseMenuBootstrap adds Boxes 3-6 and Boxes 7-9 once each");
+            BaseMenuBuildingUpgradeOption[] options = all.Where(x => x.Mode == BuildingUpgradeMode.SingleLevel).ToArray();
+            BaseMenuBuildingUpgradeOption[] maxOptions = all.Where(x => x.Mode == BuildingUpgradeMode.Max).ToArray();
+            Assert.AreEqual(4, options.Length, "Boxes 3-6");
+            Assert.AreEqual(3, maxOptions.Length, "Boxes 7-9");
             int column = 2;
             foreach (BuildingType t in BuildingUpgradeRules.UpgradableTypes)
             {
                 BaseMenuBuildingUpgradeOption o = options.Single(x => x.BuildingType == t);
                 Assert.IsTrue(o.TryBind(), t.ToString());
                 Assert.AreSame(_view.GetSlot(0, column++), o.Cell, t + " cell");
+            }
+
+            int maxColumn = 6;
+            foreach (BuildingType t in BuildingUpgradeRules.MaxUpgradeTypes)
+            {
+                BaseMenuBuildingUpgradeOption o = maxOptions.Single(x => x.BuildingType == t);
+                Assert.IsTrue(o.TryBind(), t + " MAX");
+                Assert.AreSame(_view.GetSlot(0, maxColumn++), o.Cell, t + " MAX cell");
             }
 
             BaseMenuFlakUpgradeOption box1 = Object.FindAnyObjectByType<BaseMenuFlakUpgradeOption>();
@@ -226,6 +238,81 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual(1, home.GetComponent<BaseFlakDefence>().FlakLevel, "Flaks untouched");
             Assert.AreEqual(2, home.GetComponent<BaseFlakDefence>().ConstructedCount);
             command.Cell.SetHovered(false);
+
+            // ---- Boxes 7-9 (MAX).
+            BaseMenuBuildingUpgradeOption maxMilitary = maxOptions.Single(x => x.BuildingType == BuildingType.MilitaryCentral);
+            BaseMenuBuildingUpgradeOption maxPower = maxOptions.Single(x => x.BuildingType == BuildingType.PowerPlant);
+            BaseMenuBuildingUpgradeOption maxFactory = maxOptions.Single(x => x.BuildingType == BuildingType.FactoryRefinery);
+
+            // Box 9 on the Home Base: Factory at L2 (bought above) -> L5 for 75 Economy + 15 Gold, storage follows.
+            Assert.AreEqual(2, BuildingUpgrades.CurrentLevel(home, BuildingType.FactoryRefinery));
+            yield return WaitRealtime(maxFactory.Config.clickGuardSeconds + 0.05f);
+            maxFactory.Cell.SetHovered(true);
+            yield return Frames(1);
+            Assert.AreEqual("MAX FACTORY TO L5", maxFactory.Info.Title.text);
+            Assert.AreEqual("L2 of 5", Row(maxFactory, "Current level"));
+            Assert.AreEqual("L5", Row(maxFactory, "Target level"));
+            Assert.AreEqual("75 (you " + ResourceHudFormat.Amount(Bal(ResourceType.Economy)) + ")", Row(maxFactory, "Economy"));
+            Assert.AreEqual("Click to max out", Row(maxFactory, "Availability"));
+            Assert.AreSame(maxFactory.Config.ArtworkForLevel(5), maxFactory.Icon.sprite);
+            long economy0 = Bal(ResourceType.Economy), gold0 = Bal(ResourceType.Gold), concrete0 = Bal(ResourceType.Concrete);
+            Assert.IsTrue(_resources.TryGetCapacity(ResourceType.Concrete, out long cap0));
+            maxFactory.Cell.Click();
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, maxFactory.LastClickResult, maxFactory.LastFeedback);
+            maxFactory.Cell.Click();
+            Assert.AreNotEqual(BuildingUpgradeResult.Upgraded, maxFactory.LastClickResult, "duplicate click refused");
+            Assert.AreEqual(economy0 - 75, Bal(ResourceType.Economy), "75 Economy, once");
+            Assert.AreEqual(gold0 - 15, Bal(ResourceType.Gold), "15 Gold, once");
+            Assert.AreEqual(concrete0, Bal(ResourceType.Concrete), "no materials");
+            Assert.AreEqual(5, BuildingUpgrades.FindModel(home, BuildingType.FactoryRefinery).BuildingLevel, "L5 model in the slot");
+            Assert.IsTrue(_resources.TryGetCapacity(ResourceType.Concrete, out long cap1));
+            Assert.AreEqual(cap0 + 50_500, cap1, "Home Factory L2 -> L5: +30,000 Home bonus +20,500 L5 contribution, once");
+            yield return Frames(1);
+            Assert.AreEqual("FACTORY MAXED OUT", maxFactory.Info.Title.text);
+            Assert.AreEqual("MAXED OUT", Row(maxFactory, "Availability"));
+            Assert.IsTrue(maxFactory.MaxBadge.gameObject.activeSelf, "MAXED OUT badge");
+            Assert.AreEqual("MAXED OUT", maxFactory.MaxBadgeText.text);
+            yield return WaitRealtime(maxFactory.Config.clickGuardSeconds + 0.05f);
+            long economy1 = Bal(ResourceType.Economy), gold1 = Bal(ResourceType.Gold);
+            maxFactory.Cell.Click();
+            Assert.AreEqual(BuildingUpgradeResult.AtMaximumLevel, maxFactory.LastClickResult, "MAXED OUT click");
+            Assert.AreEqual(economy1, Bal(ResourceType.Economy)); Assert.AreEqual(gold1, Bal(ResourceType.Gold));
+            maxFactory.Cell.SetHovered(false);
+            factory.Cell.SetHovered(true);
+            yield return Frames(1);
+            Assert.AreEqual("FACTORY AT MAX LEVEL", factory.Info.Title.text, "Box 3 follows the MAX purchase");
+            factory.Cell.SetHovered(false);
+
+            // Box 7 on the ordinary base: its Military Central was taken to L10 through Box 4 -> MAXED OUT, clicks spend nothing.
+            OpenOn(other);
+            yield return Frames(2);
+            maxMilitary.Cell.SetHovered(true);
+            yield return Frames(1);
+            Assert.AreEqual("MILITARY CENTRAL MAXED OUT", maxMilitary.Info.Title.text);
+            long goldMc = Bal(ResourceType.Gold);
+            maxMilitary.Cell.Click();
+            Assert.AreEqual(BuildingUpgradeResult.AtMaximumLevel, maxMilitary.LastClickResult);
+            Assert.AreEqual(goldMc, Bal(ResourceType.Gold));
+            maxMilitary.Cell.SetHovered(false);
+
+            // Box 8 on the same base: Power Plant L1 -> L10 for exactly 50 Gold.
+            maxPower.Cell.SetHovered(true);
+            yield return Frames(1);
+            Assert.AreEqual("MAX POWER PLANT TO L10", maxPower.Info.Title.text);
+            Assert.AreEqual("50 Gold", Row(maxPower, "Cost"));
+            long goldPp = Bal(ResourceType.Gold);
+            maxPower.Cell.Click();
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, maxPower.LastClickResult, maxPower.LastFeedback);
+            Assert.AreEqual(goldPp - 50, Bal(ResourceType.Gold));
+            Assert.AreEqual(10, BuildingUpgrades.CurrentLevel(other, BuildingType.PowerPlant));
+            Assert.AreEqual(1, BuildingUpgrades.CurrentLevel(home, BuildingType.PowerPlant), "levels stay per base");
+            yield return Frames(1);
+            Assert.AreEqual("POWER PLANT MAXED OUT", maxPower.Info.Title.text);
+            maxPower.Cell.SetHovered(false);
+
+            // Boxes 1 and 2 unaffected.
+            Assert.AreSame(_view.GetSlot(0, 0), box1.Cell);
+            Assert.AreSame(_view.GetSlot(0, 1), box2.Cell);
 
             Time.timeScale = 1f;
             yield return new ExitPlayMode();

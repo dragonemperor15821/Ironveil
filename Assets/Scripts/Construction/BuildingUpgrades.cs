@@ -27,6 +27,9 @@ public static class BuildingUpgrades
     /// <summary>Test hook: makes the next model replacement fail (rollback path).</summary>
     public static bool ReplacementFaultForTests;
 
+    /// <summary>Test hook: makes the next MAX-purchase spend of this resource fail after the model was replaced.</summary>
+    public static ResourceType? MaxSpendFaultForTests;
+
     // ------------------------------------------------------------------ state
 
     public static BuildingSlot FindSlot(BaseController controller, BuildingType type)
@@ -105,6 +108,7 @@ public static class BuildingUpgrades
             resources.TryGetBalance(ResourceType.Iron, out quote.ironBalance);
             resources.TryGetBalance(ResourceType.Aluminium, out quote.aluminiumBalance);
             resources.TryGetBalance(ResourceType.Fuel, out quote.fuelBalance);
+            resources.TryGetBalance(ResourceType.Economy, out quote.economyBalance);
             resources.TryGetCapacity(ResourceType.Concrete, out quote.concreteCapacity);
             resources.TryGetCapacity(ResourceType.Iron, out quote.ironCapacity);
             resources.TryGetCapacity(ResourceType.Aluminium, out quote.aluminiumCapacity);
@@ -245,6 +249,60 @@ public static class BuildingUpgrades
     /// </summary>
     public static bool TryReplaceModel(BuildingSlot slot, BuildingDefinition definition, int level, out string error)
     {
+        if (!TryBeginReplaceModel(slot, definition, level, out PendingReplacement pending, out error)) return false;
+        pending.Commit();
+        return true;
+    }
+
+    /// <summary>A model replacement whose old model is still parked in the slot: Commit destroys it, Rollback restores it.</summary>
+    public sealed class PendingReplacement
+    {
+        internal BuildingSlot slot;
+        internal BuildingInstance old;
+        internal BuildingInstance created;
+        internal bool wasActive;
+        internal BuildingType type;
+        private bool done;
+
+        public BuildingInstance Created => created;
+
+        /// <summary>Detaches and destroys the parked old model (Destroy is deferred; hover bounds include inactive renderers).</summary>
+        public void Commit()
+        {
+            if (done) return;
+            done = true;
+            old.transform.SetParent(null, true);
+            if (Application.isPlaying) Object.Destroy(old.gameObject);
+            else Object.DestroyImmediate(old.gameObject);
+        }
+
+        /// <summary>
+        /// Removes the new model and restores the old one exactly. The placement raised BuildingPlacement.Changed, so a
+        /// Factory / Refinery rollback recalculates storage from the restored scene (ResourceStorageExpansion).
+        /// </summary>
+        public void Rollback()
+        {
+            if (done) return;
+            done = true;
+            slot.ClearOccupant();
+            created.transform.SetParent(null, true);
+            if (Application.isPlaying) Object.Destroy(created.gameObject);
+            else Object.DestroyImmediate(created.gameObject);
+            old.gameObject.SetActive(wasActive);
+            slot.SetOccupant(old);
+            if (type == BuildingType.FactoryRefinery) ResourceStorageExpansion.Recalculate();
+        }
+    }
+
+    /// <summary>
+    /// First half of a model replacement: parks the old model (inactive, still in the slot) and places
+    /// <paramref name="level"/>'s model through BuildingPlacement.Place. On failure the old model is restored and
+    /// false is returned. The caller must Commit or Rollback the returned replacement.
+    /// </summary>
+    public static bool TryBeginReplaceModel(BuildingSlot slot, BuildingDefinition definition, int level,
+        out PendingReplacement pending, out string error)
+    {
+        pending = null;
         error = null;
         BuildingInstance old = slot != null ? slot.Occupant : null;
         if (old == null) { error = "no model in the slot"; return false; }
@@ -273,9 +331,189 @@ public static class BuildingUpgrades
             return false;
         }
 
-        old.transform.SetParent(null, true);
-        if (Application.isPlaying) Object.Destroy(old.gameObject);
-        else Object.DestroyImmediate(old.gameObject);
+        pending = new PendingReplacement { slot = slot, old = old, created = created, wasActive = wasActive, type = old.Type };
         return true;
+    }
+
+    // ------------------------------------------------------------------ Row 1 Boxes 7-9: one-click MAX
+
+    /// <summary>What a MAX upgrade of <paramref name="type"/> on this base would do now (project definition, ResourceManager.Instance).</summary>
+    public static BuildingUpgradeQuote EvaluateMax(BaseController controller, BuildingType type)
+    {
+        return EvaluateMax(controller, type, ProjectDefinition(type), ResourceManager.Instance);
+    }
+
+    /// <summary>
+    /// Read-only MAX quote: the same base checks as <see cref="Evaluate(BaseController, BuildingType, BuildingDefinition, ResourceManager)"/>
+    /// (base, upgradable type, foundation, upgrade running, ownership, fallen base, Factory standing, below the maximum),
+    /// then the maximum level's model, the resource system, and the complete MAX price
+    /// (BuildingUpgradeRules.TryGetMaxUpgradeCost). There is deliberately NO storage check and no material cost:
+    /// MAX is a premium shortcut. Short of Gold only: InsufficientGold; of Economy only: InsufficientEconomy;
+    /// of both: InsufficientResources.
+    /// </summary>
+    public static BuildingUpgradeQuote EvaluateMax(BaseController controller, BuildingType type, BuildingDefinition definition,
+        ResourceManager resources)
+    {
+        BuildingUpgradeQuote quote = Evaluate(controller, type, definition, resources);
+        quote.isMax = true;
+        quote.exceedsStorage.Clear();
+        quote.missing.Clear();
+        quote.cost = default;
+        if (!BuildingUpgradeRules.HasMaxUpgrade(type) && quote.status != BuildingUpgradeResult.InvalidBase)
+        {
+            quote.status = BuildingUpgradeResult.NotUpgradable;
+            quote.nextLevel = 0;
+            return quote;
+        }
+
+        switch (quote.status)
+        {
+            // Base-level refusals and the maximum carry over unchanged.
+            case BuildingUpgradeResult.InvalidBase:
+            case BuildingUpgradeResult.NotUpgradable:
+            case BuildingUpgradeResult.NotInitialised:
+            case BuildingUpgradeResult.UpgradeInProgress:
+            case BuildingUpgradeResult.NotOwned:
+            case BuildingUpgradeResult.BaseDestroyed:
+            case BuildingUpgradeResult.BuildingMissing:
+            case BuildingUpgradeResult.AtMaximumLevel:
+                if (quote.status == BuildingUpgradeResult.AtMaximumLevel) quote.nextLevel = 0;
+                else if (quote.currentLevel < quote.maxLevel) quote.nextLevel = quote.maxLevel;
+                BuildingUpgradeRules.TryGetMaxUpgradeCost(type, quote.currentLevel, out quote.cost);
+                return quote;
+        }
+
+        quote.nextLevel = quote.maxLevel;
+        BuildingUpgradeRules.TryGetMaxUpgradeCost(type, quote.currentLevel, out quote.cost);
+        if (definition == null || definition.Type != type || !definition.HasLevel(quote.maxLevel))
+        {
+            quote.status = BuildingUpgradeResult.ModelMissing;
+            return quote;
+        }
+
+        if (resources == null || !resources.IsInitialized) { quote.status = BuildingUpgradeResult.NoResourceSystem; return quote; }
+        bool goldShort = false, economyShort = false;
+        foreach (KeyValuePair<ResourceType, long> amount in quote.cost.Amounts())
+        {
+            if (!resources.IsConfigured(amount.Key)) { quote.status = BuildingUpgradeResult.NoResourceSystem; return quote; }
+            if (resources.CanSpend(amount.Key, amount.Value)) continue;
+            quote.missing.Add(new KeyValuePair<ResourceType, long>(amount.Key, Math.Max(1, amount.Value - quote.Balance(amount.Key))));
+            if (amount.Key == ResourceType.Gold) goldShort = true;
+            else if (amount.Key == ResourceType.Economy) economyShort = true;
+        }
+
+        quote.status = goldShort && economyShort ? BuildingUpgradeResult.InsufficientResources
+            : goldShort ? BuildingUpgradeResult.InsufficientGold
+            : economyShort ? BuildingUpgradeResult.InsufficientEconomy
+            : BuildingUpgradeResult.Available;
+        return quote;
+    }
+
+    /// <summary>Buys the MAX upgrade of <paramref name="type"/> on the base (project definition, ResourceManager.Instance).</summary>
+    public static BuildingUpgradeResult TryUpgradeToMax(BaseController controller, BuildingType type, int expectedCurrentLevel = 0)
+    {
+        return TryUpgradeToMax(controller, type, ProjectDefinition(type), ResourceManager.Instance, expectedCurrentLevel);
+    }
+
+    /// <summary>
+    /// The MAX purchase. Economy has no storage capacity, so the ledger cannot take it back (TryAdd refuses resources
+    /// without a capacity); the transaction is therefore ordered so Economy is never spent before everything else
+    /// has succeeded:
+    ///   1. validate completely (EvaluateMax: base, ownership, level below max, complete Gold + Economy price
+    ///      affordable, maximum-level model registered) and the optional expected level;
+    ///   2. mark the base as upgrading (re-entrant / duplicate purchases refused);
+    ///   3. ONE reversible model replacement straight to the maximum level (when a model stands in the slot), the
+    ///      old model parked;
+    ///   4. spend Gold (refundable), then Economy last. The single-threaded ledger cannot change between the
+    ///      validation and these calls, so they succeed; if one is refused anyway, the Gold already taken is refunded
+    ///      and the old model restored (Economy was never taken);
+    ///   5. commit: destroy the parked model, store the maximum level, raise BaseBuildingLevels.Changed.
+    /// Factory / Refinery storage follows through the placement's BuildingPlacement.Changed (and a recalculation on rollback).
+    /// </summary>
+    public static BuildingUpgradeResult TryUpgradeToMax(BaseController controller, BuildingType type, BuildingDefinition definition,
+        ResourceManager resources, int expectedCurrentLevel = 0)
+    {
+        BuildingUpgradeQuote quote = EvaluateMax(controller, type, definition, resources);
+        if (quote.status == BuildingUpgradeResult.InvalidBase || quote.status == BuildingUpgradeResult.NotUpgradable ||
+            quote.status == BuildingUpgradeResult.NotInitialised || quote.status == BuildingUpgradeResult.UpgradeInProgress)
+        {
+            return quote.status;
+        }
+
+        if (expectedCurrentLevel != 0 && expectedCurrentLevel != quote.currentLevel) return BuildingUpgradeResult.LevelChanged;
+        if (quote.status != BuildingUpgradeResult.Available) return quote.status;
+
+        BaseBuildingLevels levels = EnsureLevels(controller);
+        levels.IsUpgrading = true;
+        PendingReplacement pending = null;
+        long goldSpent = 0;
+        try
+        {
+            BuildingSlot slot = FindSlot(controller, type);
+            if (slot.IsOccupied && slot.Occupant.Type == type &&
+                !TryBeginReplaceModel(slot, definition, quote.maxLevel, out pending, out string error))
+            {
+                Debug.LogWarning($"MAX {type} of {controller.BaseId} to L{quote.maxLevel} failed; nothing was spent: {error}", controller);
+                return BuildingUpgradeResult.ReplacementFailed;
+            }
+
+            if (quote.cost.gold > 0)
+            {
+                if (!MaxSpend(resources, ResourceType.Gold, quote.cost.gold, out ResourceTransactionResult goldResult))
+                {
+                    pending?.Rollback();
+                    Debug.LogWarning($"MAX {type} of {controller.BaseId}: Gold spend refused ({goldResult}); the model was restored, nothing was taken.", controller);
+                    return BuildingUpgradeResult.SpendFailed;
+                }
+
+                goldSpent = quote.cost.gold;
+            }
+
+            if (quote.cost.economy > 0 && !MaxSpend(resources, ResourceType.Economy, quote.cost.economy, out ResourceTransactionResult economyResult))
+            {
+                RefundGold(resources, goldSpent, controller);
+                goldSpent = 0;
+                pending?.Rollback();
+                Debug.LogWarning($"MAX {type} of {controller.BaseId}: Economy spend refused ({economyResult}); Gold refunded, the model was restored.", controller);
+                return BuildingUpgradeResult.SpendFailed;
+            }
+
+            goldSpent = 0; // committed
+            pending?.Commit();
+            levels.SetStoredLevel(type, quote.maxLevel);
+            levels.NotifyChanged(type); // still marked upgrading: listeners cannot buy again re-entrantly
+            return BuildingUpgradeResult.Upgraded;
+        }
+        catch (Exception exception)
+        {
+            RefundGold(resources, goldSpent, controller);
+            pending?.Rollback();
+            Debug.LogException(exception, controller);
+            return BuildingUpgradeResult.ReplacementFailed;
+        }
+        finally
+        {
+            levels.IsUpgrading = false;
+        }
+    }
+
+    private static bool MaxSpend(ResourceManager resources, ResourceType resource, long amount, out ResourceTransactionResult result)
+    {
+        if (MaxSpendFaultForTests == resource)
+        {
+            MaxSpendFaultForTests = null;
+            result = ResourceTransactionResult.InsufficientBalance;
+            return false;
+        }
+
+        return resources.TrySpend(resource, amount, out result);
+    }
+
+    private static void RefundGold(ResourceManager resources, long gold, Object context)
+    {
+        if (gold <= 0) return;
+        // Gold has a capacity and the amount was just spent, so it always fits again.
+        if (resources.Ledger == null || !resources.Ledger.TryAdd(ResourceType.Gold, gold, out ResourceTransactionResult result))
+            Debug.LogError($"MAX upgrade refund of {gold} Gold FAILED.", context);
     }
 }

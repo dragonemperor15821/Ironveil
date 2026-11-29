@@ -117,6 +117,15 @@ public sealed class BaseMenuBootstrap : MonoBehaviour
                 gameObject.AddComponent<BaseMenuBuildingUpgradeOption>().Configure(type);
             }
         }
+
+        // Row 1, Boxes 7-9: MAX Military Central, MAX Power Plant, MAX Factory / Refinery (one each).
+        foreach (BuildingType type in BuildingUpgradeRules.MaxUpgradeTypes)
+        {
+            if (BaseMenuBuildingUpgradeOption.Find(gameObject, type, BuildingUpgradeMode.Max) == null)
+            {
+                gameObject.AddComponent<BaseMenuBuildingUpgradeOption>().Configure(type, BuildingUpgradeMode.Max);
+            }
+        }
     }
 
     private void Start()

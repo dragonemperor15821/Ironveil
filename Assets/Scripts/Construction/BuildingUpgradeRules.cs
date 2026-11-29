@@ -45,6 +45,45 @@ public static class BuildingUpgradeRules
     public const long PowerPlantGoldPerUpgrade = 5;
     public const long BaseCommandGoldPerUpgrade = 7;
 
+    // ---- Row 1 Boxes 7-9: one-click MAX upgrades (current level -> the building's maximum, one purchase).
+    /// <summary>Box 7: MAX Military Central, a flat price from any level below the maximum.</summary>
+    public const long MilitaryCentralMaxGold = 50;
+    /// <summary>Box 8: MAX Power Plant, a flat price from any level below the maximum.</summary>
+    public const long PowerPlantMaxGold = 50;
+    /// <summary>Box 9: MAX Factory / Refinery Gold part (flat).</summary>
+    public const long FactoryMaxGold = 15;
+    /// <summary>Box 9: MAX Factory / Refinery Economy per remaining level (25 x (max - current)).</summary>
+    public const long FactoryMaxEconomyPerLevel = 25;
+
+    /// <summary>The Row 1 Box 7..9 MAX options, in box order.</summary>
+    public static readonly IReadOnlyList<BuildingType> MaxUpgradeTypes = new[]
+    {
+        BuildingType.MilitaryCentral, BuildingType.PowerPlant, BuildingType.FactoryRefinery,
+    };
+
+    public static bool HasMaxUpgrade(BuildingType type) =>
+        type == BuildingType.MilitaryCentral || type == BuildingType.PowerPlant || type == BuildingType.FactoryRefinery;
+
+    /// <summary>
+    /// Price of the one-click MAX upgrade from <paramref name="currentLevel"/> to <see cref="MaxLevel"/>; false at the
+    /// maximum, for an invalid level, or for a building without a MAX option. MAX Factory / Refinery is a deliberate
+    /// premium shortcut: Economy + Gold only, no materials and no storage prerequisite. Single-level prices are unchanged.
+    /// </summary>
+    public static bool TryGetMaxUpgradeCost(BuildingType type, int currentLevel, out BuildingUpgradeCost cost)
+    {
+        cost = default;
+        if (!HasMaxUpgrade(type) || !CanUpgradeFrom(type, currentLevel)) return false;
+        switch (type)
+        {
+            case BuildingType.MilitaryCentral: cost = BuildingUpgradeCost.FromGold(MilitaryCentralMaxGold); return true;
+            case BuildingType.PowerPlant: cost = BuildingUpgradeCost.FromGold(PowerPlantMaxGold); return true;
+            case BuildingType.FactoryRefinery:
+                cost = new BuildingUpgradeCost { gold = FactoryMaxGold, economy = FactoryMaxEconomyPerLevel * (MaxLevel(type) - currentLevel) };
+                return true;
+            default: return false;
+        }
+    }
+
     /// <summary>The Row 1 Box 3..6 buildings, in box order.</summary>
     public static readonly IReadOnlyList<BuildingType> UpgradableTypes = new[]
     {
@@ -118,13 +157,15 @@ public struct BuildingUpgradeCost
     public long iron;
     public long aluminium;
     public long fuel;
+    /// <summary>Economy (only the MAX Factory / Refinery option uses it).</summary>
+    public long economy;
 
     public static BuildingUpgradeCost FromGold(long gold) => new BuildingUpgradeCost { gold = gold };
 
     public static BuildingUpgradeCost FromMaterials(long concrete, long iron, long aluminium, long fuel) =>
         new BuildingUpgradeCost { concrete = concrete, iron = iron, aluminium = aluminium, fuel = fuel };
 
-    public bool IsGoldOnly => gold > 0 && concrete == 0 && iron == 0 && aluminium == 0 && fuel == 0;
+    public bool IsGoldOnly => gold > 0 && concrete == 0 && iron == 0 && aluminium == 0 && fuel == 0 && economy == 0;
 
     public long Get(ResourceType resource)
     {
@@ -135,17 +176,19 @@ public struct BuildingUpgradeCost
             case ResourceType.Iron: return iron;
             case ResourceType.Aluminium: return aluminium;
             case ResourceType.Fuel: return fuel;
+            case ResourceType.Economy: return economy;
             default: return 0;
         }
     }
 
-    /// <summary>Every resource with a positive amount, in a fixed order (Concrete, Iron, Aluminium, Fuel, Gold).</summary>
+    /// <summary>Every resource with a positive amount, in a fixed order (Concrete, Iron, Aluminium, Fuel, Economy, Gold).</summary>
     public IEnumerable<KeyValuePair<ResourceType, long>> Amounts()
     {
         if (concrete > 0) yield return new KeyValuePair<ResourceType, long>(ResourceType.Concrete, concrete);
         if (iron > 0) yield return new KeyValuePair<ResourceType, long>(ResourceType.Iron, iron);
         if (aluminium > 0) yield return new KeyValuePair<ResourceType, long>(ResourceType.Aluminium, aluminium);
         if (fuel > 0) yield return new KeyValuePair<ResourceType, long>(ResourceType.Fuel, fuel);
+        if (economy > 0) yield return new KeyValuePair<ResourceType, long>(ResourceType.Economy, economy);
         if (gold > 0) yield return new KeyValuePair<ResourceType, long>(ResourceType.Gold, gold);
     }
 }
@@ -189,6 +232,8 @@ public enum BuildingUpgradeResult
     BaseDestroyed,
     /// <summary>The base is not owned by the player (neutral or enemy): its buildings cannot be upgraded.</summary>
     NotOwned,
+    /// <summary>MAX Factory / Refinery: not enough Economy (the Gold part is affordable).</summary>
+    InsufficientEconomy,
 }
 
 /// <summary>What one building upgrade on one base would do right now (read-only).</summary>
@@ -196,13 +241,15 @@ public struct BuildingUpgradeQuote
 {
     public BuildingUpgradeResult status;
     public BuildingType type;
+    /// <summary>True for a one-click MAX quote (BuildingUpgrades.EvaluateMax): nextLevel is the maximum level.</summary>
+    public bool isMax;
     public int currentLevel;
     /// <summary>Level after the upgrade, or 0 when none is possible.</summary>
     public int nextLevel;
     public int maxLevel;
     /// <summary>Price of the next upgrade (all zero at the maximum).</summary>
     public BuildingUpgradeCost cost;
-    public long goldBalance, concreteBalance, ironBalance, aluminiumBalance, fuelBalance;
+    public long goldBalance, concreteBalance, ironBalance, aluminiumBalance, fuelBalance, economyBalance;
     public long concreteCapacity, ironCapacity, aluminiumCapacity, fuelCapacity;
     /// <summary>True when the building's model stands in its slot on the base.</summary>
     public bool hasModel;
@@ -222,6 +269,7 @@ public struct BuildingUpgradeQuote
             case ResourceType.Iron: return ironBalance;
             case ResourceType.Aluminium: return aluminiumBalance;
             case ResourceType.Fuel: return fuelBalance;
+            case ResourceType.Economy: return economyBalance;
             default: return 0;
         }
     }

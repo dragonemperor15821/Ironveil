@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b79c2df89f4846cb9eb65913096b9703, type: 3}
+  m_Name: IronveilFactoryMaxOption
+  m_EditorClassIdentifier: 
+  buildingType: 3
+  mode: 1
+  displayName: Factory
+  artwork:
+  - level: 5
+    sprite: {fileID: 21300000, guid: b40dc5d4429c4c16a432724afbad37f3, type: 3}
+  maxLevelLabel: MAXED OUT
+  row: 0
+  column: 8
+  cellPadding: 0.08
+  clickGuardSeconds: 0.35
+  description: 'Premium shortcut: one purchase upgrades this base''s Factory / Refinery straight to its maximum level for Economy and Gold only, with no materials and no storage requirement. 25 Economy per remaining level plus 15 Gold.'
