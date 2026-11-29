@@ -189,6 +189,9 @@ public sealed class BaseMenuInfoPanel
             rowTexts[i][1].fontSize = bodySize;
             rowTexts[i][0].text = content.rows[i].Key;
             rowTexts[i][1].text = content.rows[i].Value;
+            // The label keeps its natural one-line width; a long value wraps in the remaining space instead.
+            LayoutElement labelLayout = rowTexts[i][0].GetComponent<LayoutElement>();
+            labelLayout.minWidth = labelLayout.preferredWidth = Mathf.Ceil(rowTexts[i][0].preferredWidth);
         }
 
         rowsRoot.gameObject.SetActive(rowCount > 0);
@@ -269,9 +272,13 @@ public sealed class BaseMenuInfoPanel
         layout.childForceExpandHeight = false;
         layout.spacing = 8f;
 
-        Text label = NewText("Label", row, MutedText, FontStyle.Normal, TextAnchor.MiddleLeft);
-        label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-        Text value = NewText("Value", row, BodyText, FontStyle.Bold, TextAnchor.MiddleRight);
+        Text label = NewText("Label", row, MutedText, FontStyle.Normal, TextAnchor.UpperLeft);
+        label.horizontalOverflow = HorizontalWrapMode.Overflow; // never wraps (a long value used to squeeze it into single letters)
+        label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 0f;
+        Text value = NewText("Value", row, BodyText, FontStyle.Bold, TextAnchor.UpperRight);
+        LayoutElement valueLayout = value.gameObject.AddComponent<LayoutElement>();
+        valueLayout.flexibleWidth = 1f; // takes the remaining width, right-aligned; long values wrap here
+        valueLayout.minWidth = 0f;
         return new[] { label, value };
     }
 

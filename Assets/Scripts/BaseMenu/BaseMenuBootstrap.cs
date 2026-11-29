@@ -126,6 +126,12 @@ public sealed class BaseMenuBootstrap : MonoBehaviour
                 gameObject.AddComponent<BaseMenuBuildingUpgradeOption>().Configure(type, BuildingUpgradeMode.Max);
             }
         }
+
+        // Row 1, Box 10: the per-base production queue (phase 1: Flak construction).
+        if (GetComponent<BaseMenuProductionQueueOption>() == null)
+        {
+            gameObject.AddComponent<BaseMenuProductionQueueOption>();
+        }
     }
 
     private void Start()

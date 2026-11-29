@@ -1,0 +1,251 @@
+using System;
+using System.Collections.Generic;
+using Ironveil.Economy;
+
+/// <summary>
+/// Row 1 Box 10 - the per-base production queue: the single source of its rules.
+///
+///   Capacity   300 production units per base: the remaining (unstarted) quantity of every Box 10 order plus the
+///              Box 10 unit currently under construction. Box 2 orders are not counted.
+///   Queue fee  Gold, separate from production costs: ceil(quantity / 10) = (quantity + 9) / 10 for the quantity
+///              being added (an increase pays only for the added quantity).
+///   Refunds    removing or reducing unstarted quantity refunds the queue fee proportionally per fee-paid tranche,
+///              with cumulative floor rounding and the exact remainder on the final removal (see FeeTranche).
+///              A unit handed to the construction system has consumed its fee; nothing of it is ever refunded.
+///
+/// Phase 1 produces Flaks only (through the existing Flak construction system). Troop production does not exist
+/// yet: ProductionType.Troop is reserved and always unavailable.
+/// </summary>
+public static class ProductionQueueRules
+{
+    public const int MaxUnits = 300;
+    public const int UnitsPerGold = 10;
+
+    /// <summary>Queue fee in Gold for adding <paramref name="quantity"/> units: (quantity + 9) / 10; 0 for quantity &lt;= 0.</summary>
+    public static long QueueFee(long quantity) => quantity <= 0 ? 0 : (quantity + UnitsPerGold - 1) / UnitsPerGold;
+
+    /// <summary>Integer floor of a / b for a &gt;= 0, b &gt; 0.</summary>
+    public static long FloorDiv(long a, long b) => a / b;
+
+    /// <summary>Integer ceiling of a / b for a &gt;= 0, b &gt; 0.</summary>
+    public static long CeilDiv(long a, long b) => (a + b - 1) / b;
+
+    /// <summary>
+    /// Estimated normal Flak construction cost of <paramref name="quantity"/> Flaks starting at Flak number
+    /// <paramref name="firstFlakNumber"/> (FlakConstructionRules prices). Numbers above the 28-Flak maximum cannot be
+    /// built and are counted in <paramref name="beyondMaximum"/>. An estimate only: each Flak's real price is fixed when
+    /// it starts.
+    /// </summary>
+    public static FlakConstructionCost EstimateFlakCost(int firstFlakNumber, int quantity, out int buildable, out int beyondMaximum)
+    {
+        var total = new FlakConstructionCost();
+        buildable = 0;
+        beyondMaximum = 0;
+        for (int k = 0; k < quantity; k++)
+        {
+            int number = Math.Max(FlakConstructionRules.FirstCostedFlak, firstFlakNumber + k);
+            if (number > FlakConstructionRules.MaxFlaks || !FlakConstructionRules.TryGetCost(number, out FlakConstructionCost cost))
+            {
+                beyondMaximum++;
+                continue;
+            }
+
+            buildable++;
+            total.concrete += cost.concrete;
+            total.iron += cost.iron;
+            total.aluminium += cost.aluminium;
+            total.durationSeconds += cost.durationSeconds;
+        }
+
+        return total;
+    }
+}
+
+/// <summary>What a queue order produces. Values are serialized; append only.</summary>
+public enum ProductionType
+{
+    Flak = 0,
+    /// <summary>Reserved: troop production does not exist yet (always unavailable).</summary>
+    Troop = 1,
+}
+
+/// <summary>Outcome of a ProductionQueueManager operation.</summary>
+public enum ProductionQueueResult
+{
+    Accepted = 0,
+    Updated,
+    Removed,
+    Paused,
+    Resumed,
+    InvalidBase,
+    /// <summary>The base is not a modular foundation with a Flak defence system.</summary>
+    NotInitialised,
+    NotOwned,
+    InvalidQuantity,
+    /// <summary>The 300-unit limit would be exceeded.</summary>
+    QueueLimitReached,
+    InsufficientGold,
+    NoResourceSystem,
+    OrderNotFound,
+    /// <summary>The production type is not available in this phase (troops).</summary>
+    TypeUnavailable,
+    /// <summary>The caller's expected queue state is stale (rapid / duplicate click): nothing changed.</summary>
+    QueueChanged,
+    SpendFailed,
+    /// <summary>The order's only remaining unit is the one under construction; it cannot be removed.</summary>
+    NothingToRemove,
+}
+
+/// <summary>Display state of a base's Box 10 queue.</summary>
+public enum ProductionQueueState
+{
+    Empty = 0,
+    Running,
+    WaitingForExistingConstruction,
+    ManuallyPaused,
+    AutomaticallyPaused,
+    NotYourBase,
+}
+
+/// <summary>Why the next unit cannot start (automatic pause).</summary>
+public enum ProductionPauseReason
+{
+    None = 0,
+    InsufficientResources,
+    StorageInsufficient,
+    MaximumFlakCapacity,
+    BaseDestroyed,
+    NotOwned,
+    UpgradeInProgress,
+    TypeUnavailable,
+    /// <summary>Any other existing requirement (model missing, no resource system, rebuild rule, ...).</summary>
+    RequirementUnavailable,
+}
+
+/// <summary>
+/// One fee-paid quantity addition of an order. Units leave a tranche either by being started (consumed: their fee is
+/// spent) or by being removed unstarted (refund-eligible). Refund accounting is cumulative and integer:
+///   refundableMax  = fee - ceil(fee * consumed / quantity)          (consumed units always keep their share)
+///   target refund  = floor(fee * removed / quantity), capped at refundableMax, while unstarted units remain;
+///                  = refundableMax once the tranche has no unstarted units left (the exact remainder).
+/// Each removal pays only (target - already refunded), so repeated small edits can never refund more than the
+/// cumulative floor, and the total never exceeds the fee paid.
+/// </summary>
+[Serializable]
+public sealed class FeeTranche
+{
+    public int quantity;
+    public long fee;
+    public int consumed;
+    public int removed;
+    public long refunded;
+
+    public FeeTranche(int quantity, long fee)
+    {
+        this.quantity = quantity;
+        this.fee = fee;
+    }
+
+    /// <summary>Units of this tranche not yet started or removed.</summary>
+    public int Unstarted => quantity - consumed - removed;
+
+    public long RefundableMax => quantity <= 0 ? 0 : fee - ProductionQueueRules.CeilDiv(fee * consumed, quantity);
+
+    /// <summary>Removes up to <paramref name="units"/> unstarted units; returns how many were removed and the Gold now owed.</summary>
+    public int Remove(int units, out long refundDelta)
+    {
+        refundDelta = 0;
+        int take = Math.Min(Math.Max(0, units), Unstarted);
+        if (take == 0) return 0;
+        removed += take;
+        long target = Unstarted == 0
+            ? RefundableMax
+            : Math.Min(ProductionQueueRules.FloorDiv(fee * removed, quantity), RefundableMax);
+        refundDelta = Math.Max(0, target - refunded);
+        refunded += refundDelta;
+        return take;
+    }
+
+    /// <summary>Marks one unstarted unit as started (its fee share is consumed). False when none is left.</summary>
+    public bool Consume()
+    {
+        if (Unstarted <= 0) return false;
+        consumed++;
+        return true;
+    }
+}
+
+/// <summary>One Box 10 order on one base.</summary>
+[Serializable]
+public sealed class ProductionOrder
+{
+    public int id;
+    public ProductionType type;
+    /// <summary>Total quantity ever accepted for this order (all tranches).</summary>
+    public int requested;
+    /// <summary>Units not started yet (the active unit is not included).</summary>
+    public int remaining;
+    /// <summary>Units handed to the construction system.</summary>
+    public int started;
+    /// <summary>Units whose construction completed.</summary>
+    public int completed;
+    /// <summary>Units whose construction failed after starting (the construction system refunded their materials).</summary>
+    public int failed;
+    public List<FeeTranche> tranches = new List<FeeTranche>();
+
+    public long FeePaid { get { long s = 0; foreach (FeeTranche t in tranches) s += t.fee; return s; } }
+    public long FeeRefunded { get { long s = 0; foreach (FeeTranche t in tranches) s += t.refunded; return s; } }
+}
+
+/// <summary>Result of one queue operation, including the Gold moved.</summary>
+public struct ProductionQueueOperation
+{
+    public ProductionQueueResult result;
+    public int orderId;
+    /// <summary>Queue fee charged by this operation.</summary>
+    public long feeCharged;
+    /// <summary>Queue-fee refund owed by this operation (proportional accounting).</summary>
+    public long refundOwed;
+    /// <summary>Of the owed refund, what the ledger actually credited (Gold capacity may limit it).</summary>
+    public long refundCredited;
+    /// <summary>Owed but not credited because the Gold storage was full.</summary>
+    public long RefundUncredited => refundOwed - refundCredited;
+    public bool Succeeded => result == ProductionQueueResult.Accepted || result == ProductionQueueResult.Updated ||
+                             result == ProductionQueueResult.Removed || result == ProductionQueueResult.Paused ||
+                             result == ProductionQueueResult.Resumed;
+}
+
+/// <summary>Read-only check of the next unit an adapter would start.</summary>
+public struct ProductionStartCheck
+{
+    public bool canStart;
+    public ProductionPauseReason reason;
+    /// <summary>Precise, player-facing reason (e.g. "INSUFFICIENT RESOURCES: 12,000 Concrete short").</summary>
+    public string reasonText;
+    /// <summary>The unit number the next start would produce (Flak number), 0 when unknown.</summary>
+    public int unitNumber;
+    /// <summary>True when only editing / removing the order can clear the block (e.g. the 28-Flak maximum).</summary>
+    public bool permanent;
+}
+
+/// <summary>
+/// Connects the queue to one existing production system. Box 10 never produces anything itself: an adapter starts
+/// ONE unit through the existing system and reports when it has finished.
+/// </summary>
+public interface IProductionAdapter
+{
+    ProductionType Type { get; }
+    /// <summary>False while the production system does not exist (troops in phase 1).</summary>
+    bool IsAvailable { get; }
+    string UnavailableText { get; }
+    /// <summary>True while the underlying system is busy with work that Box 10 did not start (Box 2 orders).</summary>
+    bool IsBusyWithOtherWork(BaseController controller, string activeToken);
+    /// <summary>Read-only: can the next unit start now?</summary>
+    ProductionStartCheck CheckNext(BaseController controller);
+    /// <summary>Starts exactly one unit; returns its tracking token (or false with the blocking check).</summary>
+    bool TryStartNext(BaseController controller, int expectedUnitNumber, out string token, out ProductionStartCheck failure);
+    /// <summary>True while the unit identified by <paramref name="token"/> is still in production.</summary>
+    bool IsInProduction(BaseController controller, string token);
+    /// <summary>After it left production: true when it was produced, false when the existing system reported a failure.</summary>
+    bool WasProduced(BaseController controller, string token);
+}

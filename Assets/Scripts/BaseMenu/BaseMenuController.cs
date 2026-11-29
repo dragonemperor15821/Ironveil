@@ -143,6 +143,13 @@ public sealed class BaseMenuController : MonoBehaviour
     /// <summary>Set by the future visual menu; null uses the placeholder rectangle.</summary>
     public IBaseMenuRegion MenuRegion { get; set; }
 
+    /// <summary>
+    /// Row 1 Box 10: while true (the docked production-queue window is open) an open menu stays open and keeps its
+    /// selected base, whatever the pointer is over; it neither closes nor switches. Closing the window clears it.
+    /// Losing the selected base (New World) still closes the menu immediately.
+    /// </summary>
+    public bool KeepOpen { get; set; }
+
     public float HoverActivationDelay { get => hoverActivationDelay; set => hoverActivationDelay = Mathf.Max(0f, value); }
     public float HoverExitGrace { get => hoverExitGrace; set => hoverExitGrace = Mathf.Max(0f, value); }
     public float MenuCloseDelay { get => menuCloseDelay; set => menuCloseDelay = Mathf.Max(0f, value); }
@@ -330,7 +337,7 @@ public sealed class BaseMenuController : MonoBehaviour
                 break;
 
             case MenuState.Closing:
-                if (region == PointerRegion.None)
+                if (region == PointerRegion.None && !KeepOpen)
                 {
                     closeTimer += dt;
                     if (closeTimer >= menuCloseDelay)
@@ -364,7 +371,7 @@ public sealed class BaseMenuController : MonoBehaviour
 
     private void UpdateOpen(PointerRegion region, BaseInteractionTarget hovered, bool dragging, float dt)
     {
-        if (region == PointerRegion.Menu || (region == PointerRegion.Base && hovered == selected))
+        if (KeepOpen || region == PointerRegion.Menu || (region == PointerRegion.Base && hovered == selected))
         {
             graceTimer = 0f;
             switchCandidate = null;
@@ -460,6 +467,7 @@ public sealed class BaseMenuController : MonoBehaviour
     {
         bool wasVisible = IsMenuVisible;
         BaseContext previous = !ReferenceEquals(selected, null) ? selected.Context : null;
+        KeepOpen = false; // the Box 10 window closes with the menu
         selected = null;
         pending = null;
         switchCandidate = null;

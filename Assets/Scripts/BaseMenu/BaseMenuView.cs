@@ -60,6 +60,7 @@ public sealed class BaseMenuView : MonoBehaviour, IBaseMenuRegion
 
     private bool shown;
     private Rect screenRect;
+    private Rect naturalRect;
 
     private EventSystem raycastEventSystem;
     private PointerEventData raycastPointer;
@@ -84,6 +85,16 @@ public sealed class BaseMenuView : MonoBehaviour, IBaseMenuRegion
 
     /// <summary>The panel's current rectangle in screen pixels (bottom-left origin). Valid while shown.</summary>
     public Rect PanelScreenRect => screenRect;
+
+    /// <summary>The panel rectangle before any <see cref="ReservedLeftPixels"/> shift (centred on the base, clamped).</summary>
+    public Rect NaturalPanelScreenRect => naturalRect;
+
+    /// <summary>
+    /// Row 1 Box 10: screen pixels at the left edge kept free for the docked production-queue window while it is open
+    /// on a screen too narrow to dock it beside the panel. The panel is shifted right just enough (never off screen);
+    /// 0 (the default, and whenever the window is closed) leaves placement exactly as before.
+    /// </summary>
+    public float ReservedLeftPixels { get; set; }
 
     public Canvas Canvas => canvas;
     public RectTransform Panel => panel;
@@ -394,6 +405,11 @@ public sealed class BaseMenuView : MonoBehaviour, IBaseMenuRegion
         Vector2 size = ComputePanelSize(screen, layout.Aspect, skin.screenHeightFraction,
             skin.maxScreenFraction, skin.minHeightPixels);
         Rect rect = PlacePanel(screen, controller.Anchor.screenPosition, size, skin.screenMarginPixels);
+        naturalRect = rect;
+        if (ReservedLeftPixels > 0f && rect.x < ReservedLeftPixels)
+        {
+            rect.x = Mathf.Round(Mathf.Min(ReservedLeftPixels, Mathf.Max(0f, screen.x - skin.screenMarginPixels - rect.width)));
+        }
 
         if (panel.sizeDelta != rect.size) panel.sizeDelta = rect.size;
         if (panel.anchoredPosition != rect.position) panel.anchoredPosition = rect.position;
