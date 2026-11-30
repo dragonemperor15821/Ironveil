@@ -36,12 +36,20 @@ public sealed class BaseBuildingLevels : MonoBehaviour
     /// <summary>True while an upgrade on this base is running (re-entrant and duplicate purchases are refused).</summary>
     public bool IsUpgrading { get; internal set; }
 
-    /// <summary>The stored level of <paramref name="type"/> (L1 when never upgraded).</summary>
+    /// <summary>The stored level of <paramref name="type"/> (its starting level when never upgraded: L1, or 0 for Row 2).</summary>
     public int StoredLevel(BuildingType type)
     {
         for (int i = 0; i < levels.Count; i++)
             if (levels[i].type == type) return BuildingUpgradeRules.Sanitize(type, levels[i].level);
-        return BuildingUpgradeRules.StartingLevel;
+        return BuildingUpgradeRules.StartingLevelOf(type);
+    }
+
+    /// <summary>True when a level has been stored for <paramref name="type"/> (an upgrade was bought on this base).</summary>
+    public bool HasStoredLevel(BuildingType type)
+    {
+        for (int i = 0; i < levels.Count; i++)
+            if (levels[i].type == type) return true;
+        return false;
     }
 
     /// <summary>Sets the stored level (clamped into the building's range). Does not touch any model.</summary>

@@ -23,6 +23,10 @@ public sealed class BuildingDefinition : ScriptableObject
         [Tooltip("Yaw (degrees about the slot's up axis) that turns this model's own forward " +
                  "(e.g. a Flak's barrels) onto the slot's +Z facing. 0 for models already facing +Z.")]
         public float facingYawOffset;
+
+        [Tooltip("VISUAL-ONLY size multiplier for this level's model, applied on top of the slot's instance scale. " +
+                 "0 or 1 = unchanged. Positions, rotations, slots, footprints and ranges are not affected.")]
+        [Min(0f)] public float visualScale;
     }
 
     [SerializeField] private BuildingType type;
@@ -79,6 +83,23 @@ public sealed class BuildingDefinition : ScriptableObject
         }
 
         return 0f;
+    }
+
+    /// <summary>
+    /// Visual-only size multiplier of an exact building level's model (1 when unset, 0 or not registered).
+    /// Only the placed model is scaled; its slot (logical position, facing, reserved footprint) is unchanged.
+    /// </summary>
+    public float GetVisualScale(int level)
+    {
+        for (int i = 0; i < levels.Count; i++)
+        {
+            if (levels[i].level == level && levels[i].prefab != null)
+            {
+                return levels[i].visualScale > 0f ? levels[i].visualScale : 1f;
+            }
+        }
+
+        return 1f;
     }
 
     /// <summary>Highest level with a model (not necessarily the building's maximum level).</summary>

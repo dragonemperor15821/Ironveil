@@ -20,11 +20,11 @@ RenderSettings:
   m_FogDensity: 0.001
   m_LinearFogStart: 0
   m_LinearFogEnd: 1800
-  m_AmbientSkyColor: {r: 0.48, g: 0.55, b: 0.66, a: 1}
-  m_AmbientEquatorColor: {r: 0.27, g: 0.31, b: 0.38, a: 1}
-  m_AmbientGroundColor: {r: 0.12, g: 0.14, b: 0.18, a: 1}
+  m_AmbientSkyColor: {r: 0.31, g: 0.34, b: 0.39, a: 1}
+  m_AmbientEquatorColor: {r: 0.275, g: 0.29, b: 0.32, a: 1}
+  m_AmbientGroundColor: {r: 0.225, g: 0.235, b: 0.26, a: 1}
   m_AmbientIntensity: 1
-  m_AmbientMode: 0
+  m_AmbientMode: 1
   m_SubtractiveShadowColor: {r: 0.42, g: 0.48, b: 0.63, a: 1}
   m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
   m_HaloStrength: 0.5
@@ -32,11 +32,11 @@ RenderSettings:
   m_FlareFadeSpeed: 3
   m_HaloTexture: {fileID: 0}
   m_SpotCookie: {fileID: 10001, guid: 0000000000000000e000000000000000, type: 0}
-  m_DefaultReflectionMode: 0
+  m_DefaultReflectionMode: 1
   m_DefaultReflectionResolution: 128
   m_ReflectionBounces: 1
   m_ReflectionIntensity: 1
-  m_CustomReflection: {fileID: 0}
+  m_CustomReflection: {fileID: 8900000, guid: 74ff5dad8e8035942a48a8c1c59c7fbf, type: 2}
   m_Sun: {fileID: 410087040}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
@@ -812,7 +812,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ExplorerCameraController
   worldGenerator: {fileID: 1433502706}
   baseSpawner: {fileID: 70804365}
-  pitch: 50
+  pitch: 30
   initialYaw: 45
   rotationStep: 45
   rotationSmoothTime: 0.15

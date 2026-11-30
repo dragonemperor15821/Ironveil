@@ -83,6 +83,10 @@ public sealed class BuildingUpgradeOptionConfig : ScriptableObject
             case BuildingType.MilitaryCentral: return "IronveilMilitaryCentralUpgradeOption";
             case BuildingType.PowerPlant: return "IronveilPowerPlantUpgradeOption";
             case BuildingType.BaseCommand: return "IronveilBaseCommandUpgradeOption";
+            // Row 2, Boxes 1-3.
+            case BuildingType.MilitaryOffice: return "IronveilMilitaryOfficeUpgradeOption";
+            case BuildingType.GroupExtension: return "IronveilGroupExtensionUpgradeOption";
+            case BuildingType.ResourceOptimiser: return "IronveilResourceOptimiserUpgradeOption";
             default: return null;
         }
     }
@@ -113,9 +117,13 @@ public sealed class BuildingUpgradeOptionConfig : ScriptableObject
         return true;
     }
 
-    /// <summary>Cell artwork: the CURRENT level (clamped into the building's range); MAX options always show the maximum level.</summary>
+    /// <summary>
+    /// Cell artwork: the CURRENT level (clamped into the building's range); MAX options always show the maximum level.
+    /// A Row 2 building that is not built yet (level 0) shows its L1 image (what the free construction builds).
+    /// </summary>
     public Sprite CellArtwork(int currentLevel) =>
-        IsMax ? ArtworkForLevel(BuildingUpgradeRules.MaxLevel(buildingType)) : ArtworkForLevel(BuildingUpgradeRules.Sanitize(buildingType, currentLevel));
+        IsMax ? ArtworkForLevel(BuildingUpgradeRules.MaxLevel(buildingType))
+              : ArtworkForLevel(Mathf.Max(1, BuildingUpgradeRules.Sanitize(buildingType, currentLevel)));
 
     /// <summary>Hover preview: the NEXT level, or the maximum level when fully upgraded (MAX options: always the maximum level).</summary>
     public Sprite PreviewArtwork(int currentLevel)

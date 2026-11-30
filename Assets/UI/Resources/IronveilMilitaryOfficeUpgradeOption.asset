@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b79c2df89f4846cb9eb65913096b9703, type: 3}
+  m_Name: IronveilMilitaryOfficeUpgradeOption
+  m_EditorClassIdentifier: 
+  buildingType: 7
+  mode: 0
+  displayName: Military Office
+  artwork:
+  - level: 1
+    sprite: {fileID: 21300000, guid: bd5cf3e776764b6b8717d7ff964e5d7c, type: 3}
+  - level: 2
+    sprite: {fileID: 21300000, guid: f2f6195e38564452a4cbd23c52c3ff99, type: 3}
+  - level: 3
+    sprite: {fileID: 21300000, guid: c9057fd50fce455db79c79bd63f99ab6, type: 3}
+  maxLevelLabel: MAX LEVEL
+  row: 1
+  column: 0
+  cellPadding: 0.08
+  clickGuardSeconds: 0.35
+  description: 'Military Office: raises your military capacity by 500 per level (all your bases add up). Build it for free, then upgrade it with Gold.'

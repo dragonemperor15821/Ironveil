@@ -118,6 +118,15 @@ public sealed class BaseMenuBootstrap : MonoBehaviour
             }
         }
 
+        // Row 2, Boxes 1-3: Military Office, Group Extension, Resource Optimiser (free L1 construction, then L2/L3 upgrades).
+        foreach (BuildingType type in BuildingUpgradeRules.Row2Types)
+        {
+            if (BaseMenuBuildingUpgradeOption.Find(gameObject, type) == null)
+            {
+                gameObject.AddComponent<BaseMenuBuildingUpgradeOption>().Configure(type);
+            }
+        }
+
         // Row 1, Boxes 7-9: MAX Military Central, MAX Power Plant, MAX Factory / Refinery (one each).
         foreach (BuildingType type in BuildingUpgradeRules.MaxUpgradeTypes)
         {

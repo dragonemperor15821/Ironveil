@@ -199,9 +199,11 @@ public static class FlakLayoutValidator
             Check(defence.Demolish("Flak_L2_07") && defence.ConstructedCount == 27 && defence.NextFreeSlot()?.SlotId == "Flak_L2_07",
                 "demolish frees the planned position for rebuilding");
 
+            // Slot scale 0.05 (approved layout) x the level's visual-only multiplier (Flak L1-L3 1.25, L4 1.12).
+            float expectedFlak = 0.05f * flak.GetVisualScale(1);
             bool scaleOk = state.Slots.Where(s => s.IsOccupied && s.Accepts(BuildingType.Flak))
-                .All(s => Mathf.Abs(s.Occupant.transform.lossyScale.x / inst.transform.lossyScale.x - 0.05f) < 1e-6f);
-            Check(scaleOk, "every constructed Flak is exactly 0.05 relative to the base root");
+                .All(s => Mathf.Abs(s.Occupant.transform.lossyScale.x / inst.transform.lossyScale.x - expectedFlak) < 1e-6f);
+            Check(scaleOk, $"every constructed L1 Flak is exactly 0.05 x visual {flak.GetVisualScale(1)} = {expectedFlak:R} relative to the base root");
         }
         finally
         {

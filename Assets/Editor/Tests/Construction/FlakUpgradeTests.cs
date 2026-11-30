@@ -531,7 +531,7 @@ namespace Ironveil.Construction.Tests
                     Assert.AreEqual(l1[i].position, now[i].position, id + " exact world position (grounded height)");
                     Assert.AreEqual(Quaternion.Euler(0f, _flak.GetFacingYawOffset(level), 0f) * prefab.transform.localRotation,
                         b.transform.localRotation, id + " slot facing x level facing correction");
-                    Assert.AreEqual(prefab.transform.localScale * now[i].slot.InstanceScale, b.transform.localScale, id + " scale 0.05");
+                    Assert.AreEqual(prefab.transform.localScale * (now[i].slot.InstanceScale * _flak.GetVisualScale(level)), b.transform.localScale, id + " scale 0.05 x level visual scale");
                     Assert.Less(Vector3.Angle(l1[i].barrelWorldForward, now[i].barrelWorldForward), 0.01f, id + " barrels still face outward");
                     Assert.AreEqual(i + 1, d.Layout.InConstructionOrder().FindIndex(p => p.slotId == id) + 1, id + " construction index");
                 }

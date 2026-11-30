@@ -6,16 +6,18 @@ using Object = UnityEngine.Object;
 
 /// <summary>
 /// Row 1 Boxes 3-6: runtime upgrade API for the Factory / Refinery, Military Central, Power Plant and Base
-/// Command of ONE base. Same architecture as the Flak upgrade (BaseConstruction.EvaluateFlakUpgrade /
+/// Command of ONE base - and Row 2 Boxes 1-3 (Military Office, Group Extension, Resource Optimiser: level 0 = not built,
+/// the free L0 -> L1 step constructs the L1 model in the building's single slot, then two Gold upgrades to L3). Same architecture as the Flak upgrade (BaseConstruction.EvaluateFlakUpgrade /
 /// TryUpgradeFlaks): a read-only quote for the menu, then an all-or-nothing purchase with an expected-level
 /// guard, an in-progress flag against re-entrant purchases, and a full refund on any failure. Prices and
 /// levels come from BuildingUpgradeRules; resources from the shared ResourceManager.
 ///
 ///   Evaluate   - what an upgrade would do right now (nothing is spent or changed).
-///   TryUpgrade - spends the price and raises the building one level. When the building's model stands in
-///                its slot it is replaced in place by the next level's model (BuildingDefinition); the
-///                Factory / Refinery must be standing (storage depends on it), the other three may be
-///                untracked by a model (empty slot on generated bases).
+///   TryUpgrade - spends the price and raises the building one level. The building's model always follows
+///                the level (Stage 3B): a standing model is replaced in place by the next level's model
+///                (BuildingDefinition); an empty slot (Military Central, Power Plant, Base Command at L1, not
+///                built on generated bases) receives the next level's model, so L1 -> L2 constructs the L2
+///                building. The Factory / Refinery must be standing (storage depends on it).
 ///   Levels are not persisted: they reset with every Play session, like Gold, resources and Flak levels.
 ///
 /// Storage: replacing the Factory / Refinery goes through BuildingPlacement.Place, whose Changed event makes
@@ -48,11 +50,16 @@ public static class BuildingUpgrades
         return slot != null && slot.IsOccupied && slot.Occupant.Type == type ? slot.Occupant : null;
     }
 
-    /// <summary>The current level of <paramref name="type"/> on the base: the standing model's level, else the stored level (L1).</summary>
+    /// <summary>
+    /// The current level of <paramref name="type"/> on the base: the standing model's level, else the stored level (L1).
+    /// Row 2 buildings (BuildingUpgradeRules.IsConstructible) exist only as their model: an empty slot is level 0 (not
+    /// built), also after the building was removed or destroyed.
+    /// </summary>
     public static int CurrentLevel(BaseController controller, BuildingType type)
     {
         BuildingInstance model = FindModel(controller, type);
         if (model != null) return BuildingUpgradeRules.Sanitize(type, model.BuildingLevel);
+        if (BuildingUpgradeRules.IsConstructible(type)) return BuildingUpgradeRules.NotBuiltLevel;
         BaseBuildingLevels levels = controller != null ? controller.GetComponent<BaseBuildingLevels>() : null;
         return levels != null ? levels.StoredLevel(type) : BuildingUpgradeRules.StartingLevel;
     }
@@ -95,7 +102,7 @@ public static class BuildingUpgrades
         var quote = new BuildingUpgradeQuote
         {
             type = type,
-            currentLevel = BuildingUpgradeRules.StartingLevel,
+            currentLevel = BuildingUpgradeRules.StartingLevelOf(type),
             maxLevel = BuildingUpgradeRules.MaxLevel(type),
             missing = new List<KeyValuePair<ResourceType, long>>(4),
             exceedsStorage = new List<KeyValuePair<ResourceType, long>>(4),
@@ -171,7 +178,8 @@ public static class BuildingUpgrades
     ///   1. validate (Evaluate) and the optional expected level;
     ///   2. mark the base as upgrading (re-entrant or duplicate purchases are refused);
     ///   3. spend every resource of the price, or nothing (partial spends are refunded);
-    ///   4. replace the standing model by the next level's model (rolled back on failure, price refunded);
+    ///   4. set the slot's model to the next level (replace the standing model, or place it into the empty slot;
+    ///      rolled back on failure, price refunded);
     ///   5. store the level and raise BaseBuildingLevels.Changed.
     /// </summary>
     public static BuildingUpgradeResult TryUpgrade(BaseController controller, BuildingType type, BuildingDefinition definition,
@@ -190,6 +198,7 @@ public static class BuildingUpgrades
         BaseBuildingLevels levels = EnsureLevels(controller);
         levels.IsUpgrading = true;
         var spent = new List<KeyValuePair<ResourceType, long>>(4);
+        PendingReplacement placed = null;
         try
         {
             foreach (KeyValuePair<ResourceType, long> amount in quote.cost.Amounts())
@@ -205,8 +214,11 @@ public static class BuildingUpgrades
                 spent.Add(amount);
             }
 
+            // Stage 3B: the model always follows the level. A standing model is replaced in place; an empty slot
+            // (Military Central / Power Plant / Base Command still at L1 on a generated base) receives the next
+            // level's model, so the first purchase L1 -> L2 constructs the L2 building in its designated slot.
             BuildingSlot slot = FindSlot(controller, type);
-            if (slot.IsOccupied && slot.Occupant.Type == type && !TryReplaceModel(slot, definition, quote.nextLevel, out string error))
+            if (!TryBeginSetModel(slot, type, definition, quote.nextLevel, out placed, out string error))
             {
                 Refund(resources, spent, controller);
                 spent.Clear();
@@ -215,12 +227,14 @@ public static class BuildingUpgrades
             }
 
             spent.Clear(); // committed
+            placed.Commit();
             levels.SetStoredLevel(type, quote.nextLevel);
             levels.NotifyChanged(type); // still marked upgrading: listeners cannot buy again re-entrantly
             return BuildingUpgradeResult.Upgraded;
         }
         catch (Exception exception)
         {
+            placed?.Rollback();
             if (spent.Count > 0) Refund(resources, spent, controller);
             Debug.LogException(exception, controller);
             return BuildingUpgradeResult.ReplacementFailed;
@@ -271,6 +285,7 @@ public static class BuildingUpgrades
         {
             if (done) return;
             done = true;
+            if (old == null) return; // a first placement into an empty slot: nothing was parked
             old.transform.SetParent(null, true);
             if (Application.isPlaying) Object.Destroy(old.gameObject);
             else Object.DestroyImmediate(old.gameObject);
@@ -288,10 +303,81 @@ public static class BuildingUpgrades
             created.transform.SetParent(null, true);
             if (Application.isPlaying) Object.Destroy(created.gameObject);
             else Object.DestroyImmediate(created.gameObject);
-            old.gameObject.SetActive(wasActive);
-            slot.SetOccupant(old);
+            if (old != null)
+            {
+                old.gameObject.SetActive(wasActive);
+                slot.SetOccupant(old);
+            }
+            else
+            {
+                // A first placement is undone: the slot is empty again, exactly as before the purchase.
+                BuildingPlacement.NotifyRemoved(slot, type);
+            }
+
             if (type == BuildingType.FactoryRefinery) ResourceStorageExpansion.Recalculate();
         }
+    }
+
+    /// <summary>
+    /// Stage 3B: first half of setting the slot's model to <paramref name="level"/>. A standing model of
+    /// <paramref name="type"/> is replaced in place (TryBeginReplaceModel); an EMPTY slot receives the level's model
+    /// through BuildingPlacement.Place (Military Central / Power Plant / Base Command are not built at L1 on generated
+    /// bases, so their first upgrade constructs them). Either way the caller must Commit or Rollback; Rollback of a
+    /// first placement empties the slot again. Fails (nothing changed) for a slot held by another building type.
+    /// </summary>
+    public static bool TryBeginSetModel(BuildingSlot slot, BuildingType type, BuildingDefinition definition, int level,
+        out PendingReplacement pending, out string error)
+    {
+        pending = null;
+        error = null;
+        if (slot == null) { error = "no slot"; return false; }
+        if (slot.IsOccupied)
+        {
+            if (slot.Occupant.Type != type) { error = $"slot {slot.SlotId} holds a {slot.Occupant.Type}"; return false; }
+            return TryBeginReplaceModel(slot, definition, level, out pending, out error);
+        }
+
+        if (definition == null || definition.Type != type || definition.GetPrefab(level) == null) { error = $"no L{level} model registered"; return false; }
+
+        BuildingInstance created = null;
+        if (ReplacementFaultForTests)
+        {
+            ReplacementFaultForTests = false;
+            error = "injected test fault";
+        }
+        else
+        {
+            created = BuildingPlacement.Place(slot, definition, level);
+            if (created == null) error = $"BuildingPlacement.Place refused L{level}";
+        }
+
+        if (created == null) return false;
+        pending = new PendingReplacement { slot = slot, old = null, created = created, wasActive = true, type = type };
+        return true;
+    }
+
+    /// <summary>
+    /// Stage 3B invariant: true when the slot's model and the logical level agree - exactly one active model stands,
+    /// it is that level's registered model and the stored level (if any) equals its level, or (Military Central / Power Plant / Base
+    /// Command only) the slot is empty and the building is at L1, not yet built. Also false for a duplicate model.
+    /// </summary>
+    public static bool IsModelInSync(BaseController controller, BuildingType type)
+    {
+        BuildingSlot slot = FindSlot(controller, type);
+        if (slot == null) return false;
+        if (slot.GetComponentsInChildren<BuildingInstance>(true).Length > (slot.IsOccupied ? 1 : 0)) return false;
+        BaseBuildingLevels levels = controller.GetComponent<BaseBuildingLevels>();
+        bool hasStored = levels != null && levels.HasStoredLevel(type);
+        BuildingInstance model = FindModel(controller, type);
+        // Row 2: an empty slot is simply level 0 (not built), whatever was bought before the building was removed.
+        if (model == null && BuildingUpgradeRules.IsConstructible(type)) return !slot.IsOccupied;
+        if (model == null)
+            return type != BuildingType.FactoryRefinery && !slot.IsOccupied &&
+                   (!hasStored || levels.StoredLevel(type) == BuildingUpgradeRules.StartingLevel);
+        // A model placed directly (initial configuration, a captured base's Factory) is authoritative until a purchase stores a level.
+        if (hasStored && levels.StoredLevel(type) != model.BuildingLevel) return false;
+        GameObject expected = model.Definition != null ? model.Definition.GetPrefab(model.BuildingLevel) : null;
+        return model.gameObject.activeSelf && expected != null && model.name == expected.name;
     }
 
     /// <summary>
@@ -422,8 +508,8 @@ public static class BuildingUpgrades
     ///   1. validate completely (EvaluateMax: base, ownership, level below max, complete Gold + Economy price
     ///      affordable, maximum-level model registered) and the optional expected level;
     ///   2. mark the base as upgrading (re-entrant / duplicate purchases refused);
-    ///   3. ONE reversible model replacement straight to the maximum level (when a model stands in the slot), the
-    ///      old model parked;
+    ///   3. ONE reversible model change straight to the maximum level: a standing model is parked and replaced, an
+    ///      empty slot receives the maximum level's model (Stage 3B);
     ///   4. spend Gold (refundable), then Economy last. The single-threaded ledger cannot change between the
     ///      validation and these calls, so they succeed; if one is refused anyway, the Gold already taken is refunded
     ///      and the old model restored (Economy was never taken);
@@ -450,8 +536,7 @@ public static class BuildingUpgrades
         try
         {
             BuildingSlot slot = FindSlot(controller, type);
-            if (slot.IsOccupied && slot.Occupant.Type == type &&
-                !TryBeginReplaceModel(slot, definition, quote.maxLevel, out pending, out string error))
+            if (!TryBeginSetModel(slot, type, definition, quote.maxLevel, out pending, out string error))
             {
                 Debug.LogWarning($"MAX {type} of {controller.BaseId} to L{quote.maxLevel} failed; nothing was spent: {error}", controller);
                 return BuildingUpgradeResult.ReplacementFailed;

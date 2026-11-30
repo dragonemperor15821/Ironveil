@@ -538,13 +538,14 @@ public static class ModularFoundationValidator
             Check(state.Slots.Where(s => s.IsOccupied).All(s => s.Occupant.BuildingLevel == 1) && levelInfo.Level == BaseLevel.L5,
                 "starting buildings are building level 1 on a base-level-5 base (levels independent)");
 
-            // Scale applied exactly once: relative to the base root.
+            // Scale applied exactly once: relative to the base root (slot scale x the level's visual-only multiplier).
             foreach (BuildingSlot s in state.Slots.Where(s => s.IsOccupied))
             {
                 Transform t = s.Occupant.transform;
                 float rel = t.lossyScale.x / inst.transform.lossyScale.x;
-                Check(Mathf.Abs(rel - s.InstanceScale) < 1e-6f,
-                    $"{s.SlotId}: instance scale relative to base root {rel:R} (expected {s.InstanceScale}), world {t.lossyScale.x:F4}");
+                float expectedScale = s.InstanceScale * s.Occupant.Definition.GetVisualScale(s.Occupant.BuildingLevel);
+                Check(Mathf.Abs(rel - expectedScale) < 1e-6f,
+                    $"{s.SlotId}: instance scale relative to base root {rel:R} (expected {expectedScale:R} = slot {s.InstanceScale} x visual {s.Occupant.Definition.GetVisualScale(s.Occupant.BuildingLevel)}), world {t.lossyScale.x:F4}");
                 BuildingDefinition d = s.Occupant.Definition;
                 Quaternion expected = Quaternion.Euler(0f, d.GetFacingYawOffset(1), 0f) * d.GetPrefab(1).transform.localRotation;
                 Check(Quaternion.Angle(t.localRotation, expected) < 0.01f,
@@ -579,7 +580,10 @@ public static class ModularFoundationValidator
                     BuildingInstance bi = BuildingPlacement.Place(slot, d, lv.level);
                     if (bi == null) { failed++; continue; }
                     float rel = bi.transform.lossyScale.x / inst.transform.lossyScale.x;
-                    if (Mathf.Abs(rel - d.InstanceScale) > 1e-6f) failed++;
+                    // BuildingPlacement: instance scale = prefab root scale x slot scale x visual scale (the prefab root is
+                    // 1 for every model except the Resource Optimiser L3 variant, fitted to its slot at 0.9732).
+                    float expectedRel = d.GetPrefab(lv.level).transform.localScale.x * d.InstanceScale * d.GetVisualScale(lv.level);
+                    if (Mathf.Abs(rel - expectedRel) > 1e-6f) failed++;
                     placed++;
                     BuildingPlacement.Remove(slot);
                 }

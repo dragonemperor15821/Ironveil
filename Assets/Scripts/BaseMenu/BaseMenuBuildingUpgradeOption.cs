@@ -6,7 +6,9 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Base Management Menu: Row 1, Boxes 3-6 - building upgrades (Box 3 Factory / Refinery, Box 4 Military
-/// Central, Box 5 Power Plant, Box 6 Base Command) - and, in MAX mode, Boxes 7-9 (MAX Military Central, MAX Power
+/// Central, Box 5 Power Plant, Box 6 Base Command) - Row 2, Boxes 1-3 (Military Office, Group Extension, Resource
+/// Optimiser: a free L1 construction while not built, then Gold upgrades to L3; the hover panel shows the building's
+/// gameplay effect now and after the step) - and, in MAX mode, Boxes 7-9 (MAX Military Central, MAX Power
 /// Plant, MAX Factory / Refinery: one purchase straight to the maximum level, BuildingUpgrades.EvaluateMax /
 /// TryUpgradeToMax; the cell always shows the maximum level's image, with a MAXED OUT badge once reached).
 /// One component per box, added by BaseMenuBootstrap next to BaseMenuView and configured with
@@ -410,7 +412,9 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                     guardUntil = Time.realtimeSinceStartup + (config != null ? config.clickGuardSeconds : 0f);
                     SetFeedback(controller, IsMax
                         ? $"{Name(config)} maxed out: L{quote.currentLevel} -> L{quote.nextLevel} for {CostText(quote.cost)}."
-                        : $"Upgraded {Name(config)} to L{quote.nextLevel} for {CostText(quote.cost)}.");
+                        : quote.currentLevel == BuildingUpgradeRules.NotBuiltLevel
+                            ? $"Built {Name(config)} L1 for free."
+                            : $"Upgraded {Name(config)} to L{quote.nextLevel} for {CostText(quote.cost)}.");
                     break;
                 case BuildingUpgradeResult.LevelChanged:
                     SetFeedback(controller, $"This base's {Name(config)} level had already changed; nothing was bought.");
@@ -464,9 +468,16 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         Sprite art = config.CellArtwork(quote.currentLevel);
         if (art != null && icon.sprite != art) icon.sprite = art;
         bool atMax = IsMaxLevelState(quote);
+        bool notBuilt = IsNotBuiltState(quote);
         Color tint = atMax ? MaxLevelIconTint : Color.white;
         if (icon.color != tint) icon.color = tint;
-        if (maxBadge != null && maxBadge.gameObject.activeSelf != atMax) maxBadge.gameObject.SetActive(atMax);
+        bool badge = atMax || notBuilt;
+        if (maxBadge != null && maxBadge.gameObject.activeSelf != badge) maxBadge.gameObject.SetActive(badge);
+        if (maxBadgeText != null)
+        {
+            string badgeText = notBuilt ? NotBuiltBadge : !string.IsNullOrEmpty(config.maxLevelLabel) ? config.maxLevelLabel : "MAX LEVEL";
+            if (maxBadgeText.text != badgeText) maxBadgeText.text = badgeText;
+        }
 
         if (!ReferenceEquals(selectedBase, shownBase) && !ReferenceEquals(feedbackBase, selectedBase))
         {
@@ -491,7 +502,8 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
 
         Rect panel = view.PanelScreenRect;
         Vector2 screen = view.ScreenSize;
-        string key = $"{selected?.BaseId}|{quote.status}|{quote.currentLevel}|{quote.goldBalance}|{quote.concreteBalance}|{quote.ironBalance}|" +
+        string limits = BuildingUpgradeRules.IsConstructible(buildingType) ? PlayerLimits.Current.ToString() : string.Empty;
+        string key = $"{selected?.BaseId}|{quote.status}|{quote.currentLevel}|{limits}|{quote.goldBalance}|{quote.concreteBalance}|{quote.ironBalance}|" +
                      $"{quote.aluminiumBalance}|{quote.economyBalance}|{quote.concreteCapacity}|{quote.ironCapacity}|{quote.aluminiumCapacity}|{feedback}|{panel}|{screen}";
         if (!force && info.IsShown && key == shownKey && ReferenceEquals(selectedBase, shownKeyBase)) return;
 
@@ -528,6 +540,59 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                q.status != BuildingUpgradeResult.NotUpgradable && q.maxLevel > 0 && q.currentLevel >= q.maxLevel;
     }
 
+    /// <summary>Badge on a Row 2 cell while its building is not built.</summary>
+    public const string NotBuiltBadge = "BUILD - FREE";
+
+    /// <summary>True for a Row 2 building that is not built on the quote's base (level 0): free L1 construction offered. Pure.</summary>
+    public static bool IsNotBuiltState(BuildingUpgradeQuote q)
+    {
+        return BuildingUpgradeRules.IsConstructible(q.type) && q.currentLevel == BuildingUpgradeRules.NotBuiltLevel &&
+               q.status != BuildingUpgradeResult.InvalidBase && q.status != BuildingUpgradeResult.NotInitialised &&
+               q.status != BuildingUpgradeResult.NotUpgradable;
+    }
+
+    /// <summary>
+    /// The gameplay effect of ONE Row 2 building at <paramref name="level"/> (PlayerLimitRules,
+    /// ProductionAccelerationPricing); "None" when not built; null for other buildings. Pure.
+    /// </summary>
+    public static string EffectText(BuildingType type, int level)
+    {
+        if (!BuildingUpgradeRules.IsConstructible(type)) return null;
+        if (level <= 0) return "None (not built)";
+        switch (type)
+        {
+            case BuildingType.GroupExtension: return $"+{PlayerLimitRules.GroupLimitBonus(level)} group limit";
+            case BuildingType.MilitaryOffice: return $"+{N(PlayerLimitRules.MilitaryCapacityBonus(level))} military capacity";
+            case BuildingType.ResourceOptimiser:
+            {
+                var sb = new StringBuilder("Cheaper boost here: ");
+                bool first = true;
+                foreach (ResourceType r in new[] { ResourceType.Iron, ResourceType.Aluminium, ResourceType.Fuel })
+                {
+                    if (!ProductionAccelerationPricing.IsDiscountUnlocked(level, r)) continue;
+                    if (!first) sb.Append(", ");
+                    first = false;
+                    long? rate = ProductionAccelerationPricing.DiscountedGoldPerHour(r);
+                    sb.Append(r).Append(rate.HasValue ? $" {rate.Value} Gold/h" : " (rate pending)");
+                }
+
+                return sb.Append($" (normal {ProductionAccelerationPricing.NormalGoldPerHour} Gold/h)").ToString();
+            }
+            default: return null;
+        }
+    }
+
+    /// <summary>The player-wide total of a Row 2 effect across every owned base (PlayerLimits), or null when it is base-specific. Pure.</summary>
+    public static string TotalEffectText(BuildingType type, PlayerLimitsSnapshot limits)
+    {
+        switch (type)
+        {
+            case BuildingType.GroupExtension: return $"+{limits.groupLimitBonus} group limit ({limits.groupExtensions} Group Extension{(limits.groupExtensions == 1 ? "" : "s")})";
+            case BuildingType.MilitaryOffice: return $"+{N(limits.militaryCapacityBonus)} military capacity ({limits.militaryOffices} Military Office{(limits.militaryOffices == 1 ? "" : "s")})";
+            default: return null;
+        }
+    }
+
     /// <summary>"5 Gold", "100 Economy, 15 Gold" or "1,250,000 Concrete, 850,000 Iron, 390,000 Aluminium, 98,000 Fuel". Pure.</summary>
     public static string CostText(BuildingUpgradeCost cost)
     {
@@ -538,7 +603,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
             sb.Append(N(amount.Value)).Append(' ').Append(amount.Key);
         }
 
-        return sb.Length > 0 ? sb.ToString() : "-";
+        return sb.Length > 0 ? sb.ToString() : "Free";
     }
 
     private static string AmountsText(List<KeyValuePair<ResourceType, long>> amounts)
@@ -559,7 +624,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     {
         switch (q.status)
         {
-            case BuildingUpgradeResult.Available: return "Available: click to upgrade.";
+            case BuildingUpgradeResult.Available: return IsNotBuiltState(q) ? "Available: click to build it for free." : "Available: click to upgrade.";
             case BuildingUpgradeResult.Upgraded: return "Upgraded.";
             case BuildingUpgradeResult.InsufficientGold:
                 return $"Not enough Gold: {N(q.cost.gold)} needed, {N(q.goldBalance)} available ({N(q.cost.gold - q.goldBalance)} short).";
@@ -590,7 +655,8 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     {
         switch (q.status)
         {
-            case BuildingUpgradeResult.Available: return q.isMax ? "Click to max out" : "Click to upgrade";
+            case BuildingUpgradeResult.Available:
+                return q.isMax ? "Click to max out" : IsNotBuiltState(q) ? "Click to build (free)" : "Click to upgrade";
             case BuildingUpgradeResult.InsufficientGold: return $"Need {N(q.cost.gold - q.goldBalance)} more Gold";
             case BuildingUpgradeResult.InsufficientEconomy: return "INSUFFICIENT ECONOMY";
             case BuildingUpgradeResult.InsufficientResources: return q.isMax ? "Need more Gold and Economy" : "Not enough resources";
@@ -683,7 +749,9 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                 content.description = $"The {name} on this base is at L{q.currentLevel}, the highest level. No further upgrade is available.";
                 break;
             default:
-                content.title = q.isMax ? $"MAX {upper} TO L{q.maxLevel}" : $"UPGRADE {upper} TO L{q.nextLevel}";
+                content.title = q.isMax ? $"MAX {upper} TO L{q.maxLevel}"
+                    : IsNotBuiltState(q) ? $"BUILD {upper} (L1, FREE)"
+                    : $"UPGRADE {upper} TO L{q.nextLevel}";
                 content.description = config != null ? config.description : string.Empty;
                 if (q.status != BuildingUpgradeResult.Available)
                 {
@@ -694,14 +762,19 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                 break;
         }
 
-        if (hasBase && !q.hasModel && q.type != BuildingType.FactoryRefinery && q.status != BuildingUpgradeResult.BaseDestroyed &&
-            q.status != BuildingUpgradeResult.NotOwned)
+        if (hasBase && !q.hasModel && q.type != BuildingType.FactoryRefinery && !BuildingUpgradeRules.IsConstructible(q.type) &&
+            q.status != BuildingUpgradeResult.BaseDestroyed && q.status != BuildingUpgradeResult.NotOwned)
         {
-            const string note = "Not yet built on this base: its level is tracked and applies when it is.";
+            // Stage 3B: an empty slot means L1, not yet built; the purchase places the new level's model in its slot.
+            string note = q.nextLevel > 0
+                ? $"Not yet built on this base: this upgrade constructs it at L{q.nextLevel} in its designated slot."
+                : "Not yet built on this base.";
             content.description = string.IsNullOrEmpty(content.description) ? note : content.description + "\n" + note;
         }
 
-        if (hasBase) rowBuffer.Add(new KeyValuePair<string, string>("Current level", $"L{q.currentLevel} of {q.maxLevel}"));
+        if (hasBase)
+            rowBuffer.Add(new KeyValuePair<string, string>("Current level",
+                IsNotBuiltState(q) ? $"Not built (max L{q.maxLevel})" : $"L{q.currentLevel} of {q.maxLevel}"));
         if (q.isMax)
         {
             AddMaxRows(q, hasBase, rowBuffer);
@@ -715,7 +788,11 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         else if (hasBase && q.nextLevel > 0 && q.status != BuildingUpgradeResult.NotOwned)
         {
             rowBuffer.Add(new KeyValuePair<string, string>("Next level", "L" + q.nextLevel));
-            if (q.cost.IsGoldOnly)
+            if (q.cost.IsFree)
+            {
+                rowBuffer.Add(new KeyValuePair<string, string>("Cost", "Free"));
+            }
+            else if (q.cost.IsGoldOnly)
             {
                 rowBuffer.Add(new KeyValuePair<string, string>("Cost", $"{N(q.cost.gold)} Gold"));
             }
@@ -733,6 +810,17 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                     $"+{N(BaseStorageRules.HomeBaseFactoryBonus(q.nextLevel, ResourceType.Aluminium))} A, " +
                     $"+{N(BaseStorageRules.HomeBaseFactoryBonus(q.nextLevel, ResourceType.Fuel))} F"));
             }
+        }
+
+        if (hasBase && BuildingUpgradeRules.IsConstructible(q.type))
+        {
+            // Row 2: the building's gameplay effect on this base now and after the step, and (Group Extension, Military
+            // Office) the player-wide total over every owned base.
+            rowBuffer.Add(new KeyValuePair<string, string>("Effect now", EffectText(q.type, q.currentLevel)));
+            if (q.nextLevel > 0 && q.status != BuildingUpgradeResult.NotOwned)
+                rowBuffer.Add(new KeyValuePair<string, string>($"Effect at L{q.nextLevel}", EffectText(q.type, q.nextLevel)));
+            string total = TotalEffectText(q.type, PlayerLimits.Current);
+            if (total != null) rowBuffer.Add(new KeyValuePair<string, string>("All your bases", total));
         }
 
         if (q.cost.IsGoldOnly || q.type != BuildingType.FactoryRefinery)

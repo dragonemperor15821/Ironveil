@@ -164,7 +164,7 @@ namespace Ironveil.Construction.Tests
             Assert.AreEqual(10, BuildingUpgradeRules.MaxLevel(Power));
             Assert.AreEqual(5, BuildingUpgradeRules.MaxLevel(Command));
             Assert.AreEqual(0, BuildingUpgradeRules.MaxLevel(BuildingType.Flak), "Flak keeps its own rules");
-            Assert.IsFalse(BuildingUpgradeRules.IsUpgradable(BuildingType.ResourceOptimiser));
+            Assert.IsTrue(BuildingUpgradeRules.IsUpgradable(BuildingType.ResourceOptimiser), "Row 2 (Row2BuildingTests)");
             CollectionAssert.AreEqual(new[] { Factory, Military, Power, Command }, BuildingUpgradeRules.UpgradableTypes.ToArray(), "Box 3..6 order");
 
             foreach (var (type, gold) in new[] { (Military, 5L), (Power, 5L), (Command, 7L) })
@@ -369,7 +369,6 @@ namespace Ironveil.Construction.Tests
             Assert.AreEqual(BuildingUpgradeResult.InvalidBase, BuildingUpgrades.TryUpgrade(null, Military));
             BaseController b = NewBase("B1");
             Assert.AreEqual(BuildingUpgradeResult.NotUpgradable, BuildingUpgrades.TryUpgrade(b, BuildingType.Flak));
-            Assert.AreEqual(BuildingUpgradeResult.NotUpgradable, BuildingUpgrades.TryUpgrade(b, BuildingType.GroupExtension));
             Assert.AreEqual(BuildingUpgradeResult.ModelMissing, BuildingUpgrades.TryUpgrade(b, Military, Def(Power), _resources));
             Assert.AreEqual(BuildingUpgradeResult.NoResourceSystem, BuildingUpgrades.TryUpgrade(b, Military, Def(Military), null));
             Assert.AreEqual(10_000, Bal(G));
@@ -403,6 +402,7 @@ namespace Ironveil.Construction.Tests
                 Assert.AreEqual(1, slot.GetComponentsInChildren<BuildingInstance>(true).Length, "old model removed");
                 Assert.AreEqual(1, b.GetComponent<BaseBuildingState>().CountOf(Factory));
                 Assert.AreEqual(level, b.GetComponent<BaseBuildingLevels>().StoredLevel(Factory));
+                Assert.IsTrue(BuildingUpgrades.IsModelInSync(b, Factory), "Stage 3B: model and level agree at L" + level);
             }
 
             Assert.IsTrue(l1 == null, "L1 model destroyed");
@@ -410,7 +410,7 @@ namespace Ironveil.Construction.Tests
         }
 
         [Test]
-        public void GoldBuilding_WithStandingModel_IsSwappedPerLevel_WithoutModel_LevelOnly()
+        public void GoldBuilding_WithStandingModel_IsSwappedPerLevel_EmptySlot_GetsNextLevelModel()
         {
             BaseController b = NewBase("B1");
             BuildingSlot slot = BuildingUpgrades.FindSlot(b, Military);
@@ -423,10 +423,15 @@ namespace Ironveil.Construction.Tests
                 Assert.AreEqual(1, slot.GetComponentsInChildren<BuildingInstance>(true).Length);
             }
 
+            // Stage 3B: an empty slot (L1, not built) receives the next level's model; model and level never disagree.
             BuildingSlot empty = BuildingUpgrades.FindSlot(b, Command);
+            Assert.IsFalse(empty.IsOccupied, "Base Command not built at L1");
             Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgrade(b, Command));
-            Assert.IsFalse(empty.IsOccupied, "no model is created in an empty slot");
+            Assert.IsTrue(empty.IsOccupied, "the L2 model is constructed in the empty slot");
+            Assert.AreEqual(2, empty.Occupant.BuildingLevel);
+            Assert.AreEqual(Def(Command).GetPrefab(2).name, empty.Occupant.name);
             Assert.AreEqual(2, BuildingUpgrades.CurrentLevel(b, Command));
+            Assert.IsTrue(BuildingUpgrades.IsModelInSync(b, Command));
         }
 
         [Test]

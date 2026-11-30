@@ -18,9 +18,15 @@ MonoBehaviour:
   - level: 1
     prefab: {fileID: 405560909521652582, guid: 8642d6460d4507741ba7727da171c088, type: 3}
     facingYawOffset: 0
+    visualScale: 0
+  - level: 2
+    prefab: {fileID: 4129519084405656151, guid: 5de9cc39c75f00c4da02274a5682694d, type: 3}
+    facingYawOffset: 0
+    visualScale: 0
   - level: 3
     prefab: {fileID: 919132149155446097, guid: 0dd64448a81391c469fbce0a47d95b04, type: 3}
     facingYawOffset: 0
+    visualScale: 0
   instanceScale: 0.2
   maxCount: 0
-  missingLevelsNote: Models present for building levels 1, 3. No models for levels 2. Maximum building level NOT confirmed (levels above 3 unknown).
+  missingLevelsNote: Models present for building levels 1, 2, 3. Maximum building level NOT confirmed (levels above 3 unknown). L3 is the approved maximum Military Office level (Row 2 Box 1, BuildingUpgradeRules).

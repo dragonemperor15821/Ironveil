@@ -759,7 +759,7 @@ namespace Ironveil.Construction.Tests
             Assert.AreEqual(prefab.name, b.name);
             Assert.AreSame(slot.transform, b.transform.parent);
             Assert.AreEqual(Quaternion.Euler(0f, _flak.GetFacingYawOffset(2), 0f) * prefab.transform.localRotation, b.transform.localRotation);
-            Assert.AreEqual(prefab.transform.localScale * slot.InstanceScale, b.transform.localScale);
+            Assert.AreEqual(prefab.transform.localScale * (slot.InstanceScale * _flak.GetVisualScale(2)), b.transform.localScale);
             Assert.AreEqual(slotPos, slot.transform.localPosition, "slot never moves");
             Assert.AreEqual(slotRot, slot.transform.localRotation);
             Assert.AreEqual(3, BaseFlakRoster.GetSurvivingFlaks(c));

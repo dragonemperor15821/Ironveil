@@ -75,6 +75,13 @@ public class RTSMainCamera : MonoBehaviour
     [Tooltip("World X/Z point the camera looks at when it first frames the map.")]
     [SerializeField] private Vector2 initialFocus = Vector2.zero;
 
+    [Tooltip("When generation completes, centre on the player's Home Base (PlayerHomeBase) and zoom to show the whole base. " +
+             "Falls back to Initial Focus / the map when there is no Home Base.")]
+    [SerializeField] private bool focusHomeBaseOnStart = true;
+
+    [Tooltip("Extra room around the Home Base when it is framed (1 = the base exactly fills the view).")]
+    [SerializeField, Min(1f)] private float homeBaseFramingMargin = 1.35f;
+
     // Runtime state
     private Camera _cam;
     private float _currentZoom;
@@ -633,7 +640,11 @@ public class RTSMainCamera : MonoBehaviour
         // Set the starting zoom (the whole map unless an initial size is set)
         SetZoomImmediate(InitialZoom());
 
-        if (useInitialFocus)
+        if (!awaitingGeneration && focusHomeBaseOnStart && TryFrameHomeBase())
+        {
+            // Framed on the Home Base (pan + zoom set).
+        }
+        else if (useInitialFocus)
         {
             _currentPan = new Vector3(
                 initialFocus.x - _mapCenter.x,
@@ -648,6 +659,72 @@ public class RTSMainCamera : MonoBehaviour
             StartCoroutine(ReframeAfterDelay());
     }
 
+    /// <summary>True when the startup view is (or would be) centred on the Home Base.</summary>
+    public bool FocusesHomeBaseOnStart => focusHomeBaseOnStart;
+
+    /// <summary>
+    /// Centres the view on the player's Home Base (PlayerHomeBase.Current, designated by BaseSpawner before
+    /// GenerationCompleted) and zooms so the whole base, from its rendered bounds, fits with the framing margin.
+    /// Only pan and zoom change; orientation, bounds and input stay as configured. False when there is no Home Base.
+    /// </summary>
+    public bool TryFrameHomeBase()
+    {
+        BaseController home = PlayerHomeBase.Current;
+        if (home == null || _cam == null) return false;
+        if (!TryGetRenderedBounds(home.transform, out Bounds bounds)) return false;
+
+        ComputeViewAxes(out Vector3 forward, out Vector3 right, out Vector3 up);
+
+        // Half extents of the base as the tilted orthographic camera sees it.
+        float halfRight = 0f, halfUp = 0f;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = bounds.center + Vector3.Scale(bounds.extents,
+                new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+            Vector3 d = corner - bounds.center;
+            halfRight = Mathf.Max(halfRight, Mathf.Abs(Vector3.Dot(d, right)));
+            halfUp = Mathf.Max(halfUp, Mathf.Abs(Vector3.Dot(d, up)));
+        }
+
+        float aspect = Mathf.Max(0.1f, _cam.aspect);
+        float size = Mathf.Max(halfUp, halfRight / aspect) * homeBaseFramingMargin;
+        SetZoomImmediate(Mathf.Clamp(size, minOrthographicSize, maxOrthographicSize));
+
+        // The camera looks at a point at height minHeight * 0.5 (ApplyCameraPosition); slide the base centre along
+        // the view direction to that height so the base itself lands in the middle of the screen.
+        float lookY = minHeight * 0.5f;
+        Vector3 target = bounds.center;
+        if (Mathf.Abs(forward.y) > 1e-4f)
+            target += forward * ((lookY - bounds.center.y) / forward.y);
+        _currentPan = new Vector3(target.x - _mapCenter.x, 0f, target.z - _mapCenter.z);
+        return true;
+    }
+
+    /// <summary>Camera axes for the configured elevation and yaw (the same orientation ApplyCameraPosition produces).</summary>
+    private void ComputeViewAxes(out Vector3 forward, out Vector3 right, out Vector3 up)
+    {
+        float pitch = elevationAngle * Mathf.Deg2Rad, yaw = yawOffset * Mathf.Deg2Rad;
+        Vector3 camDir = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), -Mathf.Cos(yaw) * Mathf.Cos(pitch));
+        forward = -camDir;
+        right = Vector3.Cross(Vector3.up, forward).normalized;
+        up = Vector3.Cross(forward, right);
+    }
+
+    /// <summary>World bounds of every enabled mesh renderer under <paramref name="root"/>.</summary>
+    private static bool TryGetRenderedBounds(Transform root, out Bounds bounds)
+    {
+        bounds = default(Bounds);
+        bool any = false;
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>(false))
+        {
+            if (!r.enabled || !(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
+            if (!any) { bounds = r.bounds; any = true; }
+            else bounds.Encapsulate(r.bounds);
+        }
+
+        return any;
+    }
+
     private float InitialZoom()
     {
         return initialOrthographicSize > 0f
@@ -660,6 +737,7 @@ public class RTSMainCamera : MonoBehaviour
         yield return new WaitForSeconds(0.5f);
         // Re-read bounds in case bases moved/settled
         CalculateMapBoundsFromBases();
-        SetZoomImmediate(InitialZoom());
+        if (!(focusHomeBaseOnStart && TryFrameHomeBase()))
+            SetZoomImmediate(InitialZoom());
     }
 }

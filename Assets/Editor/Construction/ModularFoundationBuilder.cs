@@ -33,6 +33,12 @@ public static class ModularFoundationBuilder
     public const float FlakScale = 0.05f;
     public const float HelipadScale = 0.1f;
 
+    // Approved Flak VISUAL-ONLY scale per level (the per-level maximum that keeps neighbours and the hangar gap clear).
+    public const float FlakVisualScaleL1 = 1.25f;
+    public const float FlakVisualScaleL2 = 1.25f;
+    public const float FlakVisualScaleL3 = 1.25f;
+    public const float FlakVisualScaleL4 = 1.12f;
+
     // Flak arc layout (base-root units; the base root keeps its 6.5 runtime scale).
     public const float FlakChordPitch = 0.06f;      // Flak footprint 0.050 wide -> 0.010 gap
     public const float FlakRowSeparation = 0.065f;  // Flak footprint <=0.049 deep -> >=0.016 gap
@@ -71,6 +77,16 @@ public static class ModularFoundationBuilder
         public int[] higherLevels;
         public string[] higherModels;
         public float level1FacingYawOffset;  // turns the L1 model's forward onto slot +Z
+        // Approved VISUAL-ONLY model scale per level (BuildingDefinition.LevelModel.visualScale; 0 = unchanged).
+        // Source of truth for regeneration: EnsureDefinitions writes exactly these values, so running the builder
+        // keeps the approved Flak scales instead of silently resetting them.
+        public float level1VisualScale;
+        public float[] higherVisualScales;    // parallel to higherLevels; null = 0 (unchanged) for every higher level
+        // Model levels whose footprints PLACE the slot (envelope rule, clearance search, layout corrections). The
+        // approved slot positions were computed in Stage 3A from L1 plus the one higher model then imported; the
+        // intermediate levels added later (Row 1) widened only the RESERVED footprint (all registered levels), never
+        // the approved position. null = every registered level.
+        public int[] slotPlacementLevels;
         public string note;
     }
 
@@ -95,6 +111,7 @@ public static class ModularFoundationBuilder
             // Row 1 Box 6: L2..L4 are prefab variants of the intermediate exports; L5 the existing tower model.
             higherLevels = new[] { 2, 3, 4, 5 },
             higherModels = new[] { Lv(2, "Base Command"), Lv(3, "Base Command"), Lv(4, "Base Command"), Tripo + "Level 5 Base Command/futuristic_tower_3d_model.fbx" },
+            slotPlacementLevels = new[] { 1, 5 }, // Stage 3A: L1 bunker + L5 tower
             note = "L5 is the approved maximum Base Command level (Row 1 Box 6, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply." },
         new BuildingSpec { type = BuildingType.MilitaryCentral, anchorName = "Military Central", slotId = "MilitaryCentral",
             displayName = "Military Central", level1PrefabName = "Level 1 Military Central",
@@ -107,6 +124,7 @@ public static class ModularFoundationBuilder
                 Lv(6, "Military Central"), Lv(7, "Military Central"), Lv(8, "Military Central"), Lv(9, "Military Central"),
                 Tripo + "Level 10 Military Central/sci-fi_fortress_3d_model.fbx"
             },
+            slotPlacementLevels = new[] { 1, 10 }, // Stage 3A: L1 outpost + L10 fortress
             note = "L10 is the approved maximum Military Central level (Row 1 Box 4, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply." },
         new BuildingSpec { type = BuildingType.PowerPlant, anchorName = "Power Plant", slotId = "PowerPlant",
             displayName = "Power Plant", level1PrefabName = "Level 1 Power Plant",
@@ -119,6 +137,7 @@ public static class ModularFoundationBuilder
                 Lv(6, "Power Plant"), Lv(7, "Power Plant"), Lv(8, "Power Plant"), Lv(9, "Power Plant"),
                 Tripo + "Level 10 Power Plant/industrial_refinery_3d_model.fbx"
             },
+            slotPlacementLevels = new[] { 1, 10 }, // Stage 3A: L1 tank + L10 refinery
             note = "L10 is the approved maximum Power Plant level (Row 1 Box 5, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply." },
         new BuildingSpec { type = BuildingType.FactoryRefinery, anchorName = "Refinery", slotId = "FactoryRefinery",
             displayName = "Factory / Refinery", level1PrefabName = "Level 1 Factory Refinery",
@@ -126,6 +145,7 @@ public static class ModularFoundationBuilder
             // Row 1 Box 3: L2..L4 are prefab variants of the intermediate exports; L5 the existing refinery model.
             higherLevels = new[] { 2, 3, 4, 5 },
             higherModels = new[] { Lv(2, "Factory Refinery"), Lv(3, "Factory Refinery"), Lv(4, "Factory Refinery"), Tripo + "Level 5 Refinery/industrial_factory_3d_model.fbx" },
+            slotPlacementLevels = new[] { 1, 5 }, // Stage 3A: L1 factory + L5 refinery
             note = "Factory and Refinery are one building type. The L1 model folder is 'Level 1 Factory', the L5 folder 'Level 5 Refinery'. " +
                    "L5 is the approved maximum Factory / Refinery level (Row 1 Box 3, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply." },
         new BuildingSpec { type = BuildingType.Flak, anchorName = null, slotId = null,
@@ -139,6 +159,10 @@ public static class ModularFoundationBuilder
             // L1 barrels run along the model's local +X; the original L6 turret's run along +Z
             // (the existing convention: barrels on the slot/front axis). -90 maps +X onto +Z.
             level1FacingYawOffset = -90f,
+            // Approved Flak visual scale (homebase-flakscale probe): L1-L3 1.25, L4 1.12. Slots, the 0.05 instance
+            // scale, footprints and the 28-position layout are unaffected.
+            level1VisualScale = FlakVisualScaleL1,
+            higherVisualScales = new[] { FlakVisualScaleL2, FlakVisualScaleL3, FlakVisualScaleL4 },
             note = "L1 = 'Level 1 Flak' prefab (barrels along local +X, facing offset -90 deg). " +
                    "L2 = 'Level 2 Flak' prefab (barrels along +Z, offset 0). " +
                    "L3 = 'Level 3 Flak' prefab (barrels along +Z, offset 0). " +
@@ -147,15 +171,30 @@ public static class ModularFoundationBuilder
         new BuildingSpec { type = BuildingType.ResourceOptimiser, anchorName = "Resource Optimiser", slotId = "ResourceOptimiser",
             displayName = "Resource Optimiser", level1PrefabName = "Level 1 Resource Optimiser",
             level1Fbx = Tripo + "Level 1 Resource Optimiser/tripo_convert_6ea87cd9-3dd9-4424-b433-8ef74ce33aaf.fbx",
-            higherLevels = new[] { 3 }, higherModels = new[] { Tripo + "Level 3 Resource Optimiser/industrial_base_3d_model.fbx" } },
+            // Row 2 Box 3: L2 = the previous L3 export (folder renamed 'Level 2 Resource Optimiser', GUID unchanged) as a
+            // prefab variant; L3 = the new export 1146b64c. Slots were placed with L1 + that export (now L2).
+            higherLevels = new[] { 2, 3 },
+            // L3 is a prefab variant of export 1146b64c scaled 0.9732 so it fits the approved slot footprint (0.2 x 0.19465;
+            // unscaled it is 0.2 deep and the Heli-family slot would overlap the Helipad by 0.0001).
+            higherModels = new[] { Lv(2, "Resource Optimiser"), Lv(3, "Resource Optimiser") },
+            slotPlacementLevels = new[] { 1, 2 },
+            note = "L3 is the approved maximum Resource Optimiser level (Row 2 Box 3, BuildingUpgradeRules). L2 is the previous L3 export." },
         new BuildingSpec { type = BuildingType.GroupExtension, anchorName = "Group Extension", slotId = "GroupExtension",
             displayName = "Group Extension", level1PrefabName = "Level 1 Group Extension",
             level1Fbx = Tripo + "Level 1 Group Extension/tripo_convert_a9f62b5d-b2a2-4d17-aaf8-70c43aba6820.fbx",
-            higherLevels = new[] { 3 }, higherModels = new[] { Tripo + "Level 3 Group Extension/sci-fi_fortress_3d_model.fbx" } },
+            // Row 2 Box 2: L2 = prefab variant of export 91a0ce3b; L3 = the existing fortress model. Slots were placed with L1 + L3.
+            higherLevels = new[] { 2, 3 },
+            higherModels = new[] { Lv(2, "Group Extension"), Tripo + "Level 3 Group Extension/sci-fi_fortress_3d_model.fbx" },
+            slotPlacementLevels = new[] { 1, 3 },
+            note = "L3 is the approved maximum Group Extension level (Row 2 Box 2, BuildingUpgradeRules)." },
         new BuildingSpec { type = BuildingType.MilitaryOffice, anchorName = "Military Office", slotId = "MilitaryOffice",
             displayName = "Military Office", level1PrefabName = "Level 1 Military Office",
             level1Fbx = Tripo + "Level 1 Military Office/tripo_convert_03035b5b-b7d5-43cb-a494-75853020bd11.fbx",
-            higherLevels = new[] { 3 }, higherModels = new[] { Tripo + "Level 3 Military Office/futuristic_fortress_3d_model.fbx" } },
+            // Row 2 Box 1: L2 = prefab variant of export c47ef0fe; L3 = the existing fortress model. Slots were placed with L1 + L3.
+            higherLevels = new[] { 2, 3 },
+            higherModels = new[] { Lv(2, "Military Office"), Tripo + "Level 3 Military Office/futuristic_fortress_3d_model.fbx" },
+            slotPlacementLevels = new[] { 1, 3 },
+            note = "L3 is the approved maximum Military Office level (Row 2 Box 1, BuildingUpgradeRules)." },
     };
 
     public static readonly BaseSpec[] Bases =
@@ -226,11 +265,13 @@ public static class ModularFoundationBuilder
         BuildingCatalog catalog = EnsureDefinitions(level1, log);
         EnsureInitialConfig(log);
 
+        // Reserved footprints cover every registered level; placement footprints reproduce the approved positions.
         Dictionary<BuildingType, Vector2> footprints = SlotFootprints(catalog, log);
+        Dictionary<BuildingType, Vector2> placementFootprints = SlotPlacementFootprints(catalog, log);
 
         foreach (BaseSpec spec in Bases)
         {
-            BuildFoundation(spec, footprints, log);
+            BuildFoundation(spec, footprints, placementFootprints, log);
         }
 
         AssetDatabase.SaveAssets();
@@ -311,7 +352,10 @@ public static class ModularFoundationBuilder
             List<BuildingDefinition.LevelModel> levels = new List<BuildingDefinition.LevelModel>();
             if (level1.TryGetValue(s.type, out GameObject l1) && l1 != null)
             {
-                levels.Add(new BuildingDefinition.LevelModel { level = 1, prefab = l1, facingYawOffset = s.level1FacingYawOffset });
+                levels.Add(new BuildingDefinition.LevelModel
+                {
+                    level = 1, prefab = l1, facingYawOffset = s.level1FacingYawOffset, visualScale = s.level1VisualScale
+                });
             }
 
             for (int i = 0; i < s.higherLevels.Length; i++)
@@ -319,7 +363,11 @@ public static class ModularFoundationBuilder
                 GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(s.higherModels[i]);
                 if (model != null)
                 {
-                    levels.Add(new BuildingDefinition.LevelModel { level = s.higherLevels[i], prefab = model });
+                    levels.Add(new BuildingDefinition.LevelModel
+                    {
+                        level = s.higherLevels[i], prefab = model,
+                        visualScale = s.higherVisualScales != null && i < s.higherVisualScales.Length ? s.higherVisualScales[i] : 0f
+                    });
                 }
                 else
                 {
@@ -347,12 +395,22 @@ public static class ModularFoundationBuilder
                 AssetDatabase.CreateAsset(def, path);
             }
 
+            // Never reset a hand-tuned visual scale silently: report any existing value the spec would change.
+            foreach (BuildingDefinition.LevelModel m in levels)
+            {
+                float before = def.GetVisualScale(m.level), after = m.visualScale > 0f ? m.visualScale : 1f;
+                if (def.HasLevel(m.level) && !Mathf.Approximately(before, after))
+                    log.AppendLine($"  WARNING {s.type} L{m.level} visualScale {before:R} in the asset differs from the builder spec {after:R}; the spec value is written.");
+            }
+
             // Max count: only the Flak limit (28) is defined (BaseFlakRoster.MaxFlaks and the 28-position layout).
             def.EditorInitialize(s.type, s.displayName, flak ? FlakScale : BuildingScale,
                 flak ? BaseFlakRoster.MaxFlaks : 0, levels, note);
             EditorUtility.SetDirty(def);
             defs.Add(def);
-            log.AppendLine($"  definition {path}: levels [{string.Join(", ", present)}] scale {def.InstanceScale} max {(def.HasMaxCount ? def.MaxCount.ToString() : "undefined")}");
+            var visual = new List<string>();
+            foreach (BuildingDefinition.LevelModel m in def.Levels) visual.Add($"L{m.level}={def.GetVisualScale(m.level):0.##}");
+            log.AppendLine($"  definition {path}: levels [{string.Join(", ", present)}] scale {def.InstanceScale} max {(def.HasMaxCount ? def.MaxCount.ToString() : "undefined")} visual [{string.Join(" ", visual)}]");
         }
 
         BuildingCatalog catalog = AssetDatabase.LoadAssetAtPath<BuildingCatalog>(CatalogPath);
@@ -397,12 +455,34 @@ public static class ModularFoundationBuilder
     /// <summary>Reserved slot footprint per type: max X and Z over every registered level model.</summary>
     public static Dictionary<BuildingType, Vector2> SlotFootprints(BuildingCatalog catalog, StringBuilder log)
     {
+        return SlotFootprints(catalog, log, null);
+    }
+
+    /// <summary>
+    /// Footprint per type used to PLACE building slots: max X and Z over the spec's slotPlacementLevels only (every
+    /// registered level when unset). Reproduces the inputs from which the approved slot positions were computed.
+    /// </summary>
+    public static Dictionary<BuildingType, Vector2> SlotPlacementFootprints(BuildingCatalog catalog, StringBuilder log)
+    {
+        log?.AppendLine("  placement footprints (approved slot-position basis):");
+        return SlotFootprints(catalog, log, type =>
+        {
+            foreach (BuildingSpec s in Buildings) if (s.type == type) return s.slotPlacementLevels;
+            return null;
+        });
+    }
+
+    private static Dictionary<BuildingType, Vector2> SlotFootprints(BuildingCatalog catalog, StringBuilder log,
+        Func<BuildingType, int[]> levelFilter)
+    {
         Dictionary<BuildingType, Vector2> result = new Dictionary<BuildingType, Vector2>();
         foreach (BuildingDefinition def in catalog.Definitions)
         {
+            int[] only = levelFilter != null ? levelFilter(def.Type) : null;
             Vector2 max = Vector2.zero;
             foreach (var lv in def.Levels)
             {
+                if (only != null && Array.IndexOf(only, lv.level) < 0) continue;
                 if (ModularFoundationGeometry.TryModelFootprint(lv.prefab, def.InstanceScale, out Vector2 size,
                         out Vector2 offset, out float height, out float minY, lv.facingYawOffset))
                 {
@@ -463,7 +543,8 @@ public static class ModularFoundationBuilder
                (p != null && p.parent == null && t.name.StartsWith("mecha_tank_3d_model", StringComparison.Ordinal));
     }
 
-    private static void BuildFoundation(BaseSpec spec, Dictionary<BuildingType, Vector2> footprints, StringBuilder log)
+    private static void BuildFoundation(BaseSpec spec, Dictionary<BuildingType, Vector2> footprints,
+        Dictionary<BuildingType, Vector2> placementFootprints, StringBuilder log)
     {
         GameObject original = AssetDatabase.LoadAssetAtPath<GameObject>(spec.originalPath);
         GameObject slotSource = AssetDatabase.LoadAssetAtPath<GameObject>(spec.slotSourcePath);
@@ -481,12 +562,17 @@ public static class ModularFoundationBuilder
 
         // 2. Slot positions from the existing building instances, then layout corrections.
         Dictionary<string, Vector3> positions = OriginalBuildingPositions(slotSource);
-        ApplyLayoutCorrections(spec, positions, footprints, hasHelipad, helipadBounds, log);
+        // Positions are placed with the placement footprints (the approved basis); slots RESERVE the all-level footprints.
+        ApplyLayoutCorrections(spec, positions, placementFootprints, hasHelipad, helipadBounds, log);
         Vector2 centre = StructureCentre(original, spec.family);
-        ApplyEnvelopeRule(spec, slotSource, centre, positions, footprints, hasHelipad, helipadBounds, log);
-        ApplyClearanceSearch(spec, slotSource, centre, positions, footprints, hasHelipad, helipadBounds, log);
+        ApplyEnvelopeRule(spec, slotSource, centre, positions, placementFootprints, hasHelipad, helipadBounds, log);
+        ApplyClearanceSearch(spec, slotSource, centre, positions, placementFootprints, hasHelipad, helipadBounds, log);
 
-        Vector2 flakFootprint = footprints[BuildingType.Flak];
+        // The approved Flak layout (frozen FlakDefensiveLayout) is authoritative for Flak slots when present: positions,
+        // rotations AND the Flak footprint it was frozen with, so a rebuild never drifts by a float step either.
+        FlakLayoutCatalog flakCatalog = AssetDatabase.LoadAssetAtPath<FlakLayoutCatalog>(FlakLayoutFreezer.CatalogPath);
+        FlakDefensiveLayout approved = flakCatalog != null ? flakCatalog.ForBaseType(spec.baseType) : null;
+        Vector2 flakFootprint = approved != null ? approved.FlakFootprint : footprints[BuildingType.Flak];
         FlakArcLayout.Parameters flakParams = FlakParameters(spec.family, centre, originalBounds.max.z,
             Mathf.Max(flakFootprint.x, flakFootprint.y) * 0.5f);
         foreach (int row in new[] { 1, 2 })
@@ -557,13 +643,14 @@ public static class ModularFoundationBuilder
             BuildingSlot slot = slotGo.AddComponent<BuildingSlot>();
             slot.EditorInitialize(b.slotId, new[] { b.type }, BuildingScale, footprints[b.type], false);
             slots.Add(slot);
-            log.AppendLine($"  slot {b.slotId,-18} root ({rootPos.x:F4}, {rootPos.y:F4}, {rootPos.z:F4}) footprint {footprints[b.type].x:F4}x{footprints[b.type].y:F4}");
+            log.AppendLine($"  slot {b.slotId,-18} root ({rootPos.x:F4}, {rootPos.y:F4}, {rootPos.z:F4}) footprint {footprints[b.type].x:F4}x{footprints[b.type].y:F4}" +
+                           $" (placed with {placementFootprints[b.type].x:F4}x{placementFootprints[b.type].y:F4})");
         }
 
         // 5. 28 Flak slots, outside the wall, heights from the foundation surface.
         GameObject flakRoot = new GameObject("Flak Slots");
         flakRoot.transform.SetParent(inst.transform, false);
-        Vector2 flakSize = footprints[BuildingType.Flak];
+        Vector2 flakSize = flakFootprint;
         List<FlakArcLayout.Position> flakPositions = FlakArcLayout.Generate(flakParams);
         Dictionary<string, float> heightById = new Dictionary<string, float>();
         Dictionary<string, bool> terrainById = new Dictionary<string, bool>();
@@ -581,10 +668,8 @@ public static class ModularFoundationBuilder
             }
         }
 
-        // Approved layout (frozen FlakDefensiveLayout) is authoritative when present,
+        // Approved layout (loaded above) is authoritative when present,
         // so a rebuild can never drift from the approved positions.
-        FlakLayoutCatalog flakCatalog = AssetDatabase.LoadAssetAtPath<FlakLayoutCatalog>(FlakLayoutFreezer.CatalogPath);
-        FlakDefensiveLayout approved = flakCatalog != null ? flakCatalog.ForBaseType(spec.baseType) : null;
         int approvedMismatches = 0;
         foreach (FlakArcLayout.Position p in flakPositions)
         {

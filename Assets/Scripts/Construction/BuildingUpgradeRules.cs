@@ -31,10 +31,48 @@ using Ironveil.Economy;
 /// L4 and L5 therefore become affordable only once captured bases have raised the storage limits; there is no
 /// base-count rule. BuildingUpgrades reports StorageInsufficient while a price exceeds the current capacity,
 /// whatever the balance (a balance kept above a lowered limit cannot bypass it; replenishment stops at the limit).
+///
+/// ROW 2 (Boxes 1-3): Military Office, Group Extension, Resource Optimiser - L1..L3, one per base. These are
+/// CONSTRUCTED buildings: level 0 means not built (empty slot), L0 -> L1 is free construction, then two Gold upgrades
+/// (approved table, cheapest to dearest Resource Optimiser < Military Office < Group Extension):
+///   Building             L0 -> L1   L1 -> L2   L2 -> L3
+///   Resource Optimiser     free      23 Gold    41 Gold
+///   Military Office        free      31 Gold    55 Gold
+///   Group Extension        free      39 Gold    69 Gold
+/// Their gameplay effects are in PlayerLimitRules (Group Extension, Military Office) and ProductionAccelerationPricing
+/// (Resource Optimiser).
 /// </summary>
 public static class BuildingUpgradeRules
 {
     public const int StartingLevel = 1;
+
+    /// <summary>Row 2: level of a constructed building whose slot is empty (not built).</summary>
+    public const int NotBuiltLevel = 0;
+    public const int Row2MaxLevel = 3;
+
+    // ---- Row 2 (Boxes 1-3): approved Gold prices of the two upgrades (L1 construction is free).
+    public const long ResourceOptimiserGoldToL2 = 23;
+    public const long ResourceOptimiserGoldToL3 = 41;
+    public const long MilitaryOfficeGoldToL2 = 31;
+    public const long MilitaryOfficeGoldToL3 = 55;
+    public const long GroupExtensionGoldToL2 = 39;
+    public const long GroupExtensionGoldToL3 = 69;
+
+    /// <summary>The Row 2 Box 1..3 buildings, in box order.</summary>
+    public static readonly IReadOnlyList<BuildingType> Row2Types = new[]
+    {
+        BuildingType.MilitaryOffice, BuildingType.GroupExtension, BuildingType.ResourceOptimiser,
+    };
+
+    /// <summary>
+    /// True for the Row 2 buildings: constructed from level 0 (empty slot = not built) by a free L1 construction, and
+    /// never tracked without their model (the standing model is the only source of their level).
+    /// </summary>
+    public static bool IsConstructible(BuildingType type) =>
+        type == BuildingType.MilitaryOffice || type == BuildingType.GroupExtension || type == BuildingType.ResourceOptimiser;
+
+    /// <summary>The lowest level of a building: 0 (not built) for Row 2, L1 for the Row 1 buildings.</summary>
+    public static int StartingLevelOf(BuildingType type) => IsConstructible(type) ? NotBuiltLevel : StartingLevel;
 
     public const int FactoryMaxLevel = 5;
     public const int MilitaryCentralMaxLevel = 10;
@@ -101,18 +139,22 @@ public static class BuildingUpgradeRules
             case BuildingType.MilitaryCentral: return MilitaryCentralMaxLevel;
             case BuildingType.PowerPlant: return PowerPlantMaxLevel;
             case BuildingType.BaseCommand: return BaseCommandMaxLevel;
+            case BuildingType.MilitaryOffice:
+            case BuildingType.GroupExtension:
+            case BuildingType.ResourceOptimiser: return Row2MaxLevel;
             default: return 0;
         }
     }
 
-    public static bool IsValidLevel(BuildingType type, int level) => level >= StartingLevel && level <= MaxLevel(type);
+    public static bool IsValidLevel(BuildingType type, int level) => level >= StartingLevelOf(type) && level <= MaxLevel(type);
 
-    /// <summary>Clamps a stored value into the building's range (unset or corrupt reads as L1).</summary>
+    /// <summary>Clamps a stored value into the building's range (unset or corrupt reads as the starting level: L1, or 0 for Row 2).</summary>
     public static int Sanitize(BuildingType type, int level)
     {
         int max = MaxLevel(type);
         if (max <= 0) return StartingLevel;
-        return level < StartingLevel ? StartingLevel : level > max ? max : level;
+        int min = StartingLevelOf(type);
+        return level < min ? min : level > max ? max : level;
     }
 
     public static bool CanUpgradeFrom(BuildingType type, int currentLevel) => IsValidLevel(type, currentLevel) && currentLevel < MaxLevel(type);
@@ -131,6 +173,29 @@ public static class BuildingUpgradeRules
             case BuildingType.PowerPlant: cost = BuildingUpgradeCost.FromGold(PowerPlantGoldPerUpgrade); return true;
             case BuildingType.BaseCommand: cost = BuildingUpgradeCost.FromGold(BaseCommandGoldPerUpgrade); return true;
             case BuildingType.FactoryRefinery: return TryGetFactoryCost(currentLevel, out cost);
+            case BuildingType.MilitaryOffice:
+            case BuildingType.GroupExtension:
+            case BuildingType.ResourceOptimiser: return TryGetRow2Cost(type, currentLevel, out cost);
+            default: return false;
+        }
+    }
+
+    /// <summary>Row 2 price of the step from <paramref name="currentLevel"/>: L0 -> L1 free (zero cost), then the approved Gold table.</summary>
+    public static bool TryGetRow2Cost(BuildingType type, int currentLevel, out BuildingUpgradeCost cost)
+    {
+        cost = default;
+        if (!IsConstructible(type)) return false;
+        switch (currentLevel)
+        {
+            case NotBuiltLevel: return true; // free L1 construction
+            case 1:
+                cost = BuildingUpgradeCost.FromGold(type == BuildingType.ResourceOptimiser ? ResourceOptimiserGoldToL2
+                    : type == BuildingType.MilitaryOffice ? MilitaryOfficeGoldToL2 : GroupExtensionGoldToL2);
+                return true;
+            case 2:
+                cost = BuildingUpgradeCost.FromGold(type == BuildingType.ResourceOptimiser ? ResourceOptimiserGoldToL3
+                    : type == BuildingType.MilitaryOffice ? MilitaryOfficeGoldToL3 : GroupExtensionGoldToL3);
+                return true;
             default: return false;
         }
     }
@@ -167,6 +232,9 @@ public struct BuildingUpgradeCost
 
     public bool IsGoldOnly => gold > 0 && concrete == 0 && iron == 0 && aluminium == 0 && fuel == 0 && economy == 0;
 
+    /// <summary>True for a step that costs nothing (Row 2 L1 construction).</summary>
+    public bool IsFree => gold == 0 && concrete == 0 && iron == 0 && aluminium == 0 && fuel == 0 && economy == 0;
+
     public long Get(ResourceType resource)
     {
         switch (resource)
@@ -202,7 +270,7 @@ public enum BuildingUpgradeResult
     Upgraded,
     /// <summary>No base (null or destroyed controller).</summary>
     InvalidBase,
-    /// <summary>The type is not a Row 1 Box 3..6 building.</summary>
+    /// <summary>The type is not an upgradable building (Row 1 Boxes 3..6 or Row 2 Boxes 1..3).</summary>
     NotUpgradable,
     /// <summary>The base is not a modular foundation (no BaseBuildingState), or not initialised yet.</summary>
     NotInitialised,

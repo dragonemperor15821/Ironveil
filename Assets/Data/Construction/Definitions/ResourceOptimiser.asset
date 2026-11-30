@@ -18,9 +18,15 @@ MonoBehaviour:
   - level: 1
     prefab: {fileID: 8572079046240248291, guid: 5e60edc74c8528b45b91bbb4c4408b81, type: 3}
     facingYawOffset: 0
-  - level: 3
-    prefab: {fileID: 919132149155446097, guid: 740bf143d8d31f94580e6c3db860bcf8, type: 3}
+    visualScale: 0
+  - level: 2
+    prefab: {fileID: 2841625173410937737, guid: ac4f76bdbd96f114697b4a1b468300c5, type: 3}
     facingYawOffset: 0
+    visualScale: 0
+  - level: 3
+    prefab: {fileID: 6511152870539463253, guid: 3a9d3845232f7a649af874258e8f58a0, type: 3}
+    facingYawOffset: 0
+    visualScale: 0
   instanceScale: 0.2
   maxCount: 0
-  missingLevelsNote: Models present for building levels 1, 3. No models for levels 2. Maximum building level NOT confirmed (levels above 3 unknown).
+  missingLevelsNote: Models present for building levels 1, 2, 3. Maximum building level NOT confirmed (levels above 3 unknown). L3 is the approved maximum Resource Optimiser level (Row 2 Box 3, BuildingUpgradeRules). L2 is the previous L3 export.
