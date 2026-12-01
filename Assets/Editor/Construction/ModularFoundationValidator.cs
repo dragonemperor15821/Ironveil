@@ -178,14 +178,15 @@ public static class ModularFoundationValidator
     private static void ValidateCatalog(BuildingCatalog catalog)
     {
         if (!Check(catalog != null, "catalog exists at " + ModularFoundationBuilder.CatalogPath)) return;
-        Check(catalog.Definitions.Count == 8, $"catalog holds {catalog.Definitions.Count} definitions");
+        Check(catalog.Definitions.Count == 11, $"catalog holds {catalog.Definitions.Count} definitions (8 + the 3 Row 2 wall installations)");
         HashSet<BuildingType> seen = new HashSet<BuildingType>();
         foreach (BuildingDefinition d in catalog.Definitions)
         {
             Check(d != null && seen.Add(d.Type), $"definition {d?.Type} unique");
             if (d == null) continue;
             bool flak = d.Type == BuildingType.Flak;
-            Check(Mathf.Approximately(d.InstanceScale, flak ? 0.05f : 0.2f), $"{d.Type}: instance scale {d.InstanceScale}");
+            bool installation = WallInstallationLayout.IsWallInstallation(d.Type);
+            Check(Mathf.Approximately(d.InstanceScale, flak || installation ? 0.05f : 0.2f), $"{d.Type}: instance scale {d.InstanceScale}");
             Check(d.HasLevel(1), $"{d.Type}: L1 model registered ({AssetDatabase.GetAssetPath(d.GetPrefab(1))})");
             string lv = string.Join(", ", d.Levels.Select(l => $"L{l.level}={AssetDatabase.GetAssetPath(l.prefab)}"));
             Check(d.Levels.All(l => l.prefab != null), $"{d.Type}: levels {lv}");
@@ -193,7 +194,19 @@ public static class ModularFoundationValidator
         }
 
         Check(catalog.Get(BuildingType.Flak) != null && catalog.Get(BuildingType.Flak).MaxCount == 28, "Flak max count 28");
-        Check(Enum.GetValues(typeof(BuildingType)).Length == 8, "BuildingType has 8 values (FactoryRefinery is one type)");
+        Check(Enum.GetValues(typeof(BuildingType)).Length == 11, "BuildingType has 11 values (FactoryRefinery is one type; Row 2 wall installations appended)");
+        Check((int)BuildingType.MilitaryOffice == 7 && (int)BuildingType.JammerTower == 8 && (int)BuildingType.SightTower == 9 && (int)BuildingType.Detector == 10,
+            "existing BuildingType values unchanged; JammerTower 8, SightTower 9, Detector 10 appended");
+        foreach (BuildingType t in WallInstallationLayout.Order)
+        {
+            BuildingDefinition d = catalog.Get(t);
+            bool ok = d != null && d.HasLevel(1) && d.HasLevel(2) && d.Levels.Count == 2 && d.MaxCount == 2 &&
+                      d.GetFacingYawOffset(1) == 0f && d.GetFacingYawOffset(2) == 0f && d.GetVisualScale(1) == 1f && d.GetVisualScale(2) == 1f &&
+                      d.GetPrefab(1).transform.localRotation == Quaternion.identity && d.GetPrefab(2).transform.localRotation == Quaternion.identity &&
+                      d.GetPrefab(1).GetComponent<InstallationAnimator>() != null && d.GetPrefab(2).GetComponent<InstallationAnimator>() != null;
+            Check(ok, $"{t}: wall installation definition L1 + L2 ({AssetDatabase.GetAssetPath(d?.GetPrefab(1))}, {AssetDatabase.GetAssetPath(d?.GetPrefab(2))}), " +
+                      $"facing offset 0, visual scale 1, animated, max count 2 per base; max level {BuildingUpgradeRules.MaxLevel(t)}");
+        }
     }
 
     private static void ValidateConfigData(InitialBuildingConfig config)
@@ -308,7 +321,7 @@ public static class ModularFoundationValidator
         if (state == null) return;
         List<BuildingSlot> slots = state.Slots.ToList();
         BuildingSlot[] found = foundation.GetComponentsInChildren<BuildingSlot>(true);
-        Check(slots.Count == 35 && found.Length == 35 && found.All(slots.Contains), $"35 slots (7 building + 28 Flak) registered ({slots.Count}/{found.Length})");
+        Check(slots.Count == 41 && found.Length == 41 && found.All(slots.Contains), $"41 slots (7 building + 28 Flak + 6 wall installation) registered ({slots.Count}/{found.Length})");
         Check(slots.Select(s => s.SlotId).Distinct().Count() == slots.Count, "slot IDs unique");
         Check(slots.All(s => !s.IsOccupied), "every slot starts empty in the foundation prefab");
 
@@ -323,8 +336,11 @@ public static class ModularFoundationValidator
 
         Check(scaleChain, "every transform between base root and each slot has unit scale (scale applied once, on the instance)");
 
-        List<BuildingSlot> buildingSlots = slots.Where(s => !s.Accepts(BuildingType.Flak)).ToList();
+        List<BuildingSlot> wallSlots = slots.Where(s => s.AcceptedTypes.Any(WallInstallationLayout.IsWallInstallation)).ToList();
+        List<BuildingSlot> buildingSlots = slots.Where(s => !s.Accepts(BuildingType.Flak) && !wallSlots.Contains(s)).ToList();
         List<BuildingSlot> flakSlots = slots.Where(s => s.Accepts(BuildingType.Flak)).ToList();
+        Check(slots.Take(35).All(s => !wallSlots.Contains(s)) && slots.Skip(35).All(wallSlots.Contains),
+            "existing 35 slots keep their order; the 6 wall installation slots are appended after them");
         Check(buildingSlots.Count == 7 && buildingSlots.All(s => s.AcceptedTypes.Length == 1 && Mathf.Approximately(s.InstanceScale, 0.2f)),
             "7 building slots, one type each, instance scale 0.2");
         Check(flakSlots.Count == 28 && flakSlots.All(s => s.AcceptedTypes.Length == 1 && Mathf.Approximately(s.InstanceScale, 0.05f)),
@@ -338,6 +354,7 @@ public static class ModularFoundationValidator
         }
 
         ValidateGeometry(spec, foundation, bf, buildingSlots, flakSlots, footprints, flakTable, tabled, o1);
+        ValidateWallInstallations(spec, foundation, bf, buildingSlots, flakSlots, wallSlots, o1);
         ValidatePlacementAndState(spec, foundation, catalog, config);
     }
 
@@ -506,6 +523,132 @@ public static class ModularFoundationValidator
         }
     }
 
+    /// <summary>Row 2 Boxes 4-6: the six wall installation slots against the frozen layout and every existing slot.</summary>
+    private static void ValidateWallInstallations(ModularFoundationBuilder.BaseSpec spec, GameObject foundation, BaseFoundation bf,
+        List<BuildingSlot> buildingSlots, List<BuildingSlot> flakSlots, List<BuildingSlot> wallSlots, SpawnerFootprintProbe.Result originalFootprint)
+    {
+        Transform root = foundation.transform;
+        WallInstallationLayout layout = AssetDatabase.LoadAssetAtPath<WallInstallationLayout>(WallInstallationLayoutFreezer.AssetPath);
+        if (!Check(layout != null, "frozen wall installation layout exists at " + WallInstallationLayoutFreezer.AssetPath)) return;
+        WallInstallationLayout.FamilyLayout fl = layout.ForBaseType(spec.baseType);
+        if (!Check(fl != null && fl.family == spec.family, $"wall layout '{fl?.layoutName}' applies to {spec.baseType} (family {spec.family})")) return;
+        bool structural = fl.Validate(out string err);
+        Check(structural, "wall layout structural self-check (6 slots, one pair per type, exact mirror, Sight < Jammer < Detector)" + (structural ? string.Empty : ": " + err));
+
+        Transform group = root.Find(WallInstallationLayout.SlotGroupName);
+        Check(group != null && group.localPosition == Vector3.zero && group.localRotation == Quaternion.identity && group.localScale == Vector3.one &&
+              group.GetSiblingIndex() == root.childCount - 1 && group.GetComponentsInChildren<Renderer>(true).Length == 0,
+            $"'{WallInstallationLayout.SlotGroupName}' group: identity transform, last child of the root, no renderers");
+        Check(wallSlots.Count == 6 && wallSlots.All(s => s.transform.parent == group), $"6 wall installation slots, all under the group ({wallSlots.Count})");
+
+        float c = fl.centre.x;
+        bool frozenOk = true, typeOk = true;
+        foreach (BuildingSlot s in wallSlots)
+        {
+            if (!fl.TryGet(s.SlotId, out WallInstallationLayout.Position p)) { frozenOk = false; continue; }
+            frozenOk &= SpawnerFootprintProbe.BitwiseEqual(s.transform.localPosition, p.localPosition) && s.transform.localRotation.Equals(p.localRotation) &&
+                        s.ReservedFootprint == p.reservedFootprint;
+            typeOk &= s.AcceptedTypes.Length == 1 && s.AcceptedTypes[0] == p.type && Mathf.Approximately(s.InstanceScale, fl.instanceScale) &&
+                      !s.GroundOnTerrain && s.HasFoundationSupport && !s.IsOccupied;
+        }
+
+        Check(frozenOk, "every wall slot bit-identical to the frozen layout (position, rotation, reserved footprint)");
+        Check(typeOk, $"each wall slot accepts exactly its installation type, instance scale {fl.instanceScale:0.000}, foundation-supported, empty");
+
+        ModularFoundationGeometry.Rect2 RectOf(BuildingSlot s)
+        {
+            Vector3 lp = root.InverseTransformPoint(s.transform.position);
+            float yaw = (Quaternion.Inverse(root.rotation) * s.transform.rotation).eulerAngles.y;
+            return new ModularFoundationGeometry.Rect2(new Vector2(lp.x, lp.z), s.ReservedFootprint, yaw);
+        }
+
+        // Mirror and order.
+        float maxSym = 0f, maxDy = 0f;
+        bool pairsOk = true;
+        foreach (BuildingType t in WallInstallationLayout.Order)
+        {
+            BuildingSlot r = wallSlots.FirstOrDefault(s => s.SlotId == WallInstallationLayout.SlotId(t, true));
+            BuildingSlot l = wallSlots.FirstOrDefault(s => s.SlotId == WallInstallationLayout.SlotId(t, false));
+            if (r == null || l == null) { pairsOk = false; continue; }
+            Vector3 a = r.transform.localPosition, b = l.transform.localPosition;
+            float yawErr = Mathf.Abs(Mathf.DeltaAngle(r.transform.localEulerAngles.y, -l.transform.localEulerAngles.y));
+            maxSym = Mathf.Max(maxSym, Mathf.Max(Mathf.Abs((a.x - c) + (b.x - c)), Mathf.Max(Mathf.Abs(a.z - b.z), yawErr * 1e-3f)));
+            maxDy = Mathf.Max(maxDy, Mathf.Abs(a.y - b.y));
+            pairsOk &= a.x > c && b.x < c;
+        }
+
+        Check(pairsOk && maxSym < Eps, $"wall pairs: right of / left of the entrance axis, exact mirror in x, z and yaw (max err {maxSym:E2})");
+        Info($"left/right slot heights follow the wall top on each side (largest difference {F(maxDy)} = {maxDy * RuntimeBaseScale:F3} world)");
+        float Angle(BuildingSlot s) { Vector3 lp = s.transform.localPosition; return Mathf.Atan2(lp.x - c, lp.z - fl.centre.y) * Mathf.Rad2Deg; }
+        List<BuildingSlot> rights = WallInstallationLayout.Order.Select(t => wallSlots.FirstOrDefault(s => s.SlotId == WallInstallationLayout.SlotId(t, true))).ToList();
+        bool haveRights = rights.All(s => s != null);
+        Check(haveRights && Angle(rights[0]) < Angle(rights[1]) && Angle(rights[1]) < Angle(rights[2]),
+            "order outward from the entrance: Sight Tower -> Jammer Tower -> Detector" + (haveRights ? $" ({Angle(rights[0]):F1} / {Angle(rights[1]):F1} / {Angle(rights[2]):F1} deg)" : string.Empty));
+
+        // Reserved footprints vs the corridor, the hangar gap, every existing slot and each other.
+        List<ModularFoundationGeometry.Rect2> wallRects = wallSlots.Select(RectOf).ToList();
+        if (wallRects.Count == 0) return;
+        FlakArcLayout.Parameters fp = bf.FlakLayout;
+        float corridor = wallRects.Min(r => r.Corners().Min(k => Mathf.Abs(k.x - c)));
+        Check(corridor >= fp.clearHalfWidth, $"entrance / hangar corridor clear of every wall footprint: nearest corner |x - cx| {F(corridor)} >= {F(fp.clearHalfWidth)} (margin {F(corridor - fp.clearHalfWidth)})");
+        float front = wallRects.Max(r => r.Corners().Max(k => k.y));
+        float originalFront = originalFootprint.boundsCenter.z + originalFootprint.boundsSize.z * 0.5f;
+        Check(front <= originalFront, $"no wall footprint enters the hangar gap: front-most z {F(front)} vs original footprint front {F(originalFront)}");
+        List<ModularFoundationGeometry.Rect2> flakRects = flakSlots.Select(RectOf).ToList();
+        float minF = wallRects.Min(w => flakRects.Min(f => ModularFoundationGeometry.Separation(w, f)));
+        Check(minF > 0f, $"no wall footprint overlaps a Flak slot (min gap {F(minF)})");
+        float minB = float.PositiveInfinity;
+        string worst = string.Empty;
+        for (int i = 0; i < wallSlots.Count; i++)
+        {
+            foreach (BuildingSlot b in buildingSlots)
+            {
+                float g = ModularFoundationGeometry.Separation(wallRects[i], RectOf(b));
+                if (g < minB) { minB = g; worst = wallSlots[i].SlotId + "/" + b.SlotId; }
+            }
+        }
+
+        Check(minB > 0f, $"no wall footprint overlaps an interior building slot (min gap {F(minB)} {worst})");
+        Transform pad = root.Find("Helipad");
+        if (pad != null && ModularFoundationGeometry.TryCombinedBounds(pad.gameObject, true, out Bounds pb))
+        {
+            var padRect = new ModularFoundationGeometry.Rect2(new Vector2(pb.center.x, pb.center.z), new Vector2(pb.size.x, pb.size.z), 0f);
+            float minPad = wallRects.Min(r => ModularFoundationGeometry.Separation(r, padRect));
+            Check(minPad > 0f, $"Helipad clear of every wall footprint (min gap {F(minPad)})");
+        }
+
+        float minWW = float.PositiveInfinity;
+        for (int i = 0; i < wallRects.Count; i++)
+            for (int j = i + 1; j < wallRects.Count; j++)
+                minWW = Mathf.Min(minWW, ModularFoundationGeometry.Separation(wallRects[i], wallRects[j]));
+        Info($"smallest gap between wall footprint boxes {F(minWW)}; the boxes are symmetric around the swept envelope, the exact swept-hull " +
+             "gaps (0.003 between installations, 0.002 to existing geometry) are verified by WallInstallationLayoutFreezer on all nine foundations");
+
+        // On the wall top: the seat under each slot (the plinth bottom where a plinth is required).
+        using (var sampler = new ModularFoundationGeometry.SurfaceSampler(foundation, t => t.name == "Helipad"))
+        {
+            bool seatOk = true;
+            float worstSeat = 0f;
+            foreach (BuildingSlot s in wallSlots)
+            {
+                fl.TryGet(s.SlotId, out WallInstallationLayout.Position p);
+                Vector3 lp = s.transform.localPosition;
+                float? h = sampler.HeightAt(new Vector2(lp.x, lp.z));
+                float seat = lp.y - p.plinthHeight;
+                float d = h.HasValue ? seat - h.Value : float.PositiveInfinity;
+                worstSeat = Mathf.Max(worstSeat, Mathf.Abs(d));
+                seatOk &= h.HasValue && h.Value > WallHeightThreshold && Mathf.Abs(d) <= WallInstallationProbe.SupportTolerance && Mathf.Abs(seat - p.wallSeatY) < 1e-6f;
+            }
+
+            Check(seatOk, $"every wall slot stands on the wall top (seat within {WallInstallationProbe.SupportTolerance} of the surface at its centre; worst {F(worstSeat)})");
+        }
+
+        float minSupport = fl.positions.Min(p => p.wallSupport);
+        Check(minSupport >= WallInstallationProbe.MinSupport, $"frozen wall support >= {WallInstallationProbe.MinSupport:P0} for all six (min {minSupport:P1})");
+        List<string> plinths = fl.positions.Where(p => p.right && p.HasPlinth).Select(p => $"{p.type} depth {F(p.plinthDepth)} height {F(p.plinthHeight)}").ToList();
+        Info("mounting plinths (prefab-only, built with the installation later): " + (plinths.Count == 0 ? "none" : string.Join(", ", plinths)));
+    }
+
     private static void ValidatePlacementAndState(ModularFoundationBuilder.BaseSpec spec, GameObject foundation,
         BuildingCatalog catalog, InitialBuildingConfig config)
     {
@@ -582,7 +725,9 @@ public static class ModularFoundationValidator
                     float rel = bi.transform.lossyScale.x / inst.transform.lossyScale.x;
                     // BuildingPlacement: instance scale = prefab root scale x slot scale x visual scale (the prefab root is
                     // 1 for every model except the Resource Optimiser L3 variant, fitted to its slot at 0.9732).
-                    float expectedRel = d.GetPrefab(lv.level).transform.localScale.x * d.InstanceScale * d.GetVisualScale(lv.level);
+                    // The slot's instance scale is what BuildingPlacement applies (= the definition's for every existing type; the Air
+                    // wall slots carry the approved 0.055).
+                    float expectedRel = d.GetPrefab(lv.level).transform.localScale.x * slot.InstanceScale * d.GetVisualScale(lv.level);
                     if (Mathf.Abs(rel - expectedRel) > 1e-6f) failed++;
                     placed++;
                     BuildingPlacement.Remove(slot);

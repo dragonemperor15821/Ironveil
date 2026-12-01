@@ -102,6 +102,57 @@ MonoBehaviour:
   groundOnTerrain: 1
   hasFoundationSupport: 0
   occupant: {fileID: 0}
+--- !u!1 &483132147456353167
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6189707124589527942}
+  - component: {fileID: 9060595744299372208}
+  m_Layer: 0
+  m_Name: Slot Detector_R
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6189707124589527942
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 483132147456353167}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0.45009845, z: 0, w: 0.89297897}
+  m_LocalPosition: {x: 0.33676678, y: 0.08937891, z: 0.34779334}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3956849723147425689}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &9060595744299372208
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 483132147456353167}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbbbde833984a5144a7d1167db357755, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingSlot
+  slotId: Detector_R
+  acceptedTypes: 0a000000i
+  instanceScale: 0.055
+  reservedFootprint: {x: 0.0538, y: 0.0471}
+  groundOnTerrain: 0
+  hasFoundationSupport: 1
+  occupant: {fileID: 0}
 --- !u!1 &864655686266989965
 GameObject:
   m_ObjectHideFlags: 0
@@ -472,6 +523,43 @@ MonoBehaviour:
   groundOnTerrain: 1
   hasFoundationSupport: 0
   occupant: {fileID: 0}
+--- !u!1 &2352654389812643981
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3956849723147425689}
+  m_Layer: 0
+  m_Name: Wall Installation Slots
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3956849723147425689
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2352654389812643981}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 4000081267371581198}
+  - {fileID: 2310390932439777260}
+  - {fileID: 5252289132690236213}
+  - {fileID: 2053788510123257583}
+  - {fileID: 6189707124589527942}
+  - {fileID: 5705131448575091016}
+  m_Father: {fileID: 1264928978932294624}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2363272047680979333
 GameObject:
   m_ObjectHideFlags: 0
@@ -712,6 +800,7 @@ Transform:
   - {fileID: 4640455304228672007}
   - {fileID: 5459002244853739668}
   - {fileID: 3761733035314700225}
+  - {fileID: 3956849723147425689}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &5090683585487411868
@@ -789,6 +878,12 @@ MonoBehaviour:
   - {fileID: 3806147733797484776}
   - {fileID: 2561951410642822468}
   - {fileID: 2211421338938394927}
+  - {fileID: 3283902724708132013}
+  - {fileID: 5544395096899116660}
+  - {fileID: 8155010804423791966}
+  - {fileID: 2559553045788780161}
+  - {fileID: 9060595744299372208}
+  - {fileID: 5817872410125194895}
 --- !u!1 &3588384324166588982
 GameObject:
   m_ObjectHideFlags: 0
@@ -890,6 +985,57 @@ MonoBehaviour:
   reservedFootprint: {x: 0.05000001, y: 0.05000001}
   groundOnTerrain: 1
   hasFoundationSupport: 0
+  occupant: {fileID: 0}
+--- !u!1 &3775668817657340918
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5252289132690236213}
+  - component: {fileID: 8155010804423791966}
+  m_Layer: 0
+  m_Name: Slot JammerTower_R
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5252289132690236213
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3775668817657340918}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0.23344536, z: 0, w: 0.9723699}
+  m_LocalPosition: {x: 0.19974375, y: 0.08889063, z: 0.45264533}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3956849723147425689}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8155010804423791966
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3775668817657340918}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbbbde833984a5144a7d1167db357755, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingSlot
+  slotId: JammerTower_R
+  acceptedTypes: 08000000i
+  instanceScale: 0.055
+  reservedFootprint: {x: 0.0427, y: 0.0421}
+  groundOnTerrain: 0
+  hasFoundationSupport: 1
   occupant: {fileID: 0}
 --- !u!1 &3851252154685148580
 GameObject:
@@ -1005,6 +1151,57 @@ MonoBehaviour:
   reservedFootprint: {x: 0.05000001, y: 0.05000001}
   groundOnTerrain: 1
   hasFoundationSupport: 0
+  occupant: {fileID: 0}
+--- !u!1 &4116892680298448081
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2310390932439777260}
+  - component: {fileID: 5544395096899116660}
+  m_Layer: 0
+  m_Name: Slot SightTower_L
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2310390932439777260
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4116892680298448081}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: -0.18652403, z: 0, w: 0.9824504}
+  m_LocalPosition: {x: -0.17895718, y: 0.074125, z: 0.46992284}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3956849723147425689}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5544395096899116660
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4116892680298448081}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbbbde833984a5144a7d1167db357755, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingSlot
+  slotId: SightTower_L
+  acceptedTypes: 09000000i
+  instanceScale: 0.055
+  reservedFootprint: {x: 0.0347, y: 0.0285}
+  groundOnTerrain: 0
+  hasFoundationSupport: 1
   occupant: {fileID: 0}
 --- !u!1 &4315114780844041804
 GameObject:
@@ -1507,6 +1704,57 @@ MonoBehaviour:
   reservedFootprint: {x: 0.05000001, y: 0.05000001}
   groundOnTerrain: 1
   hasFoundationSupport: 0
+  occupant: {fileID: 0}
+--- !u!1 &5627834461541788573
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2053788510123257583}
+  - component: {fileID: 2559553045788780161}
+  m_Layer: 0
+  m_Name: Slot JammerTower_L
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2053788510123257583
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5627834461541788573}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: -0.23344536, z: 0, w: 0.9723699}
+  m_LocalPosition: {x: -0.21974374, y: 0.07961328, z: 0.45264533}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3956849723147425689}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2559553045788780161
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5627834461541788573}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbbbde833984a5144a7d1167db357755, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingSlot
+  slotId: JammerTower_L
+  acceptedTypes: 08000000i
+  instanceScale: 0.055
+  reservedFootprint: {x: 0.0427, y: 0.0421}
+  groundOnTerrain: 0
+  hasFoundationSupport: 1
   occupant: {fileID: 0}
 --- !u!1 &5754266135275247494
 GameObject:
@@ -2050,6 +2298,57 @@ MonoBehaviour:
   groundOnTerrain: 0
   hasFoundationSupport: 1
   occupant: {fileID: 0}
+--- !u!1 &8029441501062734296
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5705131448575091016}
+  - component: {fileID: 5817872410125194895}
+  m_Layer: 0
+  m_Name: Slot Detector_L
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5705131448575091016
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8029441501062734296}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: -0.45009845, z: 0, w: 0.89297897}
+  m_LocalPosition: {x: -0.3567668, y: 0.07961328, z: 0.34779334}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3956849723147425689}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5817872410125194895
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8029441501062734296}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbbbde833984a5144a7d1167db357755, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingSlot
+  slotId: Detector_L
+  acceptedTypes: 0a000000i
+  instanceScale: 0.055
+  reservedFootprint: {x: 0.0538, y: 0.0471}
+  groundOnTerrain: 0
+  hasFoundationSupport: 1
+  occupant: {fileID: 0}
 --- !u!1 &8190810426991513874
 GameObject:
   m_ObjectHideFlags: 0
@@ -2100,6 +2399,57 @@ MonoBehaviour:
   reservedFootprint: {x: 0.05000001, y: 0.05000001}
   groundOnTerrain: 1
   hasFoundationSupport: 0
+  occupant: {fileID: 0}
+--- !u!1 &8290861679592275849
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4000081267371581198}
+  - component: {fileID: 3283902724708132013}
+  m_Layer: 0
+  m_Name: Slot SightTower_R
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4000081267371581198
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8290861679592275849}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0.18652403, z: 0, w: 0.9824504}
+  m_LocalPosition: {x: 0.15895718, y: 0.08340234, z: 0.46992284}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3956849723147425689}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3283902724708132013
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8290861679592275849}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbbbde833984a5144a7d1167db357755, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingSlot
+  slotId: SightTower_R
+  acceptedTypes: 09000000i
+  instanceScale: 0.055
+  reservedFootprint: {x: 0.0347, y: 0.0285}
+  groundOnTerrain: 0
+  hasFoundationSupport: 1
   occupant: {fileID: 0}
 --- !u!1 &8397701407457243123
 GameObject:

@@ -30,10 +30,11 @@ public static class ConstructionSettingsBuilder
         settings.EditorInitialize(
             AssetDatabase.LoadAssetAtPath<BuildingCatalog>(ModularFoundationBuilder.CatalogPath),
             AssetDatabase.LoadAssetAtPath<InitialBuildingConfig>(ModularFoundationBuilder.InitialConfigPath),
-            AssetDatabase.LoadAssetAtPath<FlakLayoutCatalog>(FlakLayoutFreezer.CatalogPath));
+            AssetDatabase.LoadAssetAtPath<FlakLayoutCatalog>(FlakLayoutFreezer.CatalogPath),
+            AssetDatabase.LoadAssetAtPath<WallInstallationLayout>(WallInstallationLayoutFreezer.AssetPath));
         EditorUtility.SetDirty(settings);
         AssetDatabase.SaveAssets();
         return $"{AssetPath}: catalog={settings.BuildingCatalog != null} initial={settings.InitialConfig != null} " +
-               $"layouts={settings.FlakLayouts != null} complete={settings.IsComplete}";
+               $"layouts={settings.FlakLayouts != null} wallLayout={settings.WallInstallationLayout != null} complete={settings.IsComplete}";
     }
 }

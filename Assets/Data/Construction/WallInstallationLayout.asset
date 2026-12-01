@@ -1,0 +1,387 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c5774a3f8ab32114d8960b663a3fa134, type: 3}
+  m_Name: WallInstallationLayout
+  m_EditorClassIdentifier: Assembly-CSharp::WallInstallationLayout
+  families:
+  - layoutName: Ground
+    family: 0
+    baseTypes:
+    - Tank
+    - Naval
+    - Rail
+    instanceScale: 0.05
+    centre: {x: 0, y: 0}
+    wallRadius: 0.41900027
+    positions:
+    - slotId: SightTower_R
+      type: 9
+      right: 1
+      order: 1
+      angleDegrees: 27
+      radialOffset: -0.003
+      radius: 0.41600028
+      yawOffsetDegrees: 0
+      localPosition: {x: 0.18886016, y: 0.076566406, z: 0.37065896}
+      yawDegrees: 27
+      localRotation: {x: 0, y: 0.23344536, z: 0, w: 0.9723699}
+      reservedFootprint: {x: 0.0315, y: 0.0259}
+      wallSeatY: 0.076566406
+      wallSupport: 0.91566265
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: SightTower_L
+      type: 9
+      right: 0
+      order: 1
+      angleDegrees: 27
+      radialOffset: -0.003
+      radius: 0.41600028
+      yawOffsetDegrees: 0
+      localPosition: {x: -0.18886016, y: 0.07705469, z: 0.37065896}
+      yawDegrees: -27
+      localRotation: {x: 0, y: -0.23344536, z: 0, w: 0.9723699}
+      reservedFootprint: {x: 0.0315, y: 0.0259}
+      wallSeatY: 0.07705469
+      wallSupport: 0.9880952
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: JammerTower_R
+      type: 8
+      right: 1
+      order: 2
+      angleDegrees: 36
+      radialOffset: -0.003
+      radius: 0.41600028
+      yawOffsetDegrees: 0
+      localPosition: {x: 0.24451883, y: 0.07803125, z: 0.3365513}
+      yawDegrees: 36
+      localRotation: {x: 0, y: 0.309017, z: 0, w: 0.95105654}
+      reservedFootprint: {x: 0.0389, y: 0.0383}
+      wallSeatY: 0.07803125
+      wallSupport: 0.95412844
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: JammerTower_L
+      type: 8
+      right: 0
+      order: 2
+      angleDegrees: 36
+      radialOffset: -0.003
+      radius: 0.41600028
+      yawOffsetDegrees: 0
+      localPosition: {x: -0.24451883, y: 0.07803125, z: 0.3365513}
+      yawDegrees: -36
+      localRotation: {x: 0, y: -0.309017, z: 0, w: 0.95105654}
+      reservedFootprint: {x: 0.0389, y: 0.0383}
+      wallSeatY: 0.07803125
+      wallSupport: 0.9722222
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: Detector_R
+      type: 10
+      right: 1
+      order: 3
+      angleDegrees: 76
+      radialOffset: 0
+      radius: 0.41900027
+      yawOffsetDegrees: 0
+      localPosition: {x: 0.40655416, y: 0.08730859, z: 0.10136534}
+      yawDegrees: 76
+      localRotation: {x: 0, y: 0.6156615, z: 0, w: 0.7880108}
+      reservedFootprint: {x: 0.0489, y: 0.0429}
+      wallSeatY: 0.08730859
+      wallSupport: 1
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: Detector_L
+      type: 10
+      right: 0
+      order: 3
+      angleDegrees: 76
+      radialOffset: 0
+      radius: 0.41900027
+      yawOffsetDegrees: 0
+      localPosition: {x: -0.40655416, y: 0.08730859, z: 0.10136534}
+      yawDegrees: -76
+      localRotation: {x: 0, y: -0.6156615, z: 0, w: 0.7880108}
+      reservedFootprint: {x: 0.0489, y: 0.0429}
+      wallSeatY: 0.08730859
+      wallSupport: 0.94630873
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+  - layoutName: Heli
+    family: 1
+    baseTypes:
+    - Heli
+    - Heli Naval
+    - Heli Rail
+    instanceScale: 0.05
+    centre: {x: 0, y: 0}
+    wallRadius: 0.41900027
+    positions:
+    - slotId: SightTower_R
+      type: 9
+      right: 1
+      order: 1
+      angleDegrees: 27
+      radialOffset: -0.003
+      radius: 0.41600028
+      yawOffsetDegrees: 0
+      localPosition: {x: 0.18886016, y: 0.076566406, z: 0.37065896}
+      yawDegrees: 27
+      localRotation: {x: 0, y: 0.23344536, z: 0, w: 0.9723699}
+      reservedFootprint: {x: 0.0315, y: 0.0259}
+      wallSeatY: 0.076566406
+      wallSupport: 0.91566265
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: SightTower_L
+      type: 9
+      right: 0
+      order: 1
+      angleDegrees: 27
+      radialOffset: -0.003
+      radius: 0.41600028
+      yawOffsetDegrees: 0
+      localPosition: {x: -0.18886016, y: 0.07705469, z: 0.37065896}
+      yawDegrees: -27
+      localRotation: {x: 0, y: -0.23344536, z: 0, w: 0.9723699}
+      reservedFootprint: {x: 0.0315, y: 0.0259}
+      wallSeatY: 0.07705469
+      wallSupport: 0.9880952
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: JammerTower_R
+      type: 8
+      right: 1
+      order: 2
+      angleDegrees: 36
+      radialOffset: -0.003
+      radius: 0.41600028
+      yawOffsetDegrees: 0
+      localPosition: {x: 0.24451883, y: 0.07803125, z: 0.3365513}
+      yawDegrees: 36
+      localRotation: {x: 0, y: 0.309017, z: 0, w: 0.95105654}
+      reservedFootprint: {x: 0.0389, y: 0.0383}
+      wallSeatY: 0.07803125
+      wallSupport: 0.95412844
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: JammerTower_L
+      type: 8
+      right: 0
+      order: 2
+      angleDegrees: 36
+      radialOffset: -0.003
+      radius: 0.41600028
+      yawOffsetDegrees: 0
+      localPosition: {x: -0.24451883, y: 0.07803125, z: 0.3365513}
+      yawDegrees: -36
+      localRotation: {x: 0, y: -0.309017, z: 0, w: 0.95105654}
+      reservedFootprint: {x: 0.0389, y: 0.0383}
+      wallSeatY: 0.07803125
+      wallSupport: 0.9722222
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: Detector_R
+      type: 10
+      right: 1
+      order: 3
+      angleDegrees: 76
+      radialOffset: 0
+      radius: 0.41900027
+      yawOffsetDegrees: 0
+      localPosition: {x: 0.40655416, y: 0.08730859, z: 0.10136534}
+      yawDegrees: 76
+      localRotation: {x: 0, y: 0.6156615, z: 0, w: 0.7880108}
+      reservedFootprint: {x: 0.0489, y: 0.0429}
+      wallSeatY: 0.08730859
+      wallSupport: 1
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: Detector_L
+      type: 10
+      right: 0
+      order: 3
+      angleDegrees: 76
+      radialOffset: 0
+      radius: 0.41900027
+      yawOffsetDegrees: 0
+      localPosition: {x: -0.40655416, y: 0.08730859, z: 0.10136534}
+      yawDegrees: -76
+      localRotation: {x: 0, y: -0.6156615, z: 0, w: 0.7880108}
+      reservedFootprint: {x: 0.0489, y: 0.0429}
+      wallSeatY: 0.08730859
+      wallSupport: 0.94630873
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+  - layoutName: Air
+    family: 2
+    baseTypes:
+    - Air
+    - Air Naval
+    - Air Rail
+    instanceScale: 0.055
+    centre: {x: -0.01, y: 0.041}
+    wallRadius: 0.46600035
+    positions:
+    - slotId: SightTower_R
+      type: 9
+      right: 1
+      order: 1
+      angleDegrees: 21.5
+      radialOffset: -0.005
+      radius: 0.46100035
+      yawOffsetDegrees: 0
+      localPosition: {x: 0.15895718, y: 0.08340234, z: 0.46992284}
+      yawDegrees: 21.5
+      localRotation: {x: 0, y: 0.18652403, z: 0, w: 0.9824504}
+      reservedFootprint: {x: 0.0347, y: 0.0285}
+      wallSeatY: 0.08340234
+      wallSupport: 0.9705882
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: SightTower_L
+      type: 9
+      right: 0
+      order: 1
+      angleDegrees: 21.5
+      radialOffset: -0.005
+      radius: 0.46100035
+      yawOffsetDegrees: 0
+      localPosition: {x: -0.17895718, y: 0.074125, z: 0.46992284}
+      yawDegrees: -21.5
+      localRotation: {x: 0, y: -0.18652403, z: 0, w: 0.9824504}
+      reservedFootprint: {x: 0.0347, y: 0.0285}
+      wallSeatY: 0.074125
+      wallSupport: 0.9306931
+      plinthDepth: 0
+      plinthHeight: 0
+      plinthTopSize: {x: 0, y: 0}
+      plinthBottomSize: {x: 0, y: 0}
+      plinthCentre: {x: 0, y: 0}
+    - slotId: JammerTower_R
+      type: 8
+      right: 1
+      order: 2
+      angleDegrees: 27
+      radialOffset: -0.004
+      radius: 0.46200034
+      yawOffsetDegrees: 0
+      localPosition: {x: 0.19974375, y: 0.08889063, z: 0.45264533}
+      yawDegrees: 27
+      localRotation: {x: 0, y: 0.23344536, z: 0, w: 0.9723699}
+      reservedFootprint: {x: 0.0427, y: 0.0421}
+      wallSeatY: 0.083890624
+      wallSupport: 0.96039605
+      plinthDepth: 0.022
+      plinthHeight: 0.005
+      plinthTopSize: {x: 0.04054924, y: 0.029167395}
+      plinthBottomSize: {x: 0.04054924, y: 0.022}
+      plinthCentre: {x: 0.0000016791746, y: 0.000099031255}
+    - slotId: JammerTower_L
+      type: 8
+      right: 0
+      order: 2
+      angleDegrees: 27
+      radialOffset: -0.004
+      radius: 0.46200034
+      yawOffsetDegrees: 0
+      localPosition: {x: -0.21974374, y: 0.07961328, z: 0.45264533}
+      yawDegrees: -27
+      localRotation: {x: 0, y: -0.23344536, z: 0, w: 0.9723699}
+      reservedFootprint: {x: 0.0427, y: 0.0421}
+      wallSeatY: 0.07461328
+      wallSupport: 0.9791667
+      plinthDepth: 0.022
+      plinthHeight: 0.005
+      plinthTopSize: {x: 0.04054924, y: 0.029167395}
+      plinthBottomSize: {x: 0.04054924, y: 0.022}
+      plinthCentre: {x: 0.0000016791746, y: 0.000099031255}
+    - slotId: Detector_R
+      type: 10
+      right: 1
+      order: 3
+      angleDegrees: 48.5
+      radialOffset: -0.003
+      radius: 0.46300036
+      yawOffsetDegrees: 5
+      localPosition: {x: 0.33676678, y: 0.08937891, z: 0.34779334}
+      yawDegrees: 53.5
+      localRotation: {x: 0, y: 0.45009845, z: 0, w: 0.89297897}
+      reservedFootprint: {x: 0.0538, y: 0.0471}
+      wallSeatY: 0.084378906
+      wallSupport: 0.9745763
+      plinthDepth: 0.022
+      plinthHeight: 0.005
+      plinthTopSize: {x: 0.048561867, y: 0.036054973}
+      plinthBottomSize: {x: 0.048561867, y: 0.022}
+      plinthCentre: {x: -0.0013318853, y: 0.0006138729}
+    - slotId: Detector_L
+      type: 10
+      right: 0
+      order: 3
+      angleDegrees: 48.5
+      radialOffset: -0.003
+      radius: 0.46300036
+      yawOffsetDegrees: 5
+      localPosition: {x: -0.3567668, y: 0.07961328, z: 0.34779334}
+      yawDegrees: -53.5
+      localRotation: {x: 0, y: -0.45009845, z: 0, w: 0.89297897}
+      reservedFootprint: {x: 0.0538, y: 0.0471}
+      wallSeatY: 0.07461328
+      wallSupport: 0.982906
+      plinthDepth: 0.022
+      plinthHeight: 0.005
+      plinthTopSize: {x: 0.048561867, y: 0.036054973}
+      plinthBottomSize: {x: 0.048561867, y: 0.022}
+      plinthCentre: {x: -0.0013318853, y: 0.0006138729}

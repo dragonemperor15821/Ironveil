@@ -40,21 +40,37 @@ namespace Ironveil.Construction.Tests
         {
             Dictionary<BuildingType, Vector2> reserved = ModularFoundationBuilder.SlotFootprints(_catalog, null);
             FlakLayoutCatalog layouts = AssetDatabase.LoadAssetAtPath<FlakLayoutCatalog>(FlakLayoutFreezer.CatalogPath);
+            WallInstallationLayout wallLayout = AssetDatabase.LoadAssetAtPath<WallInstallationLayout>(WallInstallationLayoutFreezer.AssetPath);
+            Assert.IsNotNull(wallLayout, "frozen wall installation layout");
             foreach (ModularFoundationBuilder.BaseSpec spec in ModularFoundationBuilder.Bases)
             {
                 GameObject foundation = AssetDatabase.LoadAssetAtPath<GameObject>(ModularFoundationBuilder.FoundationPath(spec.baseType));
                 FlakDefensiveLayout layout = layouts.ForBaseType(spec.baseType);
+                WallInstallationLayout.FamilyLayout wall = wallLayout.ForBaseType(spec.baseType);
                 Assert.IsNotNull(layout, spec.baseType);
-                int flaks = 0;
+                Assert.IsNotNull(wall, spec.baseType);
+                int flaks = 0, walls = 0;
                 foreach (BuildingSlot slot in foundation.GetComponent<BaseBuildingState>().Slots)
                 {
                     BuildingType type = slot.AcceptedTypes[0];
-                    Vector2 expected = type == BuildingType.Flak ? layout.FlakFootprint : reserved[type];
+                    Vector2 expected;
+                    if (WallInstallationLayout.IsWallInstallation(type))
+                    {
+                        Assert.IsTrue(wall.TryGet(slot.SlotId, out WallInstallationLayout.Position p), slot.SlotId);
+                        expected = p.reservedFootprint;
+                        walls++;
+                    }
+                    else
+                    {
+                        expected = type == BuildingType.Flak ? layout.FlakFootprint : reserved[type];
+                    }
+
                     AssertExact(expected, slot.ReservedFootprint, $"{spec.baseType} {slot.SlotId}");
                     if (type == BuildingType.Flak) flaks++;
                 }
 
                 Assert.AreEqual(28, flaks, spec.baseType);
+                Assert.AreEqual(6, walls, spec.baseType);
             }
         }
 

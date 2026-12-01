@@ -413,6 +413,9 @@ public static class ModularFoundationBuilder
             log.AppendLine($"  definition {path}: levels [{string.Join(", ", present)}] scale {def.InstanceScale} max {(def.HasMaxCount ? def.MaxCount.ToString() : "undefined")} visual [{string.Join(" ", visual)}]");
         }
 
+        // Row 2 Boxes 4-6: the paired wall installations (their models are not Stage 3A Level 1 FBX prefabs).
+        foreach (InstallationDefinitionSpec spec in InstallationDefinitions) defs.Add(EnsureInstallationDefinition(spec, log));
+
         BuildingCatalog catalog = AssetDatabase.LoadAssetAtPath<BuildingCatalog>(CatalogPath);
         if (catalog == null)
         {
@@ -423,6 +426,88 @@ public static class ModularFoundationBuilder
         catalog.EditorSetDefinitions(defs);
         EditorUtility.SetDirty(catalog);
         return catalog;
+    }
+
+    // ------------------------------------------------------------------ Row 2 Boxes 4-6: wall installation definitions
+
+    public struct InstallationDefinitionSpec
+    {
+        public BuildingType type;
+        public string displayName;
+        public InstallationModelBuilder.Kind kind;
+    }
+
+    /// <summary>
+    /// Instance scale recorded in the installation definitions: the Ground / Heli wall slot scale. Placement always uses the
+    /// slot's own instance scale (BuildingPlacement), so the Air wall slots' approved 0.055 applies there.
+    /// </summary>
+    public const float InstallationDefinitionScale = 0.050f;
+
+    public static readonly InstallationDefinitionSpec[] InstallationDefinitions =
+    {
+        new InstallationDefinitionSpec { type = BuildingType.JammerTower, displayName = "Jammer Tower", kind = InstallationModelBuilder.Kind.JammerTower },
+        new InstallationDefinitionSpec { type = BuildingType.SightTower, displayName = "Sight Tower", kind = InstallationModelBuilder.Kind.SightTower },
+        new InstallationDefinitionSpec { type = BuildingType.Detector, displayName = "Detector", kind = InstallationModelBuilder.Kind.Detector },
+    };
+
+    /// <summary>One installation definition: L1 + L2 prefabs (root identity rotation, facing +Z, offset 0), visual scale 1, max count 2 per base.</summary>
+    private static BuildingDefinition EnsureInstallationDefinition(InstallationDefinitionSpec spec, StringBuilder log)
+    {
+        var levels = new List<BuildingDefinition.LevelModel>();
+        for (int level = 1; level <= BuildingUpgradeRules.InstallationMaxLevel; level++)
+        {
+            string prefabPath = InstallationModelBuilder.Find(spec.kind, level).PrefabPath;
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (prefab == null) { log.AppendLine($"  WARNING model missing for {spec.type} L{level}: {prefabPath}"); continue; }
+            levels.Add(new BuildingDefinition.LevelModel { level = level, prefab = prefab, facingYawOffset = 0f, visualScale = 0f });
+        }
+
+        string path = $"{DefinitionDir}/{spec.type}.asset";
+        BuildingDefinition def = AssetDatabase.LoadAssetAtPath<BuildingDefinition>(path);
+        if (def == null)
+        {
+            def = ScriptableObject.CreateInstance<BuildingDefinition>();
+            AssetDatabase.CreateAsset(def, path);
+        }
+
+        string note = $"Paired wall installation (Row 2 Box {4 + Array.FindIndex(InstallationDefinitions, s => s.type == spec.type)}): two per base, one each side of the entrance " +
+                      $"(WallInstallationLayout). Models present for building levels 1, 2. L{BuildingUpgradeRules.InstallationMaxLevel} is the approved maximum level " +
+                      "(BuildingUpgradeRules). Instance scale = the wall slot's (Ground / Heli 0.050, Air 0.055); Air Jammer Tower and Detector stand on a mounting plinth.";
+        def.EditorInitialize(spec.type, spec.displayName, InstallationDefinitionScale, BuildingUpgradeRules.InstallationsPerBase, levels, note);
+        EditorUtility.SetDirty(def);
+        log.AppendLine($"  definition {path}: levels [{string.Join(", ", levels.ConvertAll(l => l.level))}] scale {def.InstanceScale} max {def.MaxCount}");
+        return def;
+    }
+
+    /// <summary>
+    /// Creates / updates ONLY the three installation definitions and appends them to the catalog (existing definitions and
+    /// every other asset untouched). Batch: -executeMethod ModularFoundationBuilder.EnsureInstallationDefinitionsBatch.
+    /// </summary>
+    public static string EnsureInstallationDefinitionsOnly()
+    {
+        var log = new StringBuilder("=== Row 2 Boxes 4-6 installation definitions ===\n");
+        BuildingCatalog catalog = AssetDatabase.LoadAssetAtPath<BuildingCatalog>(CatalogPath);
+        if (catalog == null) return log.AppendLine("  ERROR no catalog at " + CatalogPath).ToString();
+        var defs = new List<BuildingDefinition>(catalog.Definitions);
+        foreach (InstallationDefinitionSpec spec in InstallationDefinitions)
+        {
+            BuildingDefinition def = EnsureInstallationDefinition(spec, log);
+            int at = defs.FindIndex(d => d != null && d.Type == spec.type);
+            if (at >= 0) defs[at] = def; else defs.Add(def);
+        }
+
+        catalog.EditorSetDefinitions(defs);
+        EditorUtility.SetDirty(catalog);
+        AssetDatabase.SaveAssets();
+        log.AppendLine($"  catalog {CatalogPath}: {catalog.Definitions.Count} definitions");
+        return log.ToString();
+    }
+
+    public static void EnsureInstallationDefinitionsBatch()
+    {
+        string report = EnsureInstallationDefinitionsOnly();
+        WriteOut("installation_definitions_report.txt", report);
+        Debug.Log(report);
     }
 
     private static void EnsureInitialConfig(StringBuilder log)
@@ -704,6 +789,11 @@ public static class ModularFoundationBuilder
             ? "  Flak slots from FlakArcLayout (no approved layout asset yet)"
             : $"  Flak slots from approved layout '{approved.LayoutName}' ({approvedMismatches} generated positions differed from it)");
 
+        // 5b. Row 2 Boxes 4-6: six wall-installation slots from the frozen WallInstallationLayout (when present). They go
+        // in their own group after every existing object and are appended after the existing slots, so the interior and
+        // Flak slots (and their order in BaseBuildingState) are untouched.
+        AddWallInstallationSlots(spec, inst.transform, slots, log);
+
         // 6. Reserved footprint marker = the original prefab's footprint.
         GameObject marker = new GameObject("Reserved Footprint");
         marker.transform.SetParent(inst.transform, false);
@@ -727,6 +817,43 @@ public static class ModularFoundationBuilder
         UnityEngine.Object.DestroyImmediate(inst);
         log.AppendLine($"  saved {path} ok={saved}; slots {slots.Count}; original bounds c{originalBounds.center.ToString("F4")} s{originalBounds.size.ToString("F4")}");
         TuneFootprintMarker(original, savedPrefab, mesh, log);
+    }
+
+    /// <summary>Six wall slots (Sight Tower, Jammer Tower, Detector; right and left) from the frozen layout of the base's family.</summary>
+    private static void AddWallInstallationSlots(BaseSpec spec, Transform root, List<BuildingSlot> slots, StringBuilder log)
+    {
+        WallInstallationLayout layout = AssetDatabase.LoadAssetAtPath<WallInstallationLayout>(WallInstallationLayoutFreezer.AssetPath);
+        WallInstallationLayout.FamilyLayout family = layout != null ? layout.ForBaseType(spec.baseType) : null;
+        if (family == null)
+        {
+            log.AppendLine("  wall installation slots: none (no frozen WallInstallationLayout for this base type)");
+            return;
+        }
+
+        if (!family.Validate(out string error))
+        {
+            log.AppendLine($"  ERROR wall installation layout '{family.layoutName}' invalid: {error}; no wall slots added");
+            return;
+        }
+
+        GameObject group = new GameObject(WallInstallationLayout.SlotGroupName);
+        group.transform.SetParent(root, false);
+        foreach (WallInstallationLayout.Position p in family.positions)
+        {
+            GameObject go = new GameObject("Slot " + p.slotId);
+            go.transform.SetParent(group.transform, false);
+            go.transform.localPosition = p.localPosition;
+            go.transform.localRotation = p.localRotation;
+            go.transform.localScale = Vector3.one;
+            BuildingSlot slot = go.AddComponent<BuildingSlot>();
+            // On the wall top: supported by the foundation, never grounded on terrain.
+            slot.EditorInitialize(p.slotId, new[] { p.type }, family.instanceScale, p.reservedFootprint, false);
+            slots.Add(slot);
+            log.AppendLine($"  wall slot {p.slotId,-14} ({p.localPosition.x:F4}, {p.localPosition.y:F4}, {p.localPosition.z:F4}) yaw {p.yawDegrees:F2} scale {family.instanceScale:F3} " +
+                           $"footprint {p.reservedFootprint.x:F4}x{p.reservedFootprint.y:F4}{(p.HasPlinth ? $" plinth {p.plinthDepth:F3}" : string.Empty)}");
+        }
+
+        log.AppendLine($"  wall installation slots from frozen layout '{family.layoutName}': {family.positions.Count}");
     }
 
     /// <summary>

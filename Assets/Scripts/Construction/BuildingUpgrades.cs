@@ -57,6 +57,13 @@ public static class BuildingUpgrades
     /// </summary>
     public static int CurrentLevel(BaseController controller, BuildingType type)
     {
+        // Row 2 Boxes 4-6: the pair's level (the lower side while the pair is inconsistent; see TryGetPairLevel).
+        if (BuildingUpgradeRules.IsPairedInstallation(type))
+        {
+            TryGetPairLevel(controller, type, out int pairLevel);
+            return pairLevel;
+        }
+
         BuildingInstance model = FindModel(controller, type);
         if (model != null) return BuildingUpgradeRules.Sanitize(type, model.BuildingLevel);
         if (BuildingUpgradeRules.IsConstructible(type)) return BuildingUpgradeRules.NotBuiltLevel;
@@ -99,6 +106,9 @@ public static class BuildingUpgrades
     public static BuildingUpgradeQuote Evaluate(BaseController controller, BuildingType type, BuildingDefinition definition,
         ResourceManager resources)
     {
+        // Row 2 Boxes 4-6 have their own paired path; every other building continues below unchanged.
+        if (BuildingUpgradeRules.IsPairedInstallation(type)) return EvaluatePair(controller, type, definition, resources);
+
         var quote = new BuildingUpgradeQuote
         {
             type = type,
@@ -185,6 +195,9 @@ public static class BuildingUpgrades
     public static BuildingUpgradeResult TryUpgrade(BaseController controller, BuildingType type, BuildingDefinition definition,
         ResourceManager resources, int expectedCurrentLevel = 0)
     {
+        // Row 2 Boxes 4-6 have their own paired transaction; every other building continues below unchanged.
+        if (BuildingUpgradeRules.IsPairedInstallation(type)) return TryUpgradePair(controller, type, definition, resources, expectedCurrentLevel);
+
         BuildingUpgradeQuote quote = Evaluate(controller, type, definition, resources);
         if (quote.status == BuildingUpgradeResult.InvalidBase || quote.status == BuildingUpgradeResult.NotUpgradable ||
             quote.status == BuildingUpgradeResult.NotInitialised || quote.status == BuildingUpgradeResult.UpgradeInProgress)
@@ -363,6 +376,8 @@ public static class BuildingUpgrades
     /// </summary>
     public static bool IsModelInSync(BaseController controller, BuildingType type)
     {
+        if (BuildingUpgradeRules.IsPairedInstallation(type)) return IsPairInSync(controller, type);
+
         BuildingSlot slot = FindSlot(controller, type);
         if (slot == null) return false;
         if (slot.GetComponentsInChildren<BuildingInstance>(true).Length > (slot.IsOccupied ? 1 : 0)) return false;
@@ -600,5 +615,280 @@ public static class BuildingUpgrades
         // Gold has a capacity and the amount was just spent, so it always fits again.
         if (resources.Ledger == null || !resources.Ledger.TryAdd(ResourceType.Gold, gold, out ResourceTransactionResult result))
             Debug.LogError($"MAX upgrade refund of {gold} Gold FAILED.", context);
+    }
+
+    // ------------------------------------------------------------------ Row 2 Boxes 4-6: paired wall installations
+
+    /// <summary>
+    /// Test hook: makes the model placement of pair slot index n (0 = right, 1 = left) fail once (the second-side
+    /// failure / rollback path). -1 = off.
+    /// </summary>
+    public static int PairSlotFaultIndexForTests = -1;
+
+    /// <summary>
+    /// The building's slots on the base in a fixed order: for a paired installation the right then the left wall slot
+    /// (WallInstallationLayout slot ids); for every other building its single slot (FindSlot). Missing slots are left out.
+    /// </summary>
+    public static List<BuildingSlot> FindSlots(BaseController controller, BuildingType type)
+    {
+        var result = new List<BuildingSlot>(2);
+        if (!BuildingUpgradeRules.IsPairedInstallation(type))
+        {
+            BuildingSlot single = FindSlot(controller, type);
+            if (single != null) result.Add(single);
+            return result;
+        }
+
+        BaseBuildingState state = controller != null ? controller.GetComponent<BaseBuildingState>() : null;
+        if (state == null) return result;
+        foreach (bool right in new[] { true, false })
+        {
+            BuildingSlot slot = state.FindSlot(WallInstallationLayout.SlotId(type, right));
+            if (slot != null && slot.Accepts(type)) result.Add(slot);
+        }
+
+        return result;
+    }
+
+    /// <summary>Level of one installation: its model's level, 0 for an empty slot, -1 for a slot held by another type.</summary>
+    private static int InstallationLevel(BuildingSlot slot, BuildingType type)
+    {
+        if (!slot.IsOccupied) return BuildingUpgradeRules.NotBuiltLevel;
+        return slot.Occupant.Type == type ? BuildingUpgradeRules.Sanitize(type, slot.Occupant.BuildingLevel) : -1;
+    }
+
+    /// <summary>
+    /// The pair's level: true when both installations exist and stand at the same level (both empty = level 0). False
+    /// when a slot is missing or the two sides differ (PairMismatch); <paramref name="level"/> is then the lower side.
+    /// </summary>
+    public static bool TryGetPairLevel(BaseController controller, BuildingType type, out int level)
+    {
+        level = BuildingUpgradeRules.NotBuiltLevel;
+        List<BuildingSlot> slots = FindSlots(controller, type);
+        if (slots.Count != BuildingUpgradeRules.InstallationsPerBase) return false;
+        int right = InstallationLevel(slots[0], type), left = InstallationLevel(slots[1], type);
+        level = Math.Max(BuildingUpgradeRules.NotBuiltLevel, Math.Min(right, left));
+        return right == left && right >= 0;
+    }
+
+    /// <summary>The frozen layout position of one wall slot of this base (plinth data), from the project ConstructionSettings.</summary>
+    public static bool TryGetWallPosition(BaseController controller, BuildingSlot slot, out WallInstallationLayout.Position position)
+    {
+        position = default;
+        ConstructionSettings settings = ConstructionSettings.Load();
+        WallInstallationLayout layout = settings != null ? settings.WallInstallationLayout : null;
+        BaseFoundation foundation = controller != null ? controller.GetComponent<BaseFoundation>() : null;
+        WallInstallationLayout.FamilyLayout family = layout != null && foundation != null ? layout.ForBaseType(foundation.BaseType) : null;
+        return family != null && slot != null && family.TryGet(slot.SlotId, out position);
+    }
+
+    /// <summary>
+    /// Read-only quote for a paired installation. Checks, in order: base, both wall slots present with their frozen layout
+    /// positions (NotInitialised), an upgrade already running, player ownership, a fallen base, both installations at the
+    /// same level (PairMismatch), below the maximum, the next level's model registered, the resource system, then the Gold
+    /// price (charged once for the pair) against the storage capacity and the balance.
+    /// </summary>
+    private static BuildingUpgradeQuote EvaluatePair(BaseController controller, BuildingType type, BuildingDefinition definition,
+        ResourceManager resources)
+    {
+        var quote = new BuildingUpgradeQuote
+        {
+            type = type,
+            currentLevel = BuildingUpgradeRules.NotBuiltLevel,
+            maxLevel = BuildingUpgradeRules.MaxLevel(type),
+            missing = new List<KeyValuePair<ResourceType, long>>(4),
+            exceedsStorage = new List<KeyValuePair<ResourceType, long>>(4),
+        };
+
+        if (resources != null && resources.IsInitialized)
+        {
+            resources.TryGetBalance(ResourceType.Gold, out quote.goldBalance);
+            resources.TryGetBalance(ResourceType.Concrete, out quote.concreteBalance);
+            resources.TryGetBalance(ResourceType.Iron, out quote.ironBalance);
+            resources.TryGetBalance(ResourceType.Aluminium, out quote.aluminiumBalance);
+            resources.TryGetBalance(ResourceType.Fuel, out quote.fuelBalance);
+            resources.TryGetBalance(ResourceType.Economy, out quote.economyBalance);
+            resources.TryGetCapacity(ResourceType.Concrete, out quote.concreteCapacity);
+            resources.TryGetCapacity(ResourceType.Iron, out quote.ironCapacity);
+            resources.TryGetCapacity(ResourceType.Aluminium, out quote.aluminiumCapacity);
+            resources.TryGetCapacity(ResourceType.Fuel, out quote.fuelCapacity);
+        }
+
+        if (controller == null) { quote.status = BuildingUpgradeResult.InvalidBase; return quote; }
+        List<BuildingSlot> slots = FindSlots(controller, type);
+        if (slots.Count != BuildingUpgradeRules.InstallationsPerBase || !slots.TrueForAll(s => TryGetWallPosition(controller, s, out _)))
+        {
+            quote.status = BuildingUpgradeResult.NotInitialised;
+            return quote;
+        }
+
+        bool consistent = TryGetPairLevel(controller, type, out int level);
+        quote.currentLevel = level;
+        quote.hasModel = consistent && level > BuildingUpgradeRules.NotBuiltLevel;
+        quote.nextLevel = BuildingUpgradeRules.NextLevel(type, level);
+        BuildingUpgradeRules.TryGetUpgradeCost(type, level, out quote.cost);
+
+        if (IsUpgrading(controller)) { quote.status = BuildingUpgradeResult.UpgradeInProgress; return quote; }
+        if (!controller.IsPlayerOwned) { quote.status = BuildingUpgradeResult.NotOwned; return quote; }
+        BaseFlakDefence defence = BaseConstruction.GetDefence(controller);
+        if (defence != null && defence.ConstructedCount <= 0) { quote.status = BuildingUpgradeResult.BaseDestroyed; return quote; }
+        if (!consistent) { quote.status = BuildingUpgradeResult.PairMismatch; return quote; }
+        if (quote.nextLevel == 0) { quote.status = BuildingUpgradeResult.AtMaximumLevel; return quote; }
+        if (definition == null || definition.Type != type || !definition.HasLevel(quote.nextLevel))
+        {
+            quote.status = BuildingUpgradeResult.ModelMissing;
+            return quote;
+        }
+
+        if (resources == null || !resources.IsInitialized) { quote.status = BuildingUpgradeResult.NoResourceSystem; return quote; }
+        foreach (KeyValuePair<ResourceType, long> amount in quote.cost.Amounts())
+        {
+            if (!resources.IsConfigured(amount.Key)) { quote.status = BuildingUpgradeResult.NoResourceSystem; return quote; }
+            if (resources.TryGetCapacity(amount.Key, out long capacity) && amount.Value > capacity)
+                quote.exceedsStorage.Add(new KeyValuePair<ResourceType, long>(amount.Key, amount.Value - capacity));
+            if (!resources.CanSpend(amount.Key, amount.Value))
+                quote.missing.Add(new KeyValuePair<ResourceType, long>(amount.Key, Math.Max(1, amount.Value - quote.Balance(amount.Key))));
+        }
+
+        quote.status = quote.exceedsStorage.Count > 0 ? BuildingUpgradeResult.StorageInsufficient
+            : quote.missing.Count == 0 ? BuildingUpgradeResult.Available
+            : quote.cost.IsGoldOnly ? BuildingUpgradeResult.InsufficientGold
+            : BuildingUpgradeResult.InsufficientResources;
+        return quote;
+    }
+
+    /// <summary>
+    /// The paired transaction (all or nothing, both installations together):
+    ///   1. validate (EvaluatePair) and the optional expected level;
+    ///   2. mark the base as upgrading (re-entrant or duplicate purchases are refused);
+    ///   3. spend the price ONCE for the pair (partial spends are refunded);
+    ///   4. set the right, then the left slot's model to the next level (TryBeginSetModel: place into the empty slot, or
+    ///      replace the standing model in place), and ensure each side's mounting plinth where the frozen layout requires
+    ///      one (created only if missing, so upgrades never duplicate it; the model is never altered);
+    ///   5. on any failure: roll back every model change in reverse order, remove the plinths this purchase created,
+    ///      refund the complete price;
+    ///   6. commit both, store the level once and raise BaseBuildingLevels.Changed once.
+    /// </summary>
+    private static BuildingUpgradeResult TryUpgradePair(BaseController controller, BuildingType type, BuildingDefinition definition,
+        ResourceManager resources, int expectedCurrentLevel)
+    {
+        BuildingUpgradeQuote quote = EvaluatePair(controller, type, definition, resources);
+        if (quote.status == BuildingUpgradeResult.InvalidBase || quote.status == BuildingUpgradeResult.NotUpgradable ||
+            quote.status == BuildingUpgradeResult.NotInitialised || quote.status == BuildingUpgradeResult.UpgradeInProgress)
+        {
+            return quote.status;
+        }
+
+        if (expectedCurrentLevel != 0 && expectedCurrentLevel != quote.currentLevel) return BuildingUpgradeResult.LevelChanged;
+        if (quote.status != BuildingUpgradeResult.Available) return quote.status;
+
+        BaseBuildingLevels levels = EnsureLevels(controller);
+        levels.IsUpgrading = true;
+        var spent = new List<KeyValuePair<ResourceType, long>>(4);
+        var pending = new List<PendingReplacement>(2);
+        var createdPlinths = new List<GameObject>(2);
+        try
+        {
+            foreach (KeyValuePair<ResourceType, long> amount in quote.cost.Amounts())
+            {
+                if (!resources.TrySpend(amount.Key, amount.Value, out ResourceTransactionResult spendResult))
+                {
+                    Refund(resources, spent, controller);
+                    spent.Clear();
+                    Debug.LogWarning($"{type} pair purchase on {controller.BaseId}: {amount.Key} spend refused ({spendResult}); nothing was taken.", controller);
+                    return BuildingUpgradeResult.SpendFailed;
+                }
+
+                spent.Add(amount);
+            }
+
+            List<BuildingSlot> slots = FindSlots(controller, type);
+            Material wallMaterial = null;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (PairSlotFaultIndexForTests == i)
+                {
+                    PairSlotFaultIndexForTests = -1;
+                    ReplacementFaultForTests = true;
+                }
+
+                string error = null;
+                bool ok = TryBeginSetModel(slots[i], type, definition, quote.nextLevel, out PendingReplacement step, out error);
+                if (ok) pending.Add(step);
+                if (ok && TryGetWallPosition(controller, slots[i], out WallInstallationLayout.Position position) && position.HasPlinth)
+                {
+                    if (wallMaterial == null) wallMaterial = WallInstallationPlinth.FindWallMaterial(controller.transform);
+                    GameObject plinth = WallInstallationPlinth.Ensure(slots[i], position, wallMaterial, out bool created);
+                    if (created) createdPlinths.Add(plinth);
+                    if (plinth == null) { ok = false; error = "mounting plinth could not be created"; }
+                }
+
+                if (!ok)
+                {
+                    RollbackPair(pending, createdPlinths);
+                    Refund(resources, spent, controller);
+                    spent.Clear();
+                    Debug.LogWarning($"{type} pair purchase on {controller.BaseId} to L{quote.nextLevel} failed at {slots[i].SlotId} and was rolled back on both sides (refunded): {error}", controller);
+                    return BuildingUpgradeResult.ReplacementFailed;
+                }
+            }
+
+            spent.Clear(); // committed
+            foreach (PendingReplacement step in pending) step.Commit();
+            levels.SetStoredLevel(type, quote.nextLevel);
+            levels.NotifyChanged(type); // still marked upgrading: listeners cannot buy again re-entrantly
+            return BuildingUpgradeResult.Upgraded;
+        }
+        catch (Exception exception)
+        {
+            RollbackPair(pending, createdPlinths);
+            if (spent.Count > 0) Refund(resources, spent, controller);
+            Debug.LogException(exception, controller);
+            return BuildingUpgradeResult.ReplacementFailed;
+        }
+        finally
+        {
+            ReplacementFaultForTests = false;
+            levels.IsUpgrading = false;
+        }
+    }
+
+    /// <summary>Undoes a partial pair purchase: model changes in reverse order, then the plinths it created.</summary>
+    private static void RollbackPair(List<PendingReplacement> pending, List<GameObject> createdPlinths)
+    {
+        for (int i = pending.Count - 1; i >= 0; i--) pending[i].Rollback();
+        pending.Clear();
+        for (int i = createdPlinths.Count - 1; i >= 0; i--) WallInstallationPlinth.Remove(createdPlinths[i]);
+        createdPlinths.Clear();
+    }
+
+    /// <summary>
+    /// The pair's invariant: both slots present, both installations at the same level, each standing model the level's
+    /// registered model with no duplicates, and exactly one plinth under each standing installation whose layout position
+    /// requires one (none elsewhere).
+    /// </summary>
+    private static bool IsPairInSync(BaseController controller, BuildingType type)
+    {
+        List<BuildingSlot> slots = FindSlots(controller, type);
+        if (slots.Count != BuildingUpgradeRules.InstallationsPerBase || !TryGetPairLevel(controller, type, out int level)) return false;
+        foreach (BuildingSlot slot in slots)
+        {
+            if (slot.GetComponentsInChildren<BuildingInstance>(true).Length > (slot.IsOccupied ? 1 : 0)) return false;
+            int plinths = 0;
+            foreach (Transform child in slot.transform) if (child.name == WallInstallationPlinth.ObjectName) plinths++;
+            bool needsPlinth = TryGetWallPosition(controller, slot, out WallInstallationLayout.Position position) && position.HasPlinth;
+            if (level == BuildingUpgradeRules.NotBuiltLevel)
+            {
+                if (slot.IsOccupied || plinths > (needsPlinth ? 1 : 0)) return false;
+                continue;
+            }
+
+            BuildingInstance model = slot.Occupant;
+            GameObject expected = model.Definition != null ? model.Definition.GetPrefab(model.BuildingLevel) : null;
+            if (!model.gameObject.activeSelf || expected == null || model.name != expected.name) return false;
+            if (plinths != (needsPlinth ? 1 : 0)) return false;
+        }
+
+        return true;
     }
 }

@@ -41,6 +41,16 @@ using Ironveil.Economy;
 ///   Group Extension        free      39 Gold    69 Gold
 /// Their gameplay effects are in PlayerLimitRules (Group Extension, Military Office) and ProductionAccelerationPricing
 /// (Resource Optimiser).
+///
+/// ROW 2 (Boxes 4-6): Jammer Tower, Sight Tower, Detector - PAIRED wall installations, L0..L2. Each building is two
+/// physical installations per base (one each side of the entrance, WallInstallationLayout); one purchase builds or
+/// upgrades both together and they always share one level. Level 0 = not built (both wall slots empty). Approved prices
+/// (Gold, charged once per pair):
+///   Building        L0 -> L1   L1 -> L2
+///   Jammer Tower     39 Gold    99 Gold
+///   Sight Tower      39 Gold    99 Gold
+///   Detector         39 Gold    99 Gold
+/// No gameplay effects yet (BuildingUpgrades.CurrentLevel can be read by future effect systems).
 /// </summary>
 public static class BuildingUpgradeRules
 {
@@ -71,8 +81,43 @@ public static class BuildingUpgradeRules
     public static bool IsConstructible(BuildingType type) =>
         type == BuildingType.MilitaryOffice || type == BuildingType.GroupExtension || type == BuildingType.ResourceOptimiser;
 
-    /// <summary>The lowest level of a building: 0 (not built) for Row 2, L1 for the Row 1 buildings.</summary>
-    public static int StartingLevelOf(BuildingType type) => IsConstructible(type) ? NotBuiltLevel : StartingLevel;
+    /// <summary>The lowest level of a building: 0 (not built) for Row 2 (Boxes 1-6), L1 for the Row 1 buildings.</summary>
+    public static int StartingLevelOf(BuildingType type) => IsConstructible(type) || IsPairedInstallation(type) ? NotBuiltLevel : StartingLevel;
+
+    // ---- Row 2 (Boxes 4-6): paired wall installations.
+    public const int InstallationMaxLevel = 2;
+    /// <summary>Approved Gold price of building the pair (L0 -> L1), charged once for both installations.</summary>
+    public const long InstallationGoldToL1 = 39;
+    /// <summary>Approved Gold price of upgrading the pair (L1 -> L2), charged once for both installations.</summary>
+    public const long InstallationGoldToL2 = 99;
+    /// <summary>Physical installations per base of a paired building (right and left of the entrance).</summary>
+    public const int InstallationsPerBase = 2;
+
+    /// <summary>The Row 2 Box 4..6 buildings, in box order.</summary>
+    public static readonly IReadOnlyList<BuildingType> Row2InstallationTypes = new[]
+    {
+        BuildingType.JammerTower, BuildingType.SightTower, BuildingType.Detector,
+    };
+
+    /// <summary>True for the paired wall installations: two slots per base, always built and upgraded together.</summary>
+    public static bool IsPairedInstallation(BuildingType type) =>
+        type == BuildingType.JammerTower || type == BuildingType.SightTower || type == BuildingType.Detector;
+
+    /// <summary>Physical slots one purchase of <paramref name="type"/> fills: 2 for a paired installation, 1 for every other building.</summary>
+    public static int SlotsPerBase(BuildingType type) => IsPairedInstallation(type) ? InstallationsPerBase : 1;
+
+    /// <summary>Paired installation price of the step from <paramref name="currentLevel"/> (39 Gold to L1, 99 Gold to L2).</summary>
+    public static bool TryGetInstallationCost(BuildingType type, int currentLevel, out BuildingUpgradeCost cost)
+    {
+        cost = default;
+        if (!IsPairedInstallation(type)) return false;
+        switch (currentLevel)
+        {
+            case NotBuiltLevel: cost = BuildingUpgradeCost.FromGold(InstallationGoldToL1); return true;
+            case 1: cost = BuildingUpgradeCost.FromGold(InstallationGoldToL2); return true;
+            default: return false;
+        }
+    }
 
     public const int FactoryMaxLevel = 5;
     public const int MilitaryCentralMaxLevel = 10;
@@ -142,6 +187,9 @@ public static class BuildingUpgradeRules
             case BuildingType.MilitaryOffice:
             case BuildingType.GroupExtension:
             case BuildingType.ResourceOptimiser: return Row2MaxLevel;
+            case BuildingType.JammerTower:
+            case BuildingType.SightTower:
+            case BuildingType.Detector: return InstallationMaxLevel;
             default: return 0;
         }
     }
@@ -176,6 +224,9 @@ public static class BuildingUpgradeRules
             case BuildingType.MilitaryOffice:
             case BuildingType.GroupExtension:
             case BuildingType.ResourceOptimiser: return TryGetRow2Cost(type, currentLevel, out cost);
+            case BuildingType.JammerTower:
+            case BuildingType.SightTower:
+            case BuildingType.Detector: return TryGetInstallationCost(type, currentLevel, out cost);
             default: return false;
         }
     }
@@ -302,6 +353,11 @@ public enum BuildingUpgradeResult
     NotOwned,
     /// <summary>MAX Factory / Refinery: not enough Economy (the Gold part is affordable).</summary>
     InsufficientEconomy,
+    /// <summary>
+    /// Row 2 Boxes 4-6: the two installations of a pair are not at the same level (one side missing, or the levels differ).
+    /// Nothing can be bought until the pair is consistent again; nothing is charged.
+    /// </summary>
+    PairMismatch,
 }
 
 /// <summary>What one building upgrade on one base would do right now (read-only).</summary>

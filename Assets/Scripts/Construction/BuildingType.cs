@@ -12,7 +12,11 @@ public enum BuildingType
     Flak = 4,
     ResourceOptimiser = 5,
     GroupExtension = 6,
-    MilitaryOffice = 7
+    MilitaryOffice = 7,
+    // Row 2 Boxes 4-6: paired wall installations (one slot each side of the entrance; see WallInstallationLayout).
+    JammerTower = 8,
+    SightTower = 9,
+    Detector = 10
 }
 
 /// <summary>Which base family a foundation layout belongs to.</summary>

@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96385c6cf5f7571498324d595ffbdaad, type: 3}
+  m_Name: SightTower
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  type: 9
+  displayName: Sight Tower
+  levels:
+  - level: 1
+    prefab: {fileID: 1206418805922851143, guid: 8a1fcdf416730cc40b776afb59af1af0, type: 3}
+    facingYawOffset: 0
+    visualScale: 0
+  - level: 2
+    prefab: {fileID: 6134066663425458903, guid: 90833351fc1846e409ef479150388de1, type: 3}
+    facingYawOffset: 0
+    visualScale: 0
+  instanceScale: 0.05
+  maxCount: 2
+  missingLevelsNote: 'Paired wall installation (Row 2 Box 5): two per base, one each side of the entrance (WallInstallationLayout). Models present for building levels 1, 2. L2 is the approved maximum level (BuildingUpgradeRules). Instance scale = the wall slot''s (Ground / Heli 0.050, Air 0.055); Air Jammer Tower and Detector stand on a mounting plinth.'

@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b79c2df89f4846cb9eb65913096b9703, type: 3}
+  m_Name: IronveilDetectorUpgradeOption
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingUpgradeOptionConfig
+  buildingType: 10
+  mode: 0
+  displayName: Detector
+  artwork:
+  - level: 1
+    sprite: {fileID: 21300000, guid: b7b90909dca3ba54db06322d0fb8a15e, type: 3}
+  - level: 2
+    sprite: {fileID: 21300000, guid: 34ebb9ab0ec324b478d19ef1388b448d, type: 3}
+  maxLevelLabel: MAX LEVEL
+  row: 1
+  column: 5
+  cellPadding: 0.08
+  clickGuardSeconds: 0.35
+  description: 'Detector: a wall-mounted radar installation with a rotating dish. Two installations stand on the base wall, one on each side of the entrance.'

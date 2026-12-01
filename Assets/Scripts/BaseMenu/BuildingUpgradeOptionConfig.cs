@@ -87,6 +87,10 @@ public sealed class BuildingUpgradeOptionConfig : ScriptableObject
             case BuildingType.MilitaryOffice: return "IronveilMilitaryOfficeUpgradeOption";
             case BuildingType.GroupExtension: return "IronveilGroupExtensionUpgradeOption";
             case BuildingType.ResourceOptimiser: return "IronveilResourceOptimiserUpgradeOption";
+            // Row 2, Boxes 4-6 (paired wall installations).
+            case BuildingType.JammerTower: return "IronveilJammerTowerUpgradeOption";
+            case BuildingType.SightTower: return "IronveilSightTowerUpgradeOption";
+            case BuildingType.Detector: return "IronveilDetectorUpgradeOption";
             default: return null;
         }
     }

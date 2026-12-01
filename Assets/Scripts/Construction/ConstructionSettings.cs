@@ -14,10 +14,13 @@ public sealed class ConstructionSettings : ScriptableObject
     [SerializeField] private BuildingCatalog buildingCatalog;
     [SerializeField] private InitialBuildingConfig initialConfig;
     [SerializeField] private FlakLayoutCatalog flakLayouts;
+    [Tooltip("Row 2 Boxes 4-6: the frozen wall-installation layout (mounting plinths of the paired installations).")]
+    [SerializeField] private WallInstallationLayout wallInstallationLayout;
 
     public BuildingCatalog BuildingCatalog => buildingCatalog;
     public InitialBuildingConfig InitialConfig => initialConfig;
     public FlakLayoutCatalog FlakLayouts => flakLayouts;
+    public WallInstallationLayout WallInstallationLayout => wallInstallationLayout;
     public bool IsComplete => buildingCatalog != null && initialConfig != null && flakLayouts != null;
 
     private static ConstructionSettings cached;
@@ -36,11 +39,13 @@ public sealed class ConstructionSettings : ScriptableObject
     }
 
 #if UNITY_EDITOR
-    public void EditorInitialize(BuildingCatalog catalog, InitialBuildingConfig config, FlakLayoutCatalog layouts)
+    public void EditorInitialize(BuildingCatalog catalog, InitialBuildingConfig config, FlakLayoutCatalog layouts,
+        WallInstallationLayout wallLayout = null)
     {
         buildingCatalog = catalog;
         initialConfig = config;
         flakLayouts = layouts;
+        wallInstallationLayout = wallLayout;
     }
 #endif
 }
