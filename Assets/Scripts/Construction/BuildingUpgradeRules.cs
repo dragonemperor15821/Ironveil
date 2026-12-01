@@ -42,14 +42,14 @@ using Ironveil.Economy;
 /// Their gameplay effects are in PlayerLimitRules (Group Extension, Military Office) and ProductionAccelerationPricing
 /// (Resource Optimiser).
 ///
-/// ROW 2 (Boxes 4-6): Jammer Tower, Sight Tower, Detector - PAIRED wall installations, L0..L2. Each building is two
+/// ROW 2 (Boxes 4-6): Jammer Tower, Sight Tower, Detector - PAIRED wall installations. Each building is two
 /// physical installations per base (one each side of the entrance, WallInstallationLayout); one purchase builds or
 /// upgrades both together and they always share one level. Level 0 = not built (both wall slots empty). Approved prices
 /// (Gold, charged once per pair):
 ///   Building        L0 -> L1   L1 -> L2
-///   Jammer Tower     39 Gold    99 Gold
-///   Sight Tower      39 Gold    99 Gold
-///   Detector         39 Gold    99 Gold
+///   Jammer Tower     39 Gold    99 Gold     (L0..L2)
+///   Sight Tower      39 Gold    99 Gold     (L0..L2)
+///   Detector         99 Gold       -        (L0..L1: ONE level, no upgrade; its only level uses the L2 Detector model)
 /// No gameplay effects yet (BuildingUpgrades.CurrentLevel can be read by future effect systems).
 /// </summary>
 public static class BuildingUpgradeRules
@@ -85,11 +85,19 @@ public static class BuildingUpgradeRules
     public static int StartingLevelOf(BuildingType type) => IsConstructible(type) || IsPairedInstallation(type) ? NotBuiltLevel : StartingLevel;
 
     // ---- Row 2 (Boxes 4-6): paired wall installations.
+    /// <summary>Jammer Tower / Sight Tower maximum level (the Detector has one level: DetectorMaxLevel).</summary>
     public const int InstallationMaxLevel = 2;
     /// <summary>Approved Gold price of building the pair (L0 -> L1), charged once for both installations.</summary>
     public const long InstallationGoldToL1 = 39;
     /// <summary>Approved Gold price of upgrading the pair (L1 -> L2), charged once for both installations.</summary>
     public const long InstallationGoldToL2 = 99;
+    /// <summary>
+    /// Detector: a single purchasable level (L0 -> L1, no upgrade). Its only level is built with the existing L2 Detector
+    /// model (BuildingDefinition level 1 -> "Level 2 Detector" prefab); there is no L1 Detector at runtime.
+    /// </summary>
+    public const int DetectorMaxLevel = 1;
+    /// <summary>Approved Gold price of building the Detector pair (its only level), charged once for both installations.</summary>
+    public const long DetectorGoldToBuild = 99;
     /// <summary>Physical installations per base of a paired building (right and left of the entrance).</summary>
     public const int InstallationsPerBase = 2;
 
@@ -106,11 +114,24 @@ public static class BuildingUpgradeRules
     /// <summary>Physical slots one purchase of <paramref name="type"/> fills: 2 for a paired installation, 1 for every other building.</summary>
     public static int SlotsPerBase(BuildingType type) => IsPairedInstallation(type) ? InstallationsPerBase : 1;
 
-    /// <summary>Paired installation price of the step from <paramref name="currentLevel"/> (39 Gold to L1, 99 Gold to L2).</summary>
+    /// <summary>True for a building with exactly one purchasable level (the Detector): built once, never upgraded.</summary>
+    public static bool IsSingleLevel(BuildingType type) => MaxLevel(type) == 1;
+
+    /// <summary>
+    /// Paired installation price of the step from <paramref name="currentLevel"/>: Jammer / Sight 39 Gold to L1, 99 Gold to
+    /// L2; Detector 99 Gold to its only level.
+    /// </summary>
     public static bool TryGetInstallationCost(BuildingType type, int currentLevel, out BuildingUpgradeCost cost)
     {
         cost = default;
         if (!IsPairedInstallation(type)) return false;
+        if (type == BuildingType.Detector)
+        {
+            if (currentLevel != NotBuiltLevel) return false;
+            cost = BuildingUpgradeCost.FromGold(DetectorGoldToBuild);
+            return true;
+        }
+
         switch (currentLevel)
         {
             case NotBuiltLevel: cost = BuildingUpgradeCost.FromGold(InstallationGoldToL1); return true;
@@ -188,8 +209,8 @@ public static class BuildingUpgradeRules
             case BuildingType.GroupExtension:
             case BuildingType.ResourceOptimiser: return Row2MaxLevel;
             case BuildingType.JammerTower:
-            case BuildingType.SightTower:
-            case BuildingType.Detector: return InstallationMaxLevel;
+            case BuildingType.SightTower: return InstallationMaxLevel;
+            case BuildingType.Detector: return DetectorMaxLevel;
             default: return 0;
         }
     }

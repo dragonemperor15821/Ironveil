@@ -17,10 +17,8 @@ MonoBehaviour:
   displayName: Detector
   artwork:
   - level: 1
-    sprite: {fileID: 21300000, guid: b7b90909dca3ba54db06322d0fb8a15e, type: 3}
-  - level: 2
     sprite: {fileID: 21300000, guid: 34ebb9ab0ec324b478d19ef1388b448d, type: 3}
-  maxLevelLabel: MAX LEVEL
+  maxLevelLabel: ACTIVE - MAX
   row: 1
   column: 5
   cellPadding: 0.08

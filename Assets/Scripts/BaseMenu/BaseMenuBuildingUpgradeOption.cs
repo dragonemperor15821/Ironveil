@@ -415,7 +415,9 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                     SetFeedback(controller, IsMax
                         ? $"{Name(config)} maxed out: L{quote.currentLevel} -> L{quote.nextLevel} for {CostText(quote.cost)}."
                         : BuildingUpgradeRules.IsPairedInstallation(buildingType)
-                            ? quote.currentLevel == BuildingUpgradeRules.NotBuiltLevel
+                            ? BuildingUpgradeRules.IsSingleLevel(buildingType)
+                                ? $"Built both {Name(config)} installations for {CostText(quote.cost)}: {Name(config)} active."
+                            : quote.currentLevel == BuildingUpgradeRules.NotBuiltLevel
                                 ? $"Built both {Name(config)} installations (L1) for {CostText(quote.cost)}."
                                 : $"Upgraded both {Name(config)} installations to L{quote.nextLevel} for {CostText(quote.cost)}."
                         : quote.currentLevel == BuildingUpgradeRules.NotBuiltLevel
@@ -560,7 +562,8 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     /// <summary>
     /// The cell badge for a quote, or null for none. Boxes 1-3 and Row 1: "BUILD - FREE" while not built, the config's
     /// MAX LEVEL label at the maximum. Row 2 Boxes 4-6 (paired installations) always show their price-aware state:
-    /// "BUILD - 39 GOLD" while not built, "UPGRADE - 99 GOLD" at L1, MAX LEVEL at L2 (prices from the quote). Pure.
+    /// "BUILD - 39 GOLD" while not built, "UPGRADE - 99 GOLD" at L1, MAX LEVEL at L2 (prices from the quote); the single-level
+    /// Detector shows "BUILD - 99 GOLD", then its config label "ACTIVE - MAX". Pure.
     /// </summary>
     public static string CellBadgeText(BuildingUpgradeOptionConfig config, BuildingUpgradeQuote q)
     {
@@ -583,7 +586,12 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     public static string PairText(BuildingUpgradeQuote q, string name)
     {
         if (!BuildingUpgradeRules.IsPairedInstallation(q.type)) return null;
-        if (IsMaxLevelState(q)) return "Both installations, one on each side of the entrance, are fully upgraded.";
+        bool single = BuildingUpgradeRules.IsSingleLevel(q.type);
+        if (IsMaxLevelState(q))
+            return single ? "Both installations, one on each side of the entrance, are active."
+                : "Both installations, one on each side of the entrance, are fully upgraded.";
+        if (single && q.currentLevel <= BuildingUpgradeRules.NotBuiltLevel)
+            return $"One purchase builds BOTH installations: one {name} on each side of the entrance. Single level: no upgrade afterwards.";
         if (q.currentLevel <= BuildingUpgradeRules.NotBuiltLevel)
             return $"One purchase builds BOTH installations: one {name} on each side of the entrance (L1).";
         return $"One purchase upgrades BOTH {name} installations (each side of the entrance) together to L{q.nextLevel}.";
@@ -684,7 +692,10 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
             case BuildingUpgradeResult.NotInitialised: return "Unavailable: this base has no building slots.";
             case BuildingUpgradeResult.NotUpgradable: return "Unavailable: this building cannot be upgraded.";
             case BuildingUpgradeResult.BuildingMissing: return "Unavailable: the building is not standing on this base.";
-            case BuildingUpgradeResult.AtMaximumLevel: return q.isMax ? $"MAXED OUT: already at L{q.currentLevel}, the maximum level." : "MAX LEVEL: no further upgrade.";
+            case BuildingUpgradeResult.AtMaximumLevel:
+                return q.isMax ? $"MAXED OUT: already at L{q.currentLevel}, the maximum level."
+                    : BuildingUpgradeRules.IsSingleLevel(q.type) ? "ACTIVE: single level, no further purchase."
+                    : "MAX LEVEL: no further upgrade.";
             case BuildingUpgradeResult.ModelMissing: return $"Unavailable: no L{q.nextLevel} model is configured.";
             case BuildingUpgradeResult.NoResourceSystem: return "Unavailable: the resource system is not running.";
             case BuildingUpgradeResult.UpgradeInProgress: return "An upgrade on this base is in progress.";
@@ -711,7 +722,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
             case BuildingUpgradeResult.StorageInsufficient: return "Needs more storage";
             case BuildingUpgradeResult.InvalidBase:
             case BuildingUpgradeResult.BaseDestroyed: return "Base destroyed";
-            case BuildingUpgradeResult.AtMaximumLevel: return q.isMax ? "MAXED OUT" : "MAX LEVEL";
+            case BuildingUpgradeResult.AtMaximumLevel: return q.isMax ? "MAXED OUT" : BuildingUpgradeRules.IsSingleLevel(q.type) ? "ACTIVE (MAX)" : "MAX LEVEL";
             case BuildingUpgradeResult.ModelMissing: return "Model missing";
             case BuildingUpgradeResult.BuildingMissing: return "Building missing";
             case BuildingUpgradeResult.NotOwned: return "Not your base";
@@ -794,11 +805,19 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                 content.description = StatusText(q);
                 break;
             case BuildingUpgradeResult.AtMaximumLevel:
+                if (!q.isMax && BuildingUpgradeRules.IsSingleLevel(q.type))
+                {
+                    content.title = $"{upper} ACTIVE";
+                    content.description = $"The {name} on this base is built and active. It has a single level: no further purchase is available.";
+                    break;
+                }
+
                 content.title = q.isMax ? $"{upper} MAXED OUT" : $"{upper} AT MAX LEVEL";
                 content.description = $"The {name} on this base is at L{q.currentLevel}, the highest level. No further upgrade is available.";
                 break;
             default:
                 content.title = q.isMax ? $"MAX {upper} TO L{q.maxLevel}"
+                    : IsNotBuiltState(q) && BuildingUpgradeRules.IsSingleLevel(q.type) ? $"BUILD {upper} ({CostText(q.cost).ToUpperInvariant()})"
                     : IsNotBuiltState(q) ? $"BUILD {upper} (L1, {(q.cost.IsFree ? "FREE" : CostText(q.cost).ToUpperInvariant())})"
                     : $"UPGRADE {upper} TO L{q.nextLevel}";
                 content.description = config != null ? config.description : string.Empty;
@@ -825,9 +844,11 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
             content.description = string.IsNullOrEmpty(content.description) ? note : content.description + "\n" + note;
         }
 
+        bool singleLevel = !q.isMax && BuildingUpgradeRules.IsSingleLevel(q.type);
         if (hasBase)
             rowBuffer.Add(new KeyValuePair<string, string>("Current level",
-                IsNotBuiltState(q) ? $"Not built (max L{q.maxLevel})" : $"L{q.currentLevel} of {q.maxLevel}"));
+                singleLevel ? (IsNotBuiltState(q) ? "Not built (single level)" : "Active (single level)")
+                : IsNotBuiltState(q) ? $"Not built (max L{q.maxLevel})" : $"L{q.currentLevel} of {q.maxLevel}"));
         if (hasBase && BuildingUpgradeRules.IsPairedInstallation(q.type))
             rowBuffer.Add(new KeyValuePair<string, string>("Installations", $"{BuildingUpgradeRules.SlotsPerBase(q.type)} (both sides of the entrance, one purchase)"));
         if (q.isMax)
@@ -838,11 +859,11 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
 
         if (IsMaxLevelState(q))
         {
-            rowBuffer.Add(new KeyValuePair<string, string>("Next level", "MAX LEVEL"));
+            rowBuffer.Add(new KeyValuePair<string, string>("Next level", singleLevel ? "None (ACTIVE - MAX)" : "MAX LEVEL"));
         }
         else if (hasBase && q.nextLevel > 0 && q.status != BuildingUpgradeResult.NotOwned)
         {
-            rowBuffer.Add(new KeyValuePair<string, string>("Next level", "L" + q.nextLevel));
+            rowBuffer.Add(new KeyValuePair<string, string>("Next level", singleLevel ? "Active (only level)" : "L" + q.nextLevel));
             if (q.cost.IsFree)
             {
                 rowBuffer.Add(new KeyValuePair<string, string>("Cost", "Free"));

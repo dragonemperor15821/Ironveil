@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Ironveil.Economy;
@@ -14,8 +15,10 @@ namespace Ironveil.BaseMenu.Tests
 {
     /// <summary>
     /// Play Mode test of Row 2 Boxes 4-6 (Jammer Tower, Sight Tower, Detector) in the REAL Base Management Menu of World
-    /// Explorer: neutral base refused, capture, BUILD - 39 GOLD -> both installations built (one charge, double click
-    /// refused), UPGRADE - 99 GOLD -> L2, MAX LEVEL, fallen base refused; Boxes 1-3 keep BUILD - FREE on the same base.
+    /// Explorer: neutral base refused, capture, Jammer / Sight: BUILD - 39 GOLD -> both installations built (one charge, double
+    /// click refused), UPGRADE - 99 GOLD -> L2, MAX LEVEL; Detector: L2 artwork from the start, BUILD - 99 GOLD -> both
+    /// installations built with the L2 model (one charge), ACTIVE - MAX, no further purchase; fallen base refused; Boxes 1-3
+    /// keep BUILD - FREE on the same base.
     /// Clicks go through BaseMenuCell.Click, the menu is opened through the controller's own Open / Switch steps.
     /// </summary>
     public class Row2InstallationOptionPlayModeTests
@@ -133,11 +136,11 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual(gold, Gold());
             jammer.Cell.SetHovered(false);
 
-            // ---- Captured: every box offers the 39 Gold build with the L1 image and preview.
+            // ---- Captured: Jammer / Sight offer the 39 Gold build with the L1 image and preview.
             Assert.IsTrue(DebugOwnership.TryAssignToPlayer(other, out string ownError), ownError);
             yield return Frames(2);
             Assert.AreEqual("BUILD - FREE", Badge(office), "Box 1 unchanged on the same base");
-            foreach (BaseMenuBuildingUpgradeOption box in boxes)
+            foreach (BaseMenuBuildingUpgradeOption box in boxes.Take(2))
             {
                 string upper = box.Config.displayName.ToUpperInvariant();
                 Assert.AreEqual(0, box.ShownLevel);
@@ -191,6 +194,48 @@ namespace Ironveil.BaseMenu.Tests
                 box.Cell.SetHovered(false);
                 yield return Frames(1);
             }
+
+            // ---- Detector: one level, L2 artwork from the start, 99 Gold for both installations, then ACTIVE - MAX.
+            BaseMenuBuildingUpgradeOption detector = boxes[2];
+            Assert.AreEqual(BuildingType.Detector, detector.BuildingType);
+            Sprite detectorArt = detector.Config.ArtworkForLevel(1);
+            Assert.AreEqual("Assets/IRONVEIL/UI/Detector/Level 2 Detector.png", UnityEditor.AssetDatabase.GetAssetPath(detectorArt));
+            Assert.AreEqual(0, detector.ShownLevel);
+            Assert.AreEqual("BUILD - 99 GOLD", Badge(detector));
+            Assert.AreSame(detectorArt, detector.Icon.sprite, "cell: L2 Detector image before construction");
+            detector.Cell.SetHovered(true);
+            yield return Frames(1);
+            Assert.AreEqual("BUILD DETECTOR (99 GOLD)", detector.Info.Title.text);
+            Assert.AreSame(detectorArt, detector.Info.Preview.sprite);
+            Assert.AreEqual("99 Gold", Row(detector, "Cost"));
+            Assert.AreEqual("2 (both sides of the entrance, one purchase)", Row(detector, "Installations"));
+            StringAssert.Contains("builds BOTH installations", detector.Info.Description.text);
+
+            gold = Gold();
+            detector.Cell.Click();
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, detector.LastClickResult, detector.LastFeedback);
+            detector.Cell.Click();
+            Assert.AreNotEqual(BuildingUpgradeResult.Upgraded, detector.LastClickResult, "double click refused");
+            Assert.AreEqual(gold - 99, Gold(), "exactly 99 Gold, once");
+            Assert.AreEqual(1, BuildingUpgrades.CurrentLevel(other, BuildingType.Detector));
+            List<BuildingSlot> detectorSlots = BuildingUpgrades.FindSlots(other, BuildingType.Detector);
+            Assert.AreEqual(2, detectorSlots.Count);
+            Assert.IsTrue(detectorSlots.All(s => s.IsOccupied && s.Occupant.name == "Level 2 Detector"), "both installations, L2 model");
+            StringAssert.Contains("Built both", detector.LastFeedback);
+            yield return Frames(1);
+            Assert.AreEqual("ACTIVE - MAX", Badge(detector));
+            Assert.AreSame(detectorArt, detector.Icon.sprite, "cell: completed Detector image");
+            Assert.AreEqual(BaseMenuBuildingUpgradeOption.MaxLevelIconTint, detector.Icon.color, "dimmed: nothing more to buy");
+            Assert.AreEqual("DETECTOR ACTIVE", detector.Info.Title.text);
+            Assert.AreSame(detectorArt, detector.Info.Preview.sprite);
+            Assert.IsNull(Row(detector, "Cost"), "no further purchase offered");
+            yield return WaitRealtime(detector.Config.clickGuardSeconds + 0.05f);
+            gold = Gold();
+            detector.Cell.Click();
+            Assert.AreEqual(BuildingUpgradeResult.AtMaximumLevel, detector.LastClickResult);
+            Assert.AreEqual(gold, Gold(), "nothing charged after construction");
+            detector.Cell.SetHovered(false);
+            yield return Frames(1);
 
             Assert.AreEqual(4, other.GetComponentsInChildren<MeshFilter>(true).Count(m => m.name == WallInstallationPlinth.ObjectName),
                 "Air: Jammer + Detector plinths on both sides");

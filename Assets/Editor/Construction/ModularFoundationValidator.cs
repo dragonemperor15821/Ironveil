@@ -199,13 +199,32 @@ public static class ModularFoundationValidator
             "existing BuildingType values unchanged; JammerTower 8, SightTower 9, Detector 10 appended");
         foreach (BuildingType t in WallInstallationLayout.Order)
         {
+            // Jammer / Sight: building levels 1 + 2 with the L1 / L2 models. Detector: ONE level, built with the L2 model.
             BuildingDefinition d = catalog.Get(t);
-            bool ok = d != null && d.HasLevel(1) && d.HasLevel(2) && d.Levels.Count == 2 && d.MaxCount == 2 &&
-                      d.GetFacingYawOffset(1) == 0f && d.GetFacingYawOffset(2) == 0f && d.GetVisualScale(1) == 1f && d.GetVisualScale(2) == 1f &&
-                      d.GetPrefab(1).transform.localRotation == Quaternion.identity && d.GetPrefab(2).transform.localRotation == Quaternion.identity &&
-                      d.GetPrefab(1).GetComponent<InstallationAnimator>() != null && d.GetPrefab(2).GetComponent<InstallationAnimator>() != null;
-            Check(ok, $"{t}: wall installation definition L1 + L2 ({AssetDatabase.GetAssetPath(d?.GetPrefab(1))}, {AssetDatabase.GetAssetPath(d?.GetPrefab(2))}), " +
-                      $"facing offset 0, visual scale 1, animated, max count 2 per base; max level {BuildingUpgradeRules.MaxLevel(t)}");
+            int max = BuildingUpgradeRules.MaxLevel(t);
+            bool ok = d != null && max > 0 && d.Levels.Count == max && d.MaxCount == 2;
+            var paths = new List<string>();
+            for (int lv = 1; ok && lv <= max; lv++)
+            {
+                GameObject prefab = d.GetPrefab(lv);
+                InstallationModelBuilder.Kind kind = Array.Find(ModularFoundationBuilder.InstallationDefinitions, s => s.type == t).kind;
+                string expectedPath = InstallationModelBuilder.Find(kind, ModularFoundationBuilder.InstallationModelLevel(t, lv)).PrefabPath;
+                ok = d.HasLevel(lv) && prefab != null && AssetDatabase.GetAssetPath(prefab) == expectedPath &&
+                     d.GetFacingYawOffset(lv) == 0f && d.GetVisualScale(lv) == 1f &&
+                     prefab.transform.localRotation == Quaternion.identity && prefab.GetComponent<InstallationAnimator>() != null;
+                paths.Add($"L{lv}={AssetDatabase.GetAssetPath(prefab)}");
+            }
+
+            Check(ok, $"{t}: wall installation definition ({string.Join(", ", paths)}), " +
+                      $"facing offset 0, visual scale 1, animated, max count 2 per base; max level {max}");
+        }
+
+        {
+            BuildingDefinition det = catalog.Get(BuildingType.Detector);
+            bool single = det != null && BuildingUpgradeRules.MaxLevel(BuildingType.Detector) == 1 && det.Levels.Count == 1 &&
+                          AssetDatabase.GetAssetPath(det.GetPrefab(1)) == "Assets/Prefabs/Buildings/Level 2/Level 2 Detector.prefab" &&
+                          det.Levels.All(l => !AssetDatabase.GetAssetPath(l.prefab).Contains("Level 1 Detector"));
+            Check(single, "Detector: one purchasable level built with the existing Level 2 Detector model; no L1 Detector model registered");
         }
     }
 

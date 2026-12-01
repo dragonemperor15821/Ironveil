@@ -142,7 +142,7 @@ public sealed class BaseMenuBootstrap : MonoBehaviour
             gameObject.AddComponent<BaseMenuProductionQueueOption>();
         }
 
-        // Row 2, Boxes 4-6 (added last, so every existing option keeps its component order): Jammer Tower, Sight Tower, Detector (paired wall installations: build both for 39 Gold, upgrade both for 99 Gold).
+        // Row 2, Boxes 4-6 (added last, so every existing option keeps its component order): Jammer Tower, Sight Tower, Detector (paired wall installations: Jammer / Sight build both for 39 Gold and upgrade both for 99 Gold; the Detector builds both for 99 Gold, single level).
         foreach (BuildingType type in BuildingUpgradeRules.Row2InstallationTypes)
         {
             if (BaseMenuBuildingUpgradeOption.Find(gameObject, type) == null)

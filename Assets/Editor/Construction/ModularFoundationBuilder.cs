@@ -450,13 +450,23 @@ public static class ModularFoundationBuilder
         new InstallationDefinitionSpec { type = BuildingType.Detector, displayName = "Detector", kind = InstallationModelBuilder.Kind.Detector },
     };
 
-    /// <summary>One installation definition: L1 + L2 prefabs (root identity rotation, facing +Z, offset 0), visual scale 1, max count 2 per base.</summary>
+    /// <summary>
+    /// The imported model level that builds building level <paramref name="level"/> of a wall installation. Jammer Tower /
+    /// Sight Tower: the same level. Detector: its single level is the existing Level 2 Detector model (no L1 at runtime).
+    /// </summary>
+    public static int InstallationModelLevel(BuildingType type, int level) =>
+        type == BuildingType.Detector ? 2 : level;
+
+    /// <summary>
+    /// One installation definition: a prefab per building level 1..max (Jammer / Sight: L1 + L2; Detector: level 1 = the L2
+    /// model), root identity rotation, facing +Z, offset 0, visual scale 1, max count 2 per base.
+    /// </summary>
     private static BuildingDefinition EnsureInstallationDefinition(InstallationDefinitionSpec spec, StringBuilder log)
     {
         var levels = new List<BuildingDefinition.LevelModel>();
-        for (int level = 1; level <= BuildingUpgradeRules.InstallationMaxLevel; level++)
+        for (int level = 1; level <= BuildingUpgradeRules.MaxLevel(spec.type); level++)
         {
-            string prefabPath = InstallationModelBuilder.Find(spec.kind, level).PrefabPath;
+            string prefabPath = InstallationModelBuilder.Find(spec.kind, InstallationModelLevel(spec.type, level)).PrefabPath;
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
             if (prefab == null) { log.AppendLine($"  WARNING model missing for {spec.type} L{level}: {prefabPath}"); continue; }
             levels.Add(new BuildingDefinition.LevelModel { level = level, prefab = prefab, facingYawOffset = 0f, visualScale = 0f });
@@ -470,9 +480,12 @@ public static class ModularFoundationBuilder
             AssetDatabase.CreateAsset(def, path);
         }
 
+        string levelNote = BuildingUpgradeRules.IsSingleLevel(spec.type)
+            ? $"Single level: building level 1 uses the Level {InstallationModelLevel(spec.type, 1)} {spec.displayName} model; there is no upgrade (BuildingUpgradeRules). "
+            : $"Models present for building levels 1, 2. L{BuildingUpgradeRules.MaxLevel(spec.type)} is the approved maximum level (BuildingUpgradeRules). ";
         string note = $"Paired wall installation (Row 2 Box {4 + Array.FindIndex(InstallationDefinitions, s => s.type == spec.type)}): two per base, one each side of the entrance " +
-                      $"(WallInstallationLayout). Models present for building levels 1, 2. L{BuildingUpgradeRules.InstallationMaxLevel} is the approved maximum level " +
-                      "(BuildingUpgradeRules). Instance scale = the wall slot's (Ground / Heli 0.050, Air 0.055); Air Jammer Tower and Detector stand on a mounting plinth.";
+                      "(WallInstallationLayout). " + levelNote +
+                      "Instance scale = the wall slot's (Ground / Heli 0.050, Air 0.055); Air Jammer Tower and Detector stand on a mounting plinth.";
         def.EditorInitialize(spec.type, spec.displayName, InstallationDefinitionScale, BuildingUpgradeRules.InstallationsPerBase, levels, note);
         EditorUtility.SetDirty(def);
         log.AppendLine($"  definition {path}: levels [{string.Join(", ", levels.ConvertAll(l => l.level))}] scale {def.InstanceScale} max {def.MaxCount}");

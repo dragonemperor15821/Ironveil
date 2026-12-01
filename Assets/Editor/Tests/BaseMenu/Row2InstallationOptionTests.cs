@@ -8,13 +8,15 @@ namespace Ironveil.BaseMenu.Tests
 {
     /// <summary>
     /// Row 2 Boxes 4-6 in the Base Management Menu (Jammer Tower, Sight Tower, Detector): config assets, cells, resource
-    /// paths, the six level images, price-aware badges and texts (BUILD - 39 GOLD / UPGRADE - 99 GOLD / MAX LEVEL), the
-    /// hover content (both installations in one purchase, no effect rows) and the Boxes 1-3 regression. Pure.
+    /// paths, the level images, price-aware badges and texts (Jammer / Sight: BUILD - 39 GOLD / UPGRADE - 99 GOLD / MAX LEVEL;
+    /// Detector, single level with the L2 artwork: BUILD - 99 GOLD / ACTIVE - MAX), the hover content (both installations in
+    /// one purchase, no effect rows) and the Boxes 1-3 regression. Pure.
     /// </summary>
     public class Row2InstallationOptionTests
     {
         private static readonly BuildingType[] Installations = { BuildingType.JammerTower, BuildingType.SightTower, BuildingType.Detector };
         private static readonly string[] Names = { "Jammer Tower", "Sight Tower", "Detector" };
+        private const string DetectorArtPath = "Assets/IRONVEIL/UI/Detector/Level 2 Detector.png";
 
         private static BuildingUpgradeOptionConfig Config(BuildingType t) =>
             Resources.Load<BuildingUpgradeOptionConfig>(BuildingUpgradeOptionConfig.ResourcePathFor(t));
@@ -52,7 +54,7 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.AreEqual(Names[i], c.displayName);
                 Assert.AreEqual(1, c.row, "Row 2");
                 Assert.AreEqual(3 + i, c.column, "Box 4..6 = columns 3..5");
-                Assert.AreEqual("MAX LEVEL", c.maxLevelLabel);
+                Assert.AreEqual(Installations[i] == BuildingType.Detector ? "ACTIVE - MAX" : "MAX LEVEL", c.maxLevelLabel);
                 Assert.AreEqual(0.08f, c.cellPadding, 0f, "same as Boxes 1-3");
                 Assert.AreEqual(0.35f, c.clickGuardSeconds, 0f, "same double-click guard as Boxes 1-3");
                 StringAssert.Contains("one on each side of the entrance", c.description);
@@ -68,9 +70,9 @@ namespace Ironveil.BaseMenu.Tests
         }
 
         [Test]
-        public void Artwork_AllSixLevels_357x281_FromTheRealModels()
+        public void Artwork_JammerSightTwoLevels_DetectorSingleL2Image_357x281()
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 2; i++)
             {
                 BuildingUpgradeOptionConfig c = Config(Installations[i]);
                 Assert.IsTrue(c.HasCompleteArtwork(), Names[i]);
@@ -96,11 +98,24 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.AreSame(c.ArtworkForLevel(2), c.CellArtwork(2));
                 Assert.AreSame(c.ArtworkForLevel(2), c.PreviewArtwork(2), "at the maximum: L2");
             }
+
+            // Detector: one level, shown with the existing L2 Detector image from the start; no L1 image is referenced.
+            BuildingUpgradeOptionConfig d = Config(BuildingType.Detector);
+            Assert.IsTrue(d.HasCompleteArtwork());
+            Assert.AreEqual(1, d.artwork.Length);
+            Sprite art = d.ArtworkForLevel(1);
+            Assert.AreEqual(DetectorArtPath, AssetDatabase.GetAssetPath(art));
+            Assert.AreEqual(357f, art.rect.width); Assert.AreEqual(281f, art.rect.height);
+            Assert.IsNull(d.ArtworkForLevel(2));
+            Assert.AreSame(art, d.CellArtwork(0), "not built: the cell already shows the L2 Detector image");
+            Assert.AreSame(art, d.PreviewArtwork(0), "hover preview while not built");
+            Assert.AreSame(art, d.CellArtwork(1), "built (active)");
+            Assert.AreSame(art, d.PreviewArtwork(1));
+            Assert.IsFalse(d.artwork.Any(a => AssetDatabase.GetAssetPath(a.sprite).Contains("Level 1 Detector")), "no L1 Detector artwork");
         }
 
         [TestCase(BuildingType.JammerTower)]
         [TestCase(BuildingType.SightTower)]
-        [TestCase(BuildingType.Detector)]
         public void NotBuilt_Build39Gold_BothSides_NoEffectRows(BuildingType t)
         {
             BuildingUpgradeOptionConfig c = Config(t);
@@ -128,7 +143,6 @@ namespace Ironveil.BaseMenu.Tests
 
         [TestCase(BuildingType.JammerTower)]
         [TestCase(BuildingType.SightTower)]
-        [TestCase(BuildingType.Detector)]
         public void Level1_Upgrade99Gold_PreviewL2_BothSidesTogether(BuildingType t)
         {
             BuildingUpgradeOptionConfig c = Config(t);
@@ -156,7 +170,6 @@ namespace Ironveil.BaseMenu.Tests
 
         [TestCase(BuildingType.JammerTower)]
         [TestCase(BuildingType.SightTower)]
-        [TestCase(BuildingType.Detector)]
         public void Level2_MaxLevel_NoFurtherPurchase(BuildingType t)
         {
             BuildingUpgradeOptionConfig c = Config(t);
@@ -175,6 +188,59 @@ namespace Ironveil.BaseMenu.Tests
                             "Both installations, one on each side of the entrance, are fully upgraded.", content.description,
                 "MAX LEVEL explanation kept, the level is stated once");
             Assert.AreEqual(1, System.Text.RegularExpressions.Regex.Matches(content.description, "L2").Count, "no repeated L2 wording");
+        }
+
+        [Test]
+        public void Detector_NotBuilt_Build99Gold_BothSides_L2Artwork()
+        {
+            BuildingUpgradeOptionConfig c = Config(BuildingType.Detector);
+            BuildingUpgradeQuote q = Quote(BuildingType.Detector, 0, BuildingUpgradeResult.Available, 1000);
+            Assert.AreEqual(1, q.maxLevel); Assert.AreEqual(1, q.nextLevel); Assert.AreEqual(99, q.cost.gold);
+            Assert.IsTrue(BaseMenuBuildingUpgradeOption.IsNotBuiltState(q));
+            Assert.AreEqual("BUILD - 99 GOLD", BaseMenuBuildingUpgradeOption.CellBadgeText(c, q));
+            var rows = new List<KeyValuePair<string, string>>();
+            BaseMenuInfoPanel.Content content = BaseMenuBuildingUpgradeOption.BuildContent(c, q, "Home", "HOME_BASE", true, null, rows);
+            Assert.AreEqual("BUILD DETECTOR (99 GOLD)", content.title);
+            Assert.AreEqual(DetectorArtPath, AssetDatabase.GetAssetPath(content.preview));
+            StringAssert.Contains("builds BOTH installations", content.description);
+            StringAssert.Contains("each side of the entrance", content.description);
+            StringAssert.Contains("Single level: no upgrade afterwards", content.description);
+            StringAssert.DoesNotContain("L1", content.description);
+            StringAssert.DoesNotContain("L1", content.title);
+            Assert.AreEqual("Not built (single level)", Row(content, "Current level"));
+            Assert.AreEqual("Active (only level)", Row(content, "Next level"));
+            Assert.AreEqual("99 Gold", Row(content, "Cost"));
+            Assert.AreEqual("2 (both sides of the entrance, one purchase)", Row(content, "Installations"));
+            Assert.AreEqual("Click to build (99 Gold)", Row(content, "Availability"));
+            Assert.IsFalse(content.rows.Any(r => r.Key.StartsWith("Effect")), "no gameplay effect rows");
+            Assert.AreEqual("Available: click to build both installations for 99 Gold.", BaseMenuBuildingUpgradeOption.StatusText(q));
+
+            BuildingUpgradeQuote poor = Quote(BuildingType.Detector, 0, BuildingUpgradeResult.InsufficientGold, 98);
+            Assert.AreEqual("BUILD - 99 GOLD", BaseMenuBuildingUpgradeOption.CellBadgeText(c, poor), "the price stays visible");
+            BaseMenuInfoPanel.Content shortContent = BaseMenuBuildingUpgradeOption.BuildContent(c, poor, null, "B", false, null, rows);
+            Assert.AreEqual("Need 1 more Gold", Row(shortContent, "Availability"));
+            StringAssert.Contains("Not enough Gold: 99 needed, 98 available", shortContent.description);
+        }
+
+        [Test]
+        public void Detector_Built_ActiveMax_NoFurtherPurchase()
+        {
+            BuildingUpgradeOptionConfig c = Config(BuildingType.Detector);
+            BuildingUpgradeQuote q = Quote(BuildingType.Detector, 1, BuildingUpgradeResult.AtMaximumLevel, 500);
+            Assert.AreEqual(0, q.nextLevel, "no upgrade after construction");
+            Assert.IsTrue(BaseMenuBuildingUpgradeOption.IsMaxLevelState(q));
+            Assert.AreEqual("ACTIVE - MAX", BaseMenuBuildingUpgradeOption.CellBadgeText(c, q));
+            var rows = new List<KeyValuePair<string, string>>();
+            BaseMenuInfoPanel.Content content = BaseMenuBuildingUpgradeOption.BuildContent(c, q, null, "B", false, null, rows);
+            Assert.AreEqual("DETECTOR ACTIVE", content.title);
+            Assert.AreEqual(DetectorArtPath, AssetDatabase.GetAssetPath(content.preview));
+            Assert.AreEqual("Active (single level)", Row(content, "Current level"));
+            Assert.AreEqual("None (ACTIVE - MAX)", Row(content, "Next level"));
+            Assert.AreEqual("ACTIVE (MAX)", Row(content, "Availability"));
+            Assert.IsFalse(HasRow(content, "Cost"), "no price offered");
+            Assert.AreEqual("The Detector on this base is built and active. It has a single level: no further purchase is available.\n" +
+                            "Both installations, one on each side of the entrance, are active.", content.description);
+            Assert.AreEqual("ACTIVE: single level, no further purchase.", BaseMenuBuildingUpgradeOption.StatusText(q));
         }
 
         [Test]
