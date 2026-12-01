@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f2b7c1e9a4d4e0b8c3f5a7d9e1b2c40, type: 3}
+  m_Name: IronveilImmediateResourcesOption
+  m_EditorClassIdentifier: Assembly-CSharp::Row2ServiceOptionConfig
+  kind: 2
+  displayName: Immediate Resources
+  artwork: {fileID: 21300000, guid: d49cd1a78c6940b58a5ae303d1de1bbe, type: 3}
+  row: 1
+  column: 9
+  cellPadding: 0.08
+  clickGuardSeconds: 0.35
+  windowWidth: 400
+  description: 'Emergency package: 40M Concrete, 40M Iron, 40M Aluminium and 10M Fuel for 45 Gold. Only while all four are below 10M; one purchase every 3 days. The package is added in full, even above your storage limit.'

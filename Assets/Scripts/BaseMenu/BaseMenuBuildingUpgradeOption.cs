@@ -611,10 +611,11 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                     if (!first) sb.Append(", ");
                     first = false;
                     long? rate = ProductionAccelerationPricing.DiscountedGoldPerHour(r);
-                    sb.Append(r).Append(rate.HasValue ? $" {rate.Value} Gold/h" : " (rate pending)");
+                    long normal = ProductionAccelerationPricing.NormalGoldPerHour(r);
+                    sb.Append(r).Append(rate.HasValue ? $" {rate.Value} Gold/h (normal {normal})" : $" (rate pending) {normal} Gold/h");
                 }
 
-                return sb.Append($" (normal {ProductionAccelerationPricing.NormalGoldPerHour} Gold/h)").ToString();
+                return sb.ToString();
             }
             default: return null;
         }

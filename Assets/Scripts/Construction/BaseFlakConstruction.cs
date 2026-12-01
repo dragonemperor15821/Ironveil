@@ -108,6 +108,27 @@ public sealed class BaseFlakConstruction : MonoBehaviour
     }
 
     /// <summary>
+    /// Row 2 Box 9 (Half-Time Builds): halves the CURRENT remaining time of the order under construction (the queue
+    /// head) by advancing its elapsed time. The order keeps its position, slot, price and progress history; nothing is
+    /// restarted or duplicated, and waiting orders are untouched. False (nothing changed) when no order is building or
+    /// the head has no time left. Payment is HalfTimeBuilds'.
+    /// </summary>
+    public bool TryHalveCurrentRemaining(out double remainingBefore, out double remainingAfter)
+    {
+        remainingBefore = remainingAfter = 0.0;
+        if (queue.Count == 0) return false;
+        Order head = queue[0];
+        double remaining = head.RemainingSeconds;
+        if (!(remaining > 0.0) || double.IsInfinity(remaining)) return false;
+        remainingBefore = remaining;
+        remainingAfter = remaining * 0.5;
+        head.ElapsedSeconds = Math.Min(head.DurationSeconds, head.DurationSeconds - remainingAfter);
+        remainingAfter = head.RemainingSeconds;
+        RaiseChanged();
+        return true;
+    }
+
+    /// <summary>
     /// Advances construction by <paramref name="seconds"/> of gameplay time and completes every
     /// order that finishes. Update calls it with Time.deltaTime; tests call it directly.
     /// Returns the number of Flaks completed.

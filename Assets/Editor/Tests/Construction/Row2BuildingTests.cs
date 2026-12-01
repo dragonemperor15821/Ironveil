@@ -417,17 +417,26 @@ namespace Ironveil.Construction.Tests
         [Test]
         public void Acceleration_NormalPrice_And_L2Example()
         {
-            Assert.AreEqual(30, ProductionAccelerationPricing.Quote(0, ResourceType.Aluminium, 15).goldCost, "normal: 30 Gold for 15 hours");
+            // Row 2 Box 8 normal prices (Gold per hour): Concrete 1, Iron 2, Aluminium 3, Fuel 4.
+            Assert.AreEqual(1, ProductionAccelerationPricing.NormalGoldPerHour(ResourceType.Concrete));
+            Assert.AreEqual(2, ProductionAccelerationPricing.NormalGoldPerHour(ResourceType.Iron));
+            Assert.AreEqual(3, ProductionAccelerationPricing.NormalGoldPerHour(ResourceType.Aluminium));
+            Assert.AreEqual(4, ProductionAccelerationPricing.NormalGoldPerHour(ResourceType.Fuel));
+            Assert.AreEqual(0, ProductionAccelerationPricing.NormalGoldPerHour(ResourceType.Gold), "Gold cannot be boosted");
+            Assert.IsFalse(ProductionAccelerationPricing.Quote(0, ResourceType.Gold, 5).valid);
+            Assert.AreEqual(45, ProductionAccelerationPricing.Quote(0, ResourceType.Aluminium, 15).goldCost, "normal: 3 Gold per hour");
+            Assert.AreEqual(15, ProductionAccelerationPricing.Quote(3, ResourceType.Concrete, 15).goldCost, "Concrete: never discounted");
+            Assert.IsFalse(ProductionAccelerationPricing.Quote(3, ResourceType.Concrete, 15).discountUnlocked);
             foreach (int hours in new[] { 5, 10, 15 })
             {
                 AccelerationQuote q = ProductionAccelerationPricing.Quote(2, ResourceType.Aluminium, hours);
                 Assert.AreEqual(hours, q.goldCost, $"L2: {hours} hours = {hours} Gold");
-                Assert.AreEqual(2L * hours, q.normalGoldCost);
+                Assert.AreEqual(3L * hours, q.normalGoldCost);
                 Assert.IsTrue(q.discounted && q.discountUnlocked && !q.discountRatePending);
             }
 
             Assert.AreEqual(15, ProductionAccelerationPricing.Quote(3, ResourceType.Aluminium, 15).goldCost, "L3 keeps the L2 discount");
-            Assert.AreEqual(30, ProductionAccelerationPricing.Quote(1, ResourceType.Aluminium, 15).goldCost, "Aluminium is unlocked at L2, not L1");
+            Assert.AreEqual(45, ProductionAccelerationPricing.Quote(1, ResourceType.Aluminium, 15).goldCost, "Aluminium is unlocked at L2, not L1");
             Assert.IsFalse(ProductionAccelerationPricing.Quote(2, ResourceType.Aluminium, 0).valid);
         }
 
@@ -442,7 +451,7 @@ namespace Ironveil.Construction.Tests
             Assert.AreEqual(20, iron.goldCost, "normal price until the Iron rate is approved");
             AccelerationQuote fuel = ProductionAccelerationPricing.Quote(3, ResourceType.Fuel, 10);
             Assert.IsTrue(fuel.discountUnlocked && fuel.discountRatePending);
-            Assert.AreEqual(20, fuel.goldCost);
+            Assert.AreEqual(40, fuel.goldCost, "normal Fuel price (4 Gold per hour) until the Fuel rate is approved");
             Assert.IsFalse(ProductionAccelerationPricing.Quote(2, ResourceType.Fuel, 10).discountUnlocked, "Fuel needs L3");
         }
 
@@ -466,7 +475,7 @@ namespace Ironveil.Construction.Tests
                     if (level > 0 && expected[level - 1, r])
                         Assert.IsTrue(q.discountUnlocked, $"L{level} keeps the {resources[r]} discount unlocked at L{level - 1}");
                     // Each resource is priced on its own: approved rate when unlocked and approved, otherwise the normal price.
-                    long expectedCost = q.discountUnlocked && resources[r] == ResourceType.Aluminium ? 15 : 30;
+                    long expectedCost = q.discountUnlocked && resources[r] == ResourceType.Aluminium ? 15 : ProductionAccelerationPricing.NormalGoldPerHour(resources[r]) * 15;
                     Assert.AreEqual(expectedCost, q.goldCost, $"L{level} {resources[r]} 15 h");
                     Assert.AreEqual(q.discountUnlocked && resources[r] != ResourceType.Aluminium, q.discountRatePending,
                         $"L{level} {resources[r]}: Iron/Fuel rates not approved yet");
@@ -483,11 +492,11 @@ namespace Ironveil.Construction.Tests
             BaseController withOptimiser = NewBase("A"), without = NewBase("B");
             RaiseTo(withOptimiser, RO, 2);
             Assert.AreEqual(15, ProductionAccelerationPricing.Quote(withOptimiser, ResourceType.Aluminium, 15).goldCost, "L2 base: 1 Gold/hour");
-            Assert.AreEqual(30, ProductionAccelerationPricing.Quote(without, ResourceType.Aluminium, 15).goldCost, "other base: normal price");
+            Assert.AreEqual(45, ProductionAccelerationPricing.Quote(without, ResourceType.Aluminium, 15).goldCost, "other base: normal price");
             Assert.AreEqual(2, ProductionAccelerationPricing.Quote(withOptimiser, ResourceType.Aluminium, 15).optimiserLevel);
             Assert.AreEqual(0, ProductionAccelerationPricing.Quote(without, ResourceType.Aluminium, 15).optimiserLevel);
             BuildingPlacement.Remove(BuildingUpgrades.FindSlot(withOptimiser, RO));
-            Assert.AreEqual(30, ProductionAccelerationPricing.Quote(withOptimiser, ResourceType.Aluminium, 15).goldCost, "no Resource Optimiser: normal price");
+            Assert.AreEqual(45, ProductionAccelerationPricing.Quote(withOptimiser, ResourceType.Aluminium, 15).goldCost, "no Resource Optimiser: normal price");
         }
     }
 }

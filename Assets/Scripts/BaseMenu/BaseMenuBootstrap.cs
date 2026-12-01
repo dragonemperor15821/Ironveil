@@ -150,6 +150,15 @@ public sealed class BaseMenuBootstrap : MonoBehaviour
                 gameObject.AddComponent<BaseMenuBuildingUpgradeOption>().Configure(type);
             }
         }
+
+        // Row 2, Boxes 8-10 (added after everything else): Resource Boosting, Half-Time Builds, Immediate Resources.
+        foreach (Row2ServiceKind kind in Row2ServiceOptionConfig.Kinds)
+        {
+            if (BaseMenuServiceOption.Find(gameObject, kind) == null)
+            {
+                gameObject.AddComponent<BaseMenuServiceOption>().Configure(kind);
+            }
+        }
     }
 
     private void Start()

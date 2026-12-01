@@ -153,6 +153,9 @@ namespace Ironveil.Economy
         private readonly long[] _replenishAmounts = new long[ResourceTypeRules.Count];
         private readonly long[] _intervalTicks = new long[ResourceTypeRules.Count];
 
+        // Row 2 Box 8: per-resource production multiplier (1 = normal, 2 = boosted). Multiplies each tick's amount.
+        private readonly int[] _replenishMultipliers = new int[ResourceTypeRules.Count];
+
         // Per resource: next tick time (TimeSpan ticks) of each active cycle, in creation order.
         private readonly List<long>[] _cycles = new List<long>[ResourceTypeRules.Count];
 
@@ -194,7 +197,10 @@ namespace Ironveil.Economy
             }
 
             for (int i = 0; i < ResourceTypeRules.Count; i++)
+            {
                 _cycles[i] = new List<long>();
+                _replenishMultipliers[i] = 1;
+            }
 
 #if UNITY_5_3_OR_NEWER
             ListenerExceptionHandler = UnityEngine.Debug.LogException;
@@ -239,6 +245,14 @@ namespace Ironveil.Economy
 
         public bool IsReplenishing(ResourceType resource) =>
             IsConfigured(resource) && _replenishAmounts[(int)resource] > 0;
+
+        /// <summary>Row 2 Box 8: the resource's production multiplier (1 = normal, 2 = boosted); 1 for an unconfigured resource.</summary>
+        public int GetReplenishMultiplier(ResourceType resource) =>
+            IsConfigured(resource) ? _replenishMultipliers[(int)resource] : 1;
+
+        /// <summary>The amount one replenishment tick adds right now (replenish amount x multiplier); 0 when not replenishing.</summary>
+        public long GetEffectiveReplenishAmount(ResourceType resource) =>
+            IsReplenishing(resource) ? _replenishAmounts[(int)resource] * _replenishMultipliers[(int)resource] : 0;
 
         /// <summary>Number of replenishment cycles currently running for the resource.</summary>
         public int GetActiveCycleCount(ResourceType resource) =>
@@ -330,6 +344,50 @@ namespace Ironveil.Economy
                 _cycles[i].Clear();
 
             Raise(new ResourceChange(resource, previous, _balances[i], ResourceChangeReason.Added));
+            return true;
+        }
+
+        /// <summary>
+        /// Row 2 Box 10 (Immediate Resources, approved "grant above capacity"): adds exactly <paramref name="amount"/> even
+        /// when the result exceeds the capacity. The excess is kept like a preserved excess after a storage decrease:
+        /// passive replenishment stops (cycles removed) while the balance is at or above the capacity and resumes once
+        /// spending brings it below. Refused only for an unconfigured resource, a non-positive amount or a long overflow.
+        /// </summary>
+        public bool TryAddAboveCapacity(ResourceType resource, long amount, out ResourceTransactionResult result)
+        {
+            result = EvaluateAddAboveCapacity(resource, amount);
+            if (result != ResourceTransactionResult.Success) return false;
+
+            int i = (int)resource;
+            long previous = _balances[i];
+            _balances[i] = previous + amount;
+            if (_capacities[i].HasValue && _balances[i] >= _capacities[i].Value)
+                _cycles[i].Clear();
+
+            Raise(new ResourceChange(resource, previous, _balances[i], ResourceChangeReason.Added));
+            return true;
+        }
+
+        /// <summary>Validation of <see cref="TryAddAboveCapacity"/> without changing anything.</summary>
+        public ResourceTransactionResult EvaluateAddAboveCapacity(ResourceType resource, long amount)
+        {
+            if (amount <= 0) return ResourceTransactionResult.InvalidAmount;
+            if (!IsConfigured(resource)) return ResourceTransactionResult.NotConfigured;
+            if (amount > long.MaxValue - _balances[(int)resource]) return ResourceTransactionResult.ExceedsCapacity;
+            return ResourceTransactionResult.Success;
+        }
+
+        /// <summary>
+        /// Row 2 Box 8: sets the production multiplier of a replenishing resource (1 = normal, 2 = boosted). Ticks that are
+        /// already due are NOT re-priced: the owner advances the ledger up to the boost boundary before changing it
+        /// (ResourceManager.Tick splits the elapsed time at every boost expiry).
+        /// </summary>
+        public bool TrySetReplenishMultiplier(ResourceType resource, int multiplier, out ResourceTransactionResult result)
+        {
+            if (!IsConfigured(resource)) { result = ResourceTransactionResult.NotConfigured; return false; }
+            if (multiplier < 1) { result = ResourceTransactionResult.InvalidAmount; return false; }
+            _replenishMultipliers[(int)resource] = multiplier;
+            result = ResourceTransactionResult.Success;
             return true;
         }
 
@@ -450,7 +508,7 @@ namespace Ironveil.Economy
             if (deficit <= 0) { cycles.Clear(); return; }
 
             long interval = _intervalTicks[i];
-            long amount = _replenishAmounts[i];
+            long amount = _replenishAmounts[i] * _replenishMultipliers[i];
 
             long dueTicks = 0;
             for (int c = 0; c < cycles.Count; c++)

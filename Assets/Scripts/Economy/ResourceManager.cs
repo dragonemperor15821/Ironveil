@@ -15,6 +15,10 @@ namespace Ironveil.Economy
     ///   Run In Background stays off, so an unfocused player does not replenish either. There is no offline
     ///   replenishment, and nothing is saved between Play sessions.
     /// - All resource rules stay in the ledger. This class only delegates to it and forwards its Changed event.
+    /// - Row 2 Box 8 / Box 10 runtime state lives here too (it must survive scene switches): the resource boosts
+    ///   (<see cref="Boosts"/>: 2x production and the raised storage limit while active) and the Immediate Resources
+    ///   global cooldown (<see cref="ImmediateResourcesCooldown"/>). Both count down in the ledger's gameplay time and are
+    ///   runtime-only (no persistence until the save system exists); a new ledger (Initialize / reset) clears them.
     ///
     /// Domain reload is disabled in this project, so the statics are reset at SubsystemRegistration
     /// (the same pattern as BaseMenuBootstrap).
@@ -56,6 +60,17 @@ namespace Ironveil.Economy
 
         /// <summary>Raised whenever a manager starts using a new ledger (Initialize or ResetToInitialConfiguration).</summary>
         public static event Action<ResourceManager> LedgerAttached;
+
+        /// <summary>Row 2 Box 8: the runtime boost state; null until initialized.</summary>
+        public ResourceBoosts Boosts { get; private set; }
+
+        /// <summary>Row 2 Box 10: the global Immediate Resources cooldown; null until initialized.</summary>
+        public RuntimeCooldown ImmediateResourcesCooldown { get; private set; }
+
+        /// <summary>Raised after a boost starts, is extended or ends (Row 2 Box 8).</summary>
+        public event Action<ResourceType> BoostChanged;
+
+        private readonly List<ResourceType> expiredBuffer = new List<ResourceType>(4);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetForPlaySession()
@@ -115,7 +130,35 @@ namespace Ironveil.Economy
         {
             if (Ledger == null) return;
             if (!(scaledDeltaSeconds > 0f) || float.IsInfinity(scaledDeltaSeconds)) return; // also rejects NaN
-            Ledger.AdvanceSeconds(scaledDeltaSeconds);
+            double ticks = Math.Round((double)scaledDeltaSeconds * TimeSpan.TicksPerSecond);
+            if (ticks > ResourceLedger.MaxTime.Ticks) throw new ArgumentOutOfRangeException(nameof(scaledDeltaSeconds), scaledDeltaSeconds, "Elapsed time is too large.");
+            AdvanceTime(TimeSpan.FromTicks((long)ticks));
+        }
+
+        /// <summary>
+        /// Advances gameplay time: the ledger (replenishment), the boosts and the Immediate Resources cooldown. The elapsed
+        /// time is split at every boost expiry, so a boosted resource produces at 2x exactly until its boost ends and at
+        /// the normal rate afterwards (the storage limit returns to normal at that moment). Tests call it directly.
+        /// </summary>
+        public void AdvanceTime(TimeSpan elapsed)
+        {
+            if (Ledger == null || elapsed <= TimeSpan.Zero) return;
+            long remaining = elapsed.Ticks;
+            while (remaining > 0)
+            {
+                long segment = Boosts != null ? Math.Min(remaining, Boosts.NextExpiryTicks()) : remaining;
+                Ledger.Advance(TimeSpan.FromTicks(segment));
+                if (Boosts != null)
+                {
+                    expiredBuffer.Clear();
+                    Boosts.Advance(segment, expiredBuffer);
+                    foreach (ResourceType r in expiredBuffer) EndBoost(r);
+                }
+
+                remaining -= segment;
+            }
+
+            ImmediateResourcesCooldown?.Advance(elapsed.Ticks);
         }
 
         /// <summary>
@@ -206,6 +249,7 @@ namespace Ironveil.Economy
             return false;
         }
 
+        /// <summary>The storage limit in force (while a resource is boosted: its raised, boosted limit).</summary>
         public bool TryGetCapacity(ResourceType resource, out long capacity)
         {
             if (Ledger != null) return Ledger.TryGetCapacity(resource, out capacity);
@@ -213,7 +257,18 @@ namespace Ironveil.Economy
             return false;
         }
 
-        /// <summary>Changes a storage capacity of the live ledger (see ResourceLedger.TrySetCapacity). Balances are untouched.</summary>
+        /// <summary>Row 2 Box 8: the normal storage limit (what the storage system set), ignoring any boost.</summary>
+        public bool TryGetNormalCapacity(ResourceType resource, out long capacity)
+        {
+            if (Boosts != null && Boosts.TryGetNormalCapacity(resource, out capacity)) return true;
+            return TryGetCapacity(resource, out capacity);
+        }
+
+        /// <summary>
+        /// Changes a storage capacity of the live ledger (see ResourceLedger.TrySetCapacity). Balances are untouched.
+        /// This sets the NORMAL limit; while the resource is boosted the ledger keeps the higher boosted limit and the new
+        /// normal limit applies when the boost ends (Row 2 Box 8).
+        /// </summary>
         public bool TrySetCapacity(ResourceType resource, long capacity, out ResourceTransactionResult result)
         {
             if (Ledger == null)
@@ -221,7 +276,108 @@ namespace Ironveil.Economy
                 result = ResourceTransactionResult.NotConfigured;
                 return false;
             }
-            return Ledger.TrySetCapacity(resource, capacity, out result);
+
+            if (capacity < 0 || Boosts == null || !ResourceBoostRules.IsBoostable(resource))
+                return Ledger.TrySetCapacity(resource, capacity, out result);
+
+            if (!Ledger.TrySetCapacity(resource, EffectiveCapacity(resource, capacity), out result)) return false;
+            Boosts.SetNormalCapacity(resource, capacity);
+            return true;
+        }
+
+        private long EffectiveCapacity(ResourceType resource, long normal) =>
+            Boosts != null && Boosts.IsActive(resource) ? Math.Max(normal, ResourceBoostRules.BoostedCapacity(resource)) : normal;
+
+        // ------------------------------------------------------------ Row 2 Box 8: boosts
+
+        /// <summary>
+        /// Whether <paramref name="hours"/> of boost could be applied to <paramref name="resource"/> now (no Gold involved;
+        /// pricing and payment are ResourceBoostPurchase's).
+        /// </summary>
+        public ResourceBoostStatus EvaluateBoost(ResourceType resource, int hours)
+        {
+            if (!ResourceBoostRules.IsBoostable(resource)) return ResourceBoostStatus.NotBoostable;
+            if (Ledger == null || Boosts == null || !Ledger.IsReplenishing(resource)) return ResourceBoostStatus.NotConfigured;
+            if (hours < 1) return ResourceBoostStatus.InvalidHours;
+            if (hours > Boosts.PurchasableHours(resource)) return ResourceBoostStatus.ExceedsMaximumDuration;
+            if (Ledger.TryGetBalance(resource, out long balance) && balance >= ResourceBoostRules.BoostedCapacity(resource))
+                return ResourceBoostStatus.AtBoostedCapacity;
+            return ResourceBoostStatus.Ok;
+        }
+
+        /// <summary>
+        /// Starts or extends a boost (call after the price was paid). Starting sets 2x production and raises the storage
+        /// limit to the boosted capacity; extending only adds time (the multiplier stays at 2x without interruption).
+        /// </summary>
+        public ResourceBoostStatus TryApplyBoost(ResourceType resource, int hours)
+        {
+            ResourceBoostStatus status = EvaluateBoost(resource, hours);
+            if (status != ResourceBoostStatus.Ok) return status;
+            bool wasActive = Boosts.IsActive(resource);
+            if (!wasActive && !Boosts.TryGetNormalCapacity(resource, out _) && Ledger.TryGetCapacity(resource, out long current))
+                Boosts.SetNormalCapacity(resource, current);
+            Boosts.AddHours(resource, hours);
+            if (!wasActive) ApplyBoostEffects(resource, true);
+            RaiseBoostChanged(resource);
+            return ResourceBoostStatus.Ok;
+        }
+
+        /// <summary>Restores saved boosts (future save system): remaining times, multipliers and storage limits.</summary>
+        public void RestoreBoosts(IEnumerable<ResourceBoostSnapshot> snapshot)
+        {
+            if (Ledger == null || Boosts == null) return;
+            Boosts.Restore(snapshot);
+            foreach (ResourceType r in ResourceBoostRules.Resources)
+            {
+                if (Ledger.IsConfigured(r)) ApplyBoostEffects(r, Boosts.IsActive(r));
+                RaiseBoostChanged(r);
+            }
+        }
+
+        private void EndBoost(ResourceType resource)
+        {
+            ApplyBoostEffects(resource, false);
+            RaiseBoostChanged(resource);
+        }
+
+        private void ApplyBoostEffects(ResourceType resource, bool active)
+        {
+            Ledger.TrySetReplenishMultiplier(resource, active ? ResourceBoostRules.ProductionMultiplier : 1, out _);
+            if (Boosts.TryGetNormalCapacity(resource, out long normal))
+                Ledger.TrySetCapacity(resource, EffectiveCapacity(resource, normal), out _);
+        }
+
+        private void RaiseBoostChanged(ResourceType resource)
+        {
+            Action<ResourceType> handlers = BoostChanged;
+            if (handlers == null) return;
+            foreach (Delegate d in handlers.GetInvocationList())
+            {
+                try { ((Action<ResourceType>)d)(resource); }
+                catch (Exception e) { Debug.LogException(e, this); }
+            }
+        }
+
+        // ------------------------------------------------------------ Row 2 Box 10: grants
+
+        /// <summary>
+        /// Adds a complete resource package atomically, allowed to exceed storage limits (approved for Immediate
+        /// Resources). Everything is validated first; either every amount is added or nothing is.
+        /// </summary>
+        public bool TryGrantAboveCapacity(IReadOnlyList<KeyValuePair<ResourceType, long>> package, out ResourceTransactionResult result)
+        {
+            result = ResourceTransactionResult.NotConfigured;
+            if (Ledger == null || package == null) return false;
+            foreach (KeyValuePair<ResourceType, long> p in package)
+            {
+                result = Ledger.EvaluateAddAboveCapacity(p.Key, p.Value);
+                if (result != ResourceTransactionResult.Success) return false;
+            }
+
+            foreach (KeyValuePair<ResourceType, long> p in package)
+                Ledger.TryAddAboveCapacity(p.Key, p.Value, out result); // validated above: cannot fail
+            result = ResourceTransactionResult.Success;
+            return true;
         }
 
         public bool CanSpend(ResourceType resource, long amount) => Ledger != null && Ledger.CanSpend(resource, amount);
@@ -249,7 +405,15 @@ namespace Ironveil.Economy
                 Ledger.CapacityChanged -= ForwardCapacityChange;
             }
             Ledger = ledger;
+            Boosts = null;
+            ImmediateResourcesCooldown = null;
             if (ledger == null) return;
+
+            // A new ledger starts with no boost and no cooldown; the normal storage limits are the ledger's own.
+            Boosts = new ResourceBoosts();
+            ImmediateResourcesCooldown = new RuntimeCooldown();
+            foreach (ResourceType r in ResourceBoostRules.Resources)
+                if (ledger.TryGetCapacity(r, out long capacity)) Boosts.SetNormalCapacity(r, capacity);
 
             ledger.Changed += ForwardChange; // exactly one subscription per ledger
             ledger.CapacityChanged += ForwardCapacityChange;
