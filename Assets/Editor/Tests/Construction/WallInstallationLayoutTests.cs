@@ -39,7 +39,8 @@ namespace Ironveil.Construction.Tests
             Assert.AreEqual(8, (int)BuildingType.JammerTower);
             Assert.AreEqual(9, (int)BuildingType.SightTower);
             Assert.AreEqual(10, (int)BuildingType.Detector);
-            Assert.AreEqual(11, System.Enum.GetValues(typeof(BuildingType)).Length);
+            Assert.AreEqual(11, (int)BuildingType.RepairCrane, "Row 2 Box 7 appended after the wall installations");
+            Assert.AreEqual(12, System.Enum.GetValues(typeof(BuildingType)).Length);
             CollectionAssert.AreEqual(new[] { BuildingType.SightTower, BuildingType.JammerTower, BuildingType.Detector }, WallInstallationLayout.Order);
             Assert.IsTrue(WallInstallationLayout.IsWallInstallation(BuildingType.Detector));
             Assert.IsFalse(WallInstallationLayout.IsWallInstallation(BuildingType.Flak));
@@ -121,14 +122,17 @@ namespace Ironveil.Construction.Tests
                 GameObject foundation = Foundation(spec.baseType);
                 WallInstallationLayout.FamilyLayout f = _layout.ForBaseType(spec.baseType);
                 List<BuildingSlot> slots = foundation.GetComponent<BaseBuildingState>().Slots.ToList();
-                Assert.AreEqual(41, slots.Count, spec.baseType);
-                Assert.AreEqual(41, foundation.GetComponentsInChildren<BuildingSlot>(true).Length, spec.baseType);
+                // Row 2 Box 7 appends its Repair Crane slots (2, or 3 on Naval / Rail bases) after the six wall slots.
+                int cranes = slots.Count(s => s.Accepts(BuildingType.RepairCrane));
+                Assert.AreEqual(41 + cranes, slots.Count, spec.baseType);
+                Assert.AreEqual(41 + cranes, foundation.GetComponentsInChildren<BuildingSlot>(true).Length, spec.baseType);
+                Assert.IsTrue(slots.Skip(41).All(s => s.Accepts(BuildingType.RepairCrane)) && cranes >= 2, spec.baseType + ": crane slots after the wall slots");
                 Transform group = foundation.transform.Find(WallInstallationLayout.SlotGroupName);
                 Assert.IsNotNull(group, spec.baseType);
                 Assert.AreEqual(foundation.transform.childCount - 1, group.GetSiblingIndex(), spec.baseType + ": group is the last root child");
                 Assert.AreEqual(0, group.GetComponentsInChildren<Renderer>(true).Length, spec.baseType + ": no renderers");
 
-                List<BuildingSlot> wall = slots.Skip(35).ToList();
+                List<BuildingSlot> wall = slots.Skip(35).Take(6).ToList();
                 CollectionAssert.AreEqual(f.positions.Select(p => p.slotId).ToArray(), wall.Select(s => s.SlotId).ToArray(), spec.baseType);
                 foreach (BuildingSlot s in wall)
                 {
@@ -181,7 +185,7 @@ namespace Ironveil.Construction.Tests
                     return new ModularFoundationGeometry.Rect2(new Vector2(lp.x, lp.z), s.ReservedFootprint, s.transform.eulerAngles.y);
                 }
 
-                List<BuildingSlot> wall = slots.Skip(35).ToList();
+                List<BuildingSlot> wall = slots.Skip(35).Take(6).ToList();
                 foreach (BuildingSlot w in wall)
                 {
                     ModularFoundationGeometry.Rect2 r = RootRect(w);

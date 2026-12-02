@@ -16,3 +16,5 @@ MonoBehaviour:
   initialConfig: {fileID: 11400000, guid: 16fbd0a5f9a87aa4cac0db01a87360ac, type: 2}
   flakLayouts: {fileID: 11400000, guid: d97209d72cfe58c40914afd672b2e16e, type: 2}
   wallInstallationLayout: {fileID: 11400000, guid: a43b9de4e77fdd940aa8e587d8ec08ec, type: 2}
+  repairCraneLayout: {fileID: 11400000, guid: 60a063a5ce9dc134081cb8a511d4e230, type: 2}
+  repairCraneSettings: {fileID: 11400000, guid: 82ffe440bee8e724cac1c9621d986dcc, type: 2}

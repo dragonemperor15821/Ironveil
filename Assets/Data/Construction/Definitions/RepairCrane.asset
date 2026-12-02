@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96385c6cf5f7571498324d595ffbdaad, type: 3}
+  m_Name: RepairCrane
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  type: 11
+  displayName: Repair Crane
+  levels:
+  - level: 1
+    prefab: {fileID: 795620462652572155, guid: ea34cb6e0278c6747a2cd22bb0ea41a8, type: 3}
+    facingYawOffset: 0
+    visualScale: 0
+  - level: 2
+    prefab: {fileID: 4400089035437431956, guid: 1397b6468ebb9514890d19cf7ea46762, type: 3}
+    facingYawOffset: 0
+    visualScale: 0
+  instanceScale: 0.09
+  maxCount: 3
+  missingLevelsNote: 'Repair Crane (Row 2 Box 7): 2 per base (perimeter, one each side of the entrance), 3 on Naval / Rail bases (+ the dock / track crane; RepairCraneLayout). Models present for building levels 1, 2. L2 is the approved maximum level (RepairCraneRules). Instance scale = the slot''s (perimeter 0.09, service 0.11).'

@@ -198,6 +198,7 @@ Transform:
   - {fileID: 7302285650129461067}
   - {fileID: 2140838032913941011}
   - {fileID: 6664628565996586009}
+  - {fileID: 3414231918504211404}
   - {fileID: 8671256469842673140}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -282,6 +283,8 @@ MonoBehaviour:
   - {fileID: 5994243327810358036}
   - {fileID: 1519526820315037530}
   - {fileID: 8133158584231407053}
+  - {fileID: 8112398027486951219}
+  - {fileID: 8838419027657283576}
 --- !u!1 &576904556927269212
 GameObject:
   m_ObjectHideFlags: 0
@@ -518,6 +521,57 @@ MonoBehaviour:
   groundOnTerrain: 1
   hasFoundationSupport: 0
   occupant: {fileID: 0}
+--- !u!1 &1084525307619822476
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5699192049068094148}
+  - component: {fileID: 8112398027486951219}
+  m_Layer: 0
+  m_Name: Slot RepairCrane_R
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5699192049068094148
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1084525307619822476}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: -0.56640625, z: 0, w: 0.8241262}
+  m_LocalPosition: {x: 0.19, y: 0, z: 0.495}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3414231918504211404}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8112398027486951219
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1084525307619822476}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbbbde833984a5144a7d1167db357755, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingSlot
+  slotId: RepairCrane_R
+  acceptedTypes: 0b000000i
+  instanceScale: 0.09
+  reservedFootprint: {x: 0.09, y: 0.05182}
+  groundOnTerrain: 1
+  hasFoundationSupport: 1
+  occupant: {fileID: 0}
 --- !u!1 &1183782888494269915
 GameObject:
   m_ObjectHideFlags: 0
@@ -633,6 +687,57 @@ Transform:
   - {fileID: 7151201310390733993}
   m_Father: {fileID: 2140838032913941011}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2545656959076667960
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1527144349197608395}
+  - component: {fileID: 8838419027657283576}
+  m_Layer: 0
+  m_Name: Slot RepairCrane_L
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1527144349197608395
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2545656959076667960}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0.56640625, z: 0, w: 0.8241262}
+  m_LocalPosition: {x: -0.19, y: 0, z: 0.495}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3414231918504211404}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8838419027657283576
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2545656959076667960}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbbbde833984a5144a7d1167db357755, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingSlot
+  slotId: RepairCrane_L
+  acceptedTypes: 0b000000i
+  instanceScale: 0.09
+  reservedFootprint: {x: 0.09, y: 0.05182}
+  groundOnTerrain: 1
+  hasFoundationSupport: 1
+  occupant: {fileID: 0}
 --- !u!1 &2743251985818778984
 GameObject:
   m_ObjectHideFlags: 0
@@ -1365,6 +1470,39 @@ MonoBehaviour:
   groundOnTerrain: 0
   hasFoundationSupport: 1
   occupant: {fileID: 0}
+--- !u!1 &5246002304814646725
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3414231918504211404}
+  m_Layer: 0
+  m_Name: Repair Crane Slots
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3414231918504211404
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5246002304814646725}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 5699192049068094148}
+  - {fileID: 1527144349197608395}
+  m_Father: {fileID: 6154103293204287450}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &5364202673463086103
 GameObject:
   m_ObjectHideFlags: 0

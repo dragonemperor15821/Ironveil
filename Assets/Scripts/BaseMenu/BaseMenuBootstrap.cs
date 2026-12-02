@@ -159,6 +159,13 @@ public sealed class BaseMenuBootstrap : MonoBehaviour
                 gameObject.AddComponent<BaseMenuServiceOption>().Configure(kind);
             }
         }
+
+        // Row 2, Box 7 (added last, so every existing option keeps its component order): Repair Cranes (2 per base, 3 on
+        // Naval / Rail bases; one purchase builds all for 100 Gold and upgrades all for 200 Gold).
+        if (BaseMenuBuildingUpgradeOption.Find(gameObject, BuildingUpgradeRules.Row2RepairCraneType) == null)
+        {
+            gameObject.AddComponent<BaseMenuBuildingUpgradeOption>().Configure(BuildingUpgradeRules.Row2RepairCraneType);
+        }
     }
 
     private void Start()

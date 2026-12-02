@@ -218,7 +218,7 @@ namespace Ironveil.Construction.Tests
         [Test]
         public void Definitions_JammerSightL1L2_DetectorSingleL2_Scales_TypesRegisteredInTheCatalog()
         {
-            Assert.AreEqual(11, _settings.BuildingCatalog.Definitions.Count);
+            Assert.AreEqual(12, _settings.BuildingCatalog.Definitions.Count, "8 + 3 wall installations + the Repair Crane (Row 2 Box 7)");
             Assert.IsNotNull(_settings.WallInstallationLayout, "ConstructionSettings references the frozen layout");
             string[] names = { "Jammer Tower", "Sight Tower", "Detector" };
             for (int i = 0; i < 2; i++)

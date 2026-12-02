@@ -311,7 +311,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         rect.anchorMax = new Vector2(1f - padX, 1f - pad);
 
         icon = go.AddComponent<Image>();
-        icon.sprite = config.CellArtwork(BuildingUpgradeRules.StartingLevel);
+        icon.sprite = config.CellArtwork(BuildingUpgradeRules.StartingLevelOf(config.buildingType));
         icon.type = Image.Type.Simple;
         icon.preserveAspect = true;
         icon.color = Color.white;
@@ -414,6 +414,10 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                     guardUntil = Time.realtimeSinceStartup + (config != null ? config.clickGuardSeconds : 0f);
                     SetFeedback(controller, IsMax
                         ? $"{Name(config)} maxed out: L{quote.currentLevel} -> L{quote.nextLevel} for {CostText(quote.cost)}."
+                        : buildingType == BuildingType.RepairCrane
+                            ? quote.currentLevel == BuildingUpgradeRules.NotBuiltLevel
+                                ? $"Built all {quote.installationCount} Repair Cranes (L1) for {CostText(quote.cost)}."
+                                : $"Upgraded all {quote.installationCount} Repair Cranes to L{quote.nextLevel} for {CostText(quote.cost)}."
                         : BuildingUpgradeRules.IsPairedInstallation(buildingType)
                             ? BuildingUpgradeRules.IsSingleLevel(buildingType)
                                 ? $"Built both {Name(config)} installations for {CostText(quote.cost)}: {Name(config)} active."
@@ -553,7 +557,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     /// </summary>
     public static bool IsNotBuiltState(BuildingUpgradeQuote q)
     {
-        return (BuildingUpgradeRules.IsConstructible(q.type) || BuildingUpgradeRules.IsPairedInstallation(q.type)) &&
+        return (BuildingUpgradeRules.IsConstructible(q.type) || BuildingUpgradeRules.IsGroupInstallation(q.type)) &&
                q.currentLevel == BuildingUpgradeRules.NotBuiltLevel &&
                q.status != BuildingUpgradeResult.InvalidBase && q.status != BuildingUpgradeResult.NotInitialised &&
                q.status != BuildingUpgradeResult.NotUpgradable;
@@ -568,7 +572,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
     public static string CellBadgeText(BuildingUpgradeOptionConfig config, BuildingUpgradeQuote q)
     {
         string maxLabel = config != null && !string.IsNullOrEmpty(config.maxLevelLabel) ? config.maxLevelLabel : "MAX LEVEL";
-        if (BuildingUpgradeRules.IsPairedInstallation(q.type) && (config == null || !config.IsMax))
+        if (BuildingUpgradeRules.IsGroupInstallation(q.type) && (config == null || !config.IsMax))
         {
             bool hasBase = q.status != BuildingUpgradeResult.InvalidBase && q.status != BuildingUpgradeResult.NotInitialised &&
                            q.status != BuildingUpgradeResult.NotUpgradable;
@@ -582,9 +586,44 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         return IsMaxLevelState(q) ? maxLabel : null;
     }
 
-    /// <summary>Row 2 Boxes 4-6: the hover line explaining that one purchase covers both installations, or null. Pure.</summary>
+    /// <summary>Row 2 Box 7: where this base's cranes stand ("one on each side of the entrance" + the service crane). Pure.</summary>
+    public static string CranePlacementText(RepairServiceKind service) =>
+        service == RepairServiceKind.Naval ? "one on each side of the entrance and a dock crane in the water beside the Naval Hangar"
+        : service == RepairServiceKind.Rail ? "one on each side of the entrance and a track crane beside the railway next to the Rail Hangar"
+        : "one on each side of the entrance";
+
+    /// <summary>
+    /// Row 2 Box 7: what the base's Repair Cranes repair at <paramref name="level"/> (RepairCraneRules); "None (not built)"
+    /// at level 0. Pure.
+    /// </summary>
+    public static string CraneEffectText(int level, RepairServiceKind service)
+    {
+        if (level <= BuildingUpgradeRules.NotBuiltLevel) return "None (not built)";
+        var sb = new StringBuilder("Repairs your ground troops, helicopters, aircraft");
+        if (service == RepairServiceKind.Naval) sb.Append(", boats");
+        if (service == RepairServiceKind.Rail) sb.Append(", trains");
+        if (RepairCraneRules.RepairsAllies(level)) sb.Append(" + allied units");
+        return sb.ToString();
+    }
+
+    /// <summary>Row 2 Box 7: the base-type restriction line (boats only at Naval, trains only at Rail bases). Pure.</summary>
+    public static string CraneRestrictionText(RepairServiceKind service) =>
+        service == RepairServiceKind.Naval ? "Naval base: boats can be repaired here (trains only at Rail bases)."
+        : service == RepairServiceKind.Rail ? "Rail base: trains can be repaired here (boats only at Naval bases)."
+        : "Boats are repaired only at Naval bases, trains only at Rail bases.";
+
+    /// <summary>Row 2 Boxes 4-7: the hover line explaining that one purchase covers every installation, or null. Pure.</summary>
     public static string PairText(BuildingUpgradeQuote q, string name)
     {
+        if (q.type == BuildingType.RepairCrane)
+        {
+            int n = q.installationCount > 0 ? q.installationCount : RepairCraneLayout.CraneCount(q.repairService);
+            string where = CranePlacementText(q.repairService);
+            if (IsMaxLevelState(q)) return $"All {n} Repair Cranes ({where}) are fully upgraded.";
+            if (q.currentLevel <= BuildingUpgradeRules.NotBuiltLevel) return $"One purchase builds ALL {n} Repair Cranes: {where} (L1).";
+            return $"One purchase upgrades ALL {n} Repair Cranes together to L{q.nextLevel}; L2 also repairs allied units (alliances are not available yet).";
+        }
+
         if (!BuildingUpgradeRules.IsPairedInstallation(q.type)) return null;
         bool single = BuildingUpgradeRules.IsSingleLevel(q.type);
         if (IsMaxLevelState(q))
@@ -672,12 +711,17 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         switch (q.status)
         {
             case BuildingUpgradeResult.Available:
+                if (q.type == BuildingType.RepairCrane)
+                    return IsNotBuiltState(q) ? $"Available: click to build all {q.installationCount} Repair Cranes for {CostText(q.cost)}."
+                        : $"Available: click to upgrade all {q.installationCount} Repair Cranes for {CostText(q.cost)}.";
                 if (BuildingUpgradeRules.IsPairedInstallation(q.type))
                     return IsNotBuiltState(q) ? $"Available: click to build both installations for {CostText(q.cost)}."
                         : $"Available: click to upgrade both installations for {CostText(q.cost)}.";
                 return IsNotBuiltState(q) ? "Available: click to build it for free." : "Available: click to upgrade.";
             case BuildingUpgradeResult.PairMismatch:
-                return "Unavailable: the two installations are not at the same level (one side is missing or differs).";
+                return q.type == BuildingType.RepairCrane
+                    ? "Unavailable: the Repair Cranes of this base are not all at the same level (one is missing or differs)."
+                    : "Unavailable: the two installations are not at the same level (one side is missing or differs).";
             case BuildingUpgradeResult.Upgraded: return "Upgraded.";
             case BuildingUpgradeResult.InsufficientGold:
                 return $"Not enough Gold: {N(q.cost.gold)} needed, {N(q.goldBalance)} available ({N(q.cost.gold - q.goldBalance)} short).";
@@ -712,10 +756,10 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         switch (q.status)
         {
             case BuildingUpgradeResult.Available:
-                if (BuildingUpgradeRules.IsPairedInstallation(q.type) && !q.isMax)
+                if (BuildingUpgradeRules.IsGroupInstallation(q.type) && !q.isMax)
                     return IsNotBuiltState(q) ? $"Click to build ({CostText(q.cost)})" : $"Click to upgrade ({CostText(q.cost)})";
                 return q.isMax ? "Click to max out" : IsNotBuiltState(q) ? "Click to build (free)" : "Click to upgrade";
-            case BuildingUpgradeResult.PairMismatch: return "Pair mismatch";
+            case BuildingUpgradeResult.PairMismatch: return q.type == BuildingType.RepairCrane ? "Cranes mismatch" : "Pair mismatch";
             case BuildingUpgradeResult.InsufficientGold: return $"Need {N(q.cost.gold - q.goldBalance)} more Gold";
             case BuildingUpgradeResult.InsufficientEconomy: return "INSUFFICIENT ECONOMY";
             case BuildingUpgradeResult.InsufficientResources: return q.isMax ? "Need more Gold and Economy" : "Not enough resources";
@@ -834,7 +878,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         if (pair != null) content.description = string.IsNullOrEmpty(content.description) ? pair : content.description + "\n" + pair;
 
         if (hasBase && !q.hasModel && q.type != BuildingType.FactoryRefinery && !BuildingUpgradeRules.IsConstructible(q.type) &&
-            !BuildingUpgradeRules.IsPairedInstallation(q.type) &&
+            !BuildingUpgradeRules.IsGroupInstallation(q.type) &&
             q.status != BuildingUpgradeResult.BaseDestroyed && q.status != BuildingUpgradeResult.NotOwned)
         {
             // Stage 3B: an empty slot means L1, not yet built; the purchase places the new level's model in its slot.
@@ -851,6 +895,8 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                 : IsNotBuiltState(q) ? $"Not built (max L{q.maxLevel})" : $"L{q.currentLevel} of {q.maxLevel}"));
         if (hasBase && BuildingUpgradeRules.IsPairedInstallation(q.type))
             rowBuffer.Add(new KeyValuePair<string, string>("Installations", $"{BuildingUpgradeRules.SlotsPerBase(q.type)} (both sides of the entrance, one purchase)"));
+        if (hasBase && q.type == BuildingType.RepairCrane)
+            rowBuffer.Add(new KeyValuePair<string, string>("Cranes", $"{q.installationCount} ({(q.repairService == RepairServiceKind.None ? "both sides of the entrance" : "entrance + " + (q.repairService == RepairServiceKind.Naval ? "dock" : "track"))}, one purchase)"));
         if (q.isMax)
         {
             AddMaxRows(q, hasBase, rowBuffer);
@@ -886,6 +932,16 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
                     $"+{N(BaseStorageRules.HomeBaseFactoryBonus(q.nextLevel, ResourceType.Aluminium))} A, " +
                     $"+{N(BaseStorageRules.HomeBaseFactoryBonus(q.nextLevel, ResourceType.Fuel))} F"));
             }
+        }
+
+        if (hasBase && q.type == BuildingType.RepairCrane)
+        {
+            // Row 2 Box 7: what the cranes repair now and after the step (RepairCraneRules), and the base-type restriction.
+            rowBuffer.Add(new KeyValuePair<string, string>("Repairs now", CraneEffectText(q.currentLevel, q.repairService)));
+            if (q.nextLevel > 0 && q.status != BuildingUpgradeResult.NotOwned)
+                rowBuffer.Add(new KeyValuePair<string, string>($"Repairs at L{q.nextLevel}", CraneEffectText(q.nextLevel, q.repairService)));
+            content.description = string.IsNullOrEmpty(content.description) ? CraneRestrictionText(q.repairService)
+                : content.description + "\n" + CraneRestrictionText(q.repairService);
         }
 
         if (hasBase && BuildingUpgradeRules.IsConstructible(q.type))

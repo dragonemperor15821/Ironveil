@@ -16,11 +16,17 @@ public sealed class ConstructionSettings : ScriptableObject
     [SerializeField] private FlakLayoutCatalog flakLayouts;
     [Tooltip("Row 2 Boxes 4-6: the frozen wall-installation layout (mounting plinths of the paired installations).")]
     [SerializeField] private WallInstallationLayout wallInstallationLayout;
+    [Tooltip("Row 2 Box 7: the frozen Repair Crane layout (2 perimeter cranes per base + the Naval / Rail service crane).")]
+    [SerializeField] private RepairCraneLayout repairCraneLayout;
+    [Tooltip("Row 2 Box 7: configurable repair values (proposed defaults).")]
+    [SerializeField] private RepairCraneSettings repairCraneSettings;
 
     public BuildingCatalog BuildingCatalog => buildingCatalog;
     public InitialBuildingConfig InitialConfig => initialConfig;
     public FlakLayoutCatalog FlakLayouts => flakLayouts;
     public WallInstallationLayout WallInstallationLayout => wallInstallationLayout;
+    public RepairCraneLayout RepairCraneLayout => repairCraneLayout;
+    public RepairCraneSettings RepairCraneSettings => repairCraneSettings;
     public bool IsComplete => buildingCatalog != null && initialConfig != null && flakLayouts != null;
 
     private static ConstructionSettings cached;
@@ -46,6 +52,12 @@ public sealed class ConstructionSettings : ScriptableObject
         initialConfig = config;
         flakLayouts = layouts;
         wallInstallationLayout = wallLayout;
+    }
+
+    public void EditorSetRepairCrane(RepairCraneLayout layout, RepairCraneSettings craneSettings)
+    {
+        repairCraneLayout = layout;
+        repairCraneSettings = craneSettings;
     }
 #endif
 }

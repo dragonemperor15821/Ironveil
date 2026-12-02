@@ -178,7 +178,7 @@ public static class ModularFoundationValidator
     private static void ValidateCatalog(BuildingCatalog catalog)
     {
         if (!Check(catalog != null, "catalog exists at " + ModularFoundationBuilder.CatalogPath)) return;
-        Check(catalog.Definitions.Count == 11, $"catalog holds {catalog.Definitions.Count} definitions (8 + the 3 Row 2 wall installations)");
+        Check(catalog.Definitions.Count == 12, $"catalog holds {catalog.Definitions.Count} definitions (8 + the 3 Row 2 wall installations + the Repair Crane)");
         HashSet<BuildingType> seen = new HashSet<BuildingType>();
         foreach (BuildingDefinition d in catalog.Definitions)
         {
@@ -186,7 +186,8 @@ public static class ModularFoundationValidator
             if (d == null) continue;
             bool flak = d.Type == BuildingType.Flak;
             bool installation = WallInstallationLayout.IsWallInstallation(d.Type);
-            Check(Mathf.Approximately(d.InstanceScale, flak || installation ? 0.05f : 0.2f), $"{d.Type}: instance scale {d.InstanceScale}");
+            float expectedScale = d.Type == BuildingType.RepairCrane ? RepairCraneBuilder.PerimeterScale : flak || installation ? 0.05f : 0.2f;
+            Check(Mathf.Approximately(d.InstanceScale, expectedScale), $"{d.Type}: instance scale {d.InstanceScale}");
             Check(d.HasLevel(1), $"{d.Type}: L1 model registered ({AssetDatabase.GetAssetPath(d.GetPrefab(1))})");
             string lv = string.Join(", ", d.Levels.Select(l => $"L{l.level}={AssetDatabase.GetAssetPath(l.prefab)}"));
             Check(d.Levels.All(l => l.prefab != null), $"{d.Type}: levels {lv}");
@@ -194,9 +195,35 @@ public static class ModularFoundationValidator
         }
 
         Check(catalog.Get(BuildingType.Flak) != null && catalog.Get(BuildingType.Flak).MaxCount == 28, "Flak max count 28");
-        Check(Enum.GetValues(typeof(BuildingType)).Length == 11, "BuildingType has 11 values (FactoryRefinery is one type; Row 2 wall installations appended)");
-        Check((int)BuildingType.MilitaryOffice == 7 && (int)BuildingType.JammerTower == 8 && (int)BuildingType.SightTower == 9 && (int)BuildingType.Detector == 10,
-            "existing BuildingType values unchanged; JammerTower 8, SightTower 9, Detector 10 appended");
+        Check(Enum.GetValues(typeof(BuildingType)).Length == 12, "BuildingType has 12 values (FactoryRefinery is one type; Row 2 wall installations and the Repair Crane appended)");
+        Check((int)BuildingType.MilitaryOffice == 7 && (int)BuildingType.JammerTower == 8 && (int)BuildingType.SightTower == 9 && (int)BuildingType.Detector == 10 &&
+              (int)BuildingType.RepairCrane == 11,
+            "existing BuildingType values unchanged; JammerTower 8, SightTower 9, Detector 10, RepairCrane 11 appended");
+        {
+            // Row 2 Box 7: Repair Crane L1 / L2 = prefab variants of the two crane exports (X 270 import rotation, unit scale).
+            BuildingDefinition crane = catalog.Get(BuildingType.RepairCrane);
+            bool ok = crane != null && crane.Levels.Count == RepairCraneRules.MaxLevel && crane.MaxCount == 3;
+            var paths = new List<string>();
+            for (int lv = 1; ok && lv <= RepairCraneRules.MaxLevel; lv++)
+            {
+                GameObject prefab = crane.GetPrefab(lv);
+                string path = AssetDatabase.GetAssetPath(prefab);
+                GameObject source = prefab != null ? PrefabUtility.GetCorrespondingObjectFromOriginalSource(prefab) : null;
+                ok = prefab != null && path == RepairCraneBuilder.PrefabPath(lv) && AssetDatabase.GetAssetPath(source) == RepairCraneBuilder.FbxPaths[lv] &&
+                     crane.GetFacingYawOffset(lv) == 0f && crane.GetVisualScale(lv) == 1f && prefab.transform.localScale == Vector3.one &&
+                     Quaternion.Angle(prefab.transform.localRotation, Quaternion.Euler(-90f, 0f, 0f)) < 0.01f;
+                paths.Add($"L{lv}={path} <- {AssetDatabase.GetAssetPath(source)}");
+            }
+
+            Check(ok, $"RepairCrane: definition levels 1-2 ({string.Join(", ", paths)}), facing offset 0, visual scale 1, X 270, max count 3 per base");
+        }
+        {
+            // The modified L10 Military Central export superseded the original L10 fortress model everywhere.
+            BuildingDefinition mc = catalog.Get(BuildingType.MilitaryCentral);
+            string l10 = mc != null ? AssetDatabase.GetAssetPath(mc.GetPrefab(10)) : null;
+            Check(l10 == "Assets/TripoModels/Level 10 Military Central Modified/tripo_convert_993ff82f-8494-4156-a62f-76b2363c1e32.fbx",
+                $"Military Central L10 = the modified export ({l10})");
+        }
         foreach (BuildingType t in WallInstallationLayout.Order)
         {
             // Jammer / Sight: building levels 1 + 2 with the L1 / L2 models. Detector: ONE level, built with the L2 model.
@@ -340,7 +367,12 @@ public static class ModularFoundationValidator
         if (state == null) return;
         List<BuildingSlot> slots = state.Slots.ToList();
         BuildingSlot[] found = foundation.GetComponentsInChildren<BuildingSlot>(true);
-        Check(slots.Count == 41 && found.Length == 41 && found.All(slots.Contains), $"41 slots (7 building + 28 Flak + 6 wall installation) registered ({slots.Count}/{found.Length})");
+        RepairCraneLayout craneLayout = AssetDatabase.LoadAssetAtPath<RepairCraneLayout>(RepairCraneBuilder.LayoutPath);
+        RepairCraneLayout.Entry craneEntry = craneLayout != null ? craneLayout.ForBaseType(spec.baseType) : null;
+        int cranes = craneEntry != null ? craneEntry.CraneCount : 0;
+        int expectedSlots = 41 + cranes;
+        Check(cranes >= 2 && slots.Count == expectedSlots && found.Length == expectedSlots && found.All(slots.Contains),
+            $"{expectedSlots} slots (7 building + 28 Flak + 6 wall installation + {cranes} Repair Crane) registered ({slots.Count}/{found.Length})");
         Check(slots.Select(s => s.SlotId).Distinct().Count() == slots.Count, "slot IDs unique");
         Check(slots.All(s => !s.IsOccupied), "every slot starts empty in the foundation prefab");
 
@@ -356,10 +388,13 @@ public static class ModularFoundationValidator
         Check(scaleChain, "every transform between base root and each slot has unit scale (scale applied once, on the instance)");
 
         List<BuildingSlot> wallSlots = slots.Where(s => s.AcceptedTypes.Any(WallInstallationLayout.IsWallInstallation)).ToList();
-        List<BuildingSlot> buildingSlots = slots.Where(s => !s.Accepts(BuildingType.Flak) && !wallSlots.Contains(s)).ToList();
+        List<BuildingSlot> craneSlots = slots.Where(s => s.Accepts(BuildingType.RepairCrane)).ToList();
+        List<BuildingSlot> buildingSlots = slots.Where(s => !s.Accepts(BuildingType.Flak) && !wallSlots.Contains(s) && !craneSlots.Contains(s)).ToList();
         List<BuildingSlot> flakSlots = slots.Where(s => s.Accepts(BuildingType.Flak)).ToList();
-        Check(slots.Take(35).All(s => !wallSlots.Contains(s)) && slots.Skip(35).All(wallSlots.Contains),
+        Check(slots.Take(35).All(s => !wallSlots.Contains(s) && !craneSlots.Contains(s)) && slots.Skip(35).Take(6).All(wallSlots.Contains),
             "existing 35 slots keep their order; the 6 wall installation slots are appended after them");
+        Check(slots.Skip(41).All(craneSlots.Contains) && craneSlots.Count == cranes,
+            $"the {cranes} Repair Crane slots are appended after the wall installation slots");
         Check(buildingSlots.Count == 7 && buildingSlots.All(s => s.AcceptedTypes.Length == 1 && Mathf.Approximately(s.InstanceScale, 0.2f)),
             "7 building slots, one type each, instance scale 0.2");
         Check(flakSlots.Count == 28 && flakSlots.All(s => s.AcceptedTypes.Length == 1 && Mathf.Approximately(s.InstanceScale, 0.05f)),
@@ -374,6 +409,7 @@ public static class ModularFoundationValidator
 
         ValidateGeometry(spec, foundation, bf, buildingSlots, flakSlots, footprints, flakTable, tabled, o1);
         ValidateWallInstallations(spec, foundation, bf, buildingSlots, flakSlots, wallSlots, o1);
+        ValidateRepairCranes(spec, foundation, craneEntry, buildingSlots, flakSlots, wallSlots, craneSlots);
         ValidatePlacementAndState(spec, foundation, catalog, config);
     }
 
@@ -543,6 +579,133 @@ public static class ModularFoundationValidator
     }
 
     /// <summary>Row 2 Boxes 4-6: the six wall installation slots against the frozen layout and every existing slot.</summary>
+    // Naval / Rail hangar boxes in base-root units (x min/max, z min/max), measured on the generated MainBuild world: every
+    // hangar of a variant stands at the same pose relative to its main base (BaseSpawner places it from the measured hangar and
+    // base footprints). Air variants sit further out because the Air structure's footprint is deeper.
+    private static readonly Dictionary<string, Vector4> HangarBoxes = new Dictionary<string, Vector4>
+    {
+        { "Naval", new Vector4(-0.0337f, 0.0829f, 0.7444f, 0.9476f) },
+        { "Heli Naval", new Vector4(-0.0337f, 0.0829f, 0.7444f, 0.9476f) },
+        { "Air Naval", new Vector4(-0.0434f, 0.0733f, 0.8184f, 1.0216f) },
+        { "Rail", new Vector4(-0.0702f, 0.1335f, 1.0213f, 1.1568f) },
+        { "Heli Rail", new Vector4(-0.0702f, 0.1335f, 1.0213f, 1.1568f) },
+        { "Air Rail", new Vector4(-0.0798f, 0.1239f, 1.0953f, 1.2308f) },
+    };
+
+    /// <summary>Row 2 Box 7: the Repair Crane slots of one foundation against the frozen layout and every existing slot.</summary>
+    private static void ValidateRepairCranes(ModularFoundationBuilder.BaseSpec spec, GameObject foundation, RepairCraneLayout.Entry entry,
+        List<BuildingSlot> buildingSlots, List<BuildingSlot> flakSlots, List<BuildingSlot> wallSlots, List<BuildingSlot> craneSlots)
+    {
+        Transform root = foundation.transform;
+        if (!Check(entry != null && entry.family == spec.family, $"Repair Crane layout entry '{entry?.layoutName}' applies to {spec.baseType} (family {spec.family})")) return;
+        bool structural = entry.Validate(out string err);
+        Check(structural, "Repair Crane entry structural self-check (slot ids, exact perimeter mirror, service crane only for Naval / Rail)" + (structural ? string.Empty : ": " + err));
+
+        // Specialised cranes only on their own base variants (every Naval variant has the dock crane, every Rail variant the track crane).
+        bool navalType = spec.baseType.EndsWith("Naval", StringComparison.Ordinal), railType = spec.baseType.EndsWith("Rail", StringComparison.Ordinal);
+        RepairServiceKind expectedService = navalType ? RepairServiceKind.Naval : railType ? RepairServiceKind.Rail : RepairServiceKind.None;
+        Check(entry.service == expectedService && entry.CraneCount == (expectedService == RepairServiceKind.None ? 2 : 3),
+            $"{spec.baseType}: {entry.CraneCount} Repair Cranes, service crane {entry.service} (expected {expectedService})");
+
+        Transform group = root.Find(RepairCraneLayout.SlotGroupName);
+        Check(group != null && group.localPosition == Vector3.zero && group.localRotation == Quaternion.identity && group.localScale == Vector3.one &&
+              group.GetComponentsInChildren<Renderer>(true).Length == 0 && craneSlots.All(s => s.transform.parent == group),
+            $"'{RepairCraneLayout.SlotGroupName}' group: identity transform, no renderers, holds all {craneSlots.Count} crane slots");
+
+        bool frozenOk = true, typeOk = true;
+        foreach (BuildingSlot s in craneSlots)
+        {
+            if (!entry.TryGet(s.SlotId, out RepairCraneLayout.Position p)) { frozenOk = false; continue; }
+            frozenOk &= SpawnerFootprintProbe.BitwiseEqual(s.transform.localPosition, p.localPosition) && s.transform.localRotation.Equals(p.localRotation) &&
+                        s.ReservedFootprint == p.reservedFootprint;
+            typeOk &= s.AcceptedTypes.Length == 1 && s.AcceptedTypes[0] == BuildingType.RepairCrane && Mathf.Approximately(s.InstanceScale, entry.ScaleOf(s.SlotId)) &&
+                      s.GroundOnTerrain == (p.seat != RepairCraneSeat.Water) && s.HasFoundationSupport == (p.seat == RepairCraneSeat.TerrainOrFoundation) && !s.IsOccupied;
+        }
+
+        Check(frozenOk, "every crane slot bit-identical to the frozen layout (position, rotation, reserved footprint)");
+        Check(typeOk, "each crane slot accepts only the Repair Crane, at its entry scale (perimeter 0.09, service 0.11), grounding flags match its seat, empty");
+
+        // Reserved footprint covers the L1 and L2 models at the slot scale.
+        Vector2 m1 = RepairCraneBuilder.ModelFootprint(AssetDatabase.LoadAssetAtPath<GameObject>(RepairCraneBuilder.PrefabPath(1)));
+        Vector2 m2 = RepairCraneBuilder.ModelFootprint(AssetDatabase.LoadAssetAtPath<GameObject>(RepairCraneBuilder.PrefabPath(2)));
+        Vector2 env = Vector2.Max(m1, m2);
+        Check(craneSlots.All(s => s.ReservedFootprint.x + 1e-4f >= env.x * s.InstanceScale && s.ReservedFootprint.y + 1e-4f >= env.y * s.InstanceScale),
+            $"crane reserved footprints cover the L1 / L2 models (model envelope {F(env.x)} x {F(env.y)})");
+
+        ModularFoundationGeometry.Rect2 RectOf(BuildingSlot s)
+        {
+            Vector3 lp = root.InverseTransformPoint(s.transform.position);
+            float yaw = (Quaternion.Inverse(root.rotation) * s.transform.rotation).eulerAngles.y;
+            return new ModularFoundationGeometry.Rect2(new Vector2(lp.x, lp.z), s.ReservedFootprint, yaw);
+        }
+
+        const float MinCraneGap = 0.005f;
+        List<ModularFoundationGeometry.Rect2> craneRects = craneSlots.Select(RectOf).ToList();
+        float minOther = float.PositiveInfinity;
+        string worst = string.Empty;
+        for (int i = 0; i < craneSlots.Count; i++)
+        {
+            foreach (BuildingSlot o in buildingSlots.Concat(flakSlots).Concat(wallSlots).Concat(craneSlots.Where((_, j) => j != i)))
+            {
+                float g = ModularFoundationGeometry.Separation(craneRects[i], RectOf(o));
+                if (g < minOther) { minOther = g; worst = craneSlots[i].SlotId + "/" + o.SlotId; }
+            }
+        }
+
+        Check(minOther >= MinCraneGap, $"no crane footprint touches a building / Flak / wall installation / other crane slot (min gap {F(minOther)} between {worst}; required {MinCraneGap})");
+
+        Transform pad = root.Find("Helipad");
+        if (pad != null && ModularFoundationGeometry.TryCombinedBounds(pad.gameObject, true, out Bounds pb))
+        {
+            var padRect = new ModularFoundationGeometry.Rect2(new Vector2(pb.center.x, pb.center.z), new Vector2(pb.size.x, pb.size.z), 0f);
+            float minPad = craneRects.Min(r => ModularFoundationGeometry.Separation(r, padRect));
+            Check(minPad >= MinCraneGap, $"Helipad clear of every crane (min gap {F(minPad)})");
+        }
+
+        // Perimeter cranes keep the entrance corridor free (the Flak clear zone used for the hangar approach).
+        var perimeter = craneSlots.Where(s => s.SlotId == RepairCraneLayout.RightSlotId || s.SlotId == RepairCraneLayout.LeftSlotId).ToList();
+        float corridor = perimeter.Select(RectOf).Min(r => r.Corners().Min(k => Mathf.Abs(k.x)));
+        Check(perimeter.Count == 2 && corridor >= ModularFoundationBuilder.FlakClearHalfWidth,
+            $"perimeter cranes outside the entrance corridor: nearest corner |x| {F(corridor)} >= {F(ModularFoundationBuilder.FlakClearHalfWidth)}");
+
+        // Not on the wall: the surface under each perimeter crane stays at deck / apron height (or terrain).
+        using (var sampler = new ModularFoundationGeometry.SurfaceSampler(foundation, t => t.name == "Helipad"))
+        {
+            float high = 0f;
+            foreach (BuildingSlot s in perimeter)
+            {
+                sampler.SampleRect(RectOf(s), 9, out float h, out _);
+                high = Mathf.Max(high, h);
+            }
+
+            Check(high <= WallHeightThreshold, $"perimeter cranes clear of the wall / towers: highest foundation surface under a crane {F(high)} (<= {WallHeightThreshold})");
+        }
+
+        // Service crane: beside (never on) the variant's hangar, beyond the base footprint, off the approach axis.
+        BuildingSlot service = craneSlots.FirstOrDefault(s => s.SlotId == RepairCraneLayout.ServiceSlotId(entry.service));
+        if (entry.service == RepairServiceKind.None)
+        {
+            Check(service == null && craneSlots.Count == 2, "standard base: no service crane");
+            return;
+        }
+
+        if (!Check(service != null && HangarBoxes.TryGetValue(spec.baseType, out Vector4 hb), $"{entry.service} service crane slot present; hangar box known")) return;
+        HangarBoxes.TryGetValue(spec.baseType, out Vector4 box);
+        var hangarRect = new ModularFoundationGeometry.Rect2(new Vector2((box.x + box.y) * 0.5f, (box.z + box.w) * 0.5f), new Vector2(box.y - box.x, box.w - box.z), 0f);
+        ModularFoundationGeometry.Rect2 sr = RectOf(service);
+        float hangarGap = ModularFoundationGeometry.Separation(sr, hangarRect);
+        Check(hangarGap >= 0.01f, $"{service.SlotId}: clear of the {spec.baseType} hangar (gap {F(hangarGap)} >= 0.01)");
+        float nearestZ = sr.Corners().Min(k => k.y);
+        Check(nearestZ > 0.6f, $"{service.SlotId}: beyond the base footprint and the Flak arcs (nearest z {F(nearestZ)})");
+        bool beside = entry.service == RepairServiceKind.Naval
+            ? sr.Corners().All(k => k.x > box.y) && sr.centre.y > box.z && sr.centre.y < box.w   // beside the hangar's long side, in the water
+            : sr.Corners().All(k => k.x < box.x) && sr.Corners().All(k => k.y < (box.z + box.w) * 0.5f); // past the hangar end, on the base side of the track
+        Check(beside, entry.service == RepairServiceKind.Naval
+            ? $"{service.SlotId}: alongside the Naval Hangar (x > {F(box.y)}, z within the hangar {F(box.z)}..{F(box.w)})"
+            : $"{service.SlotId}: past the Rail Hangar end (x < {F(box.x)}) on the base side of the track centre z {F((box.z + box.w) * 0.5f)}");
+        Info($"{service.SlotId}: water / track clearance is verified on the generated world (Box 7 world check), not from the prefab");
+    }
+
     private static void ValidateWallInstallations(ModularFoundationBuilder.BaseSpec spec, GameObject foundation, BaseFoundation bf,
         List<BuildingSlot> buildingSlots, List<BuildingSlot> flakSlots, List<BuildingSlot> wallSlots, SpawnerFootprintProbe.Result originalFootprint)
     {

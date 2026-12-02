@@ -116,13 +116,14 @@ public static class ModularFoundationBuilder
         new BuildingSpec { type = BuildingType.MilitaryCentral, anchorName = "Military Central", slotId = "MilitaryCentral",
             displayName = "Military Central", level1PrefabName = "Level 1 Military Central",
             level1Fbx = Tripo + "Level 1 Military Central/sci-fi_outpost_3d_model.fbx",
-            // Row 1 Box 4: L2..L9 are prefab variants of the intermediate exports; L10 the existing fortress model.
+            // Row 1 Box 4: L2..L9 are prefab variants of the intermediate exports; L10 the modified fortress export 993ff82f
+            // (it replaced the original L10 fortress model on 2026-12-02; same height, ~4 % wider, still inside the 0.2 slot).
             higherLevels = new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10 },
             higherModels = new[]
             {
                 Lv(2, "Military Central"), Lv(3, "Military Central"), Lv(4, "Military Central"), Lv(5, "Military Central"),
                 Lv(6, "Military Central"), Lv(7, "Military Central"), Lv(8, "Military Central"), Lv(9, "Military Central"),
-                Tripo + "Level 10 Military Central/sci-fi_fortress_3d_model.fbx"
+                Tripo + "Level 10 Military Central Modified/tripo_convert_993ff82f-8494-4156-a62f-76b2363c1e32.fbx"
             },
             slotPlacementLevels = new[] { 1, 10 }, // Stage 3A: L1 outpost + L10 fortress
             note = "L10 is the approved maximum Military Central level (Row 1 Box 4, BuildingUpgradeRules); the generic 'not confirmed' wording above does not apply." },
@@ -415,6 +416,11 @@ public static class ModularFoundationBuilder
 
         // Row 2 Boxes 4-6: the paired wall installations (their models are not Stage 3A Level 1 FBX prefabs).
         foreach (InstallationDefinitionSpec spec in InstallationDefinitions) defs.Add(EnsureInstallationDefinition(spec, log));
+
+        // Row 2 Box 7: the Repair Crane definition (built by RepairCraneBuilder) stays in the catalog on a rebuild.
+        BuildingDefinition crane = AssetDatabase.LoadAssetAtPath<BuildingDefinition>(RepairCraneBuilder.DefinitionPath);
+        if (crane != null) defs.Add(crane);
+        else log.AppendLine("  WARNING no Repair Crane definition yet (run RepairCraneBuilder.BuildBatch)");
 
         BuildingCatalog catalog = AssetDatabase.LoadAssetAtPath<BuildingCatalog>(CatalogPath);
         if (catalog == null)
@@ -806,6 +812,9 @@ public static class ModularFoundationBuilder
         // in their own group after every existing object and are appended after the existing slots, so the interior and
         // Flak slots (and their order in BaseBuildingState) are untouched.
         AddWallInstallationSlots(spec, inst.transform, slots, log);
+
+        // 5c. Row 2 Box 7: the Repair Crane slots from the frozen RepairCraneLayout (own group, appended last).
+        RepairCraneBuilder.AddCraneSlots(spec.baseType, inst.transform, slots, log);
 
         // 6. Reserved footprint marker = the original prefab's footprint.
         GameObject marker = new GameObject("Reserved Footprint");

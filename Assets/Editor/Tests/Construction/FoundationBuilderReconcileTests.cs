@@ -54,7 +54,14 @@ namespace Ironveil.Construction.Tests
                 {
                     BuildingType type = slot.AcceptedTypes[0];
                     Vector2 expected;
-                    if (WallInstallationLayout.IsWallInstallation(type))
+                    if (type == BuildingType.RepairCrane)
+                    {
+                        // Row 2 Box 7: the frozen Repair Crane layout is the footprint authority, like the wall layout.
+                        RepairCraneLayout cranes = AssetDatabase.LoadAssetAtPath<RepairCraneLayout>(RepairCraneBuilder.LayoutPath);
+                        Assert.IsTrue(cranes.ForBaseType(spec.baseType).TryGet(slot.SlotId, out RepairCraneLayout.Position cp), slot.SlotId);
+                        expected = cp.reservedFootprint;
+                    }
+                    else if (WallInstallationLayout.IsWallInstallation(type))
                     {
                         Assert.IsTrue(wall.TryGet(slot.SlotId, out WallInstallationLayout.Position p), slot.SlotId);
                         expected = p.reservedFootprint;

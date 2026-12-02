@@ -16,7 +16,9 @@ public enum BuildingType
     // Row 2 Boxes 4-6: paired wall installations (one slot each side of the entrance; see WallInstallationLayout).
     JammerTower = 8,
     SightTower = 9,
-    Detector = 10
+    Detector = 10,
+    // Row 2 Box 7: Repair Cranes (2 per base, 3 on Naval / Rail bases; see RepairCraneLayout).
+    RepairCrane = 11
 }
 
 /// <summary>Which base family a foundation layout belongs to.</summary>

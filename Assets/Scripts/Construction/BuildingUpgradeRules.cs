@@ -51,6 +51,12 @@ using Ironveil.Economy;
 ///   Sight Tower      39 Gold    99 Gold     (L0..L2)
 ///   Detector         99 Gold       -        (L0..L1: ONE level, no upgrade; its only level uses the L2 Detector model)
 /// No gameplay effects yet (BuildingUpgrades.CurrentLevel can be read by future effect systems).
+///
+/// ROW 2 (Box 7): Repair Crane - a GROUP installation like Boxes 4-6: 2 cranes per base (one each side of the entrance), 3 on
+/// Naval / Rail bases (+ the dock / track crane; RepairCraneLayout). One purchase builds or upgrades every crane of the base
+/// together and they always share one level. Approved prices (Gold, charged once per base; RepairCraneRules):
+///   Repair Crane     100 Gold   200 Gold    (L0..L2)
+/// Healing eligibility: RepairCraneRules / RepairCraneService.
 /// </summary>
 public static class BuildingUpgradeRules
 {
@@ -82,7 +88,7 @@ public static class BuildingUpgradeRules
         type == BuildingType.MilitaryOffice || type == BuildingType.GroupExtension || type == BuildingType.ResourceOptimiser;
 
     /// <summary>The lowest level of a building: 0 (not built) for Row 2 (Boxes 1-6), L1 for the Row 1 buildings.</summary>
-    public static int StartingLevelOf(BuildingType type) => IsConstructible(type) || IsPairedInstallation(type) ? NotBuiltLevel : StartingLevel;
+    public static int StartingLevelOf(BuildingType type) => IsConstructible(type) || IsGroupInstallation(type) ? NotBuiltLevel : StartingLevel;
 
     // ---- Row 2 (Boxes 4-6): paired wall installations.
     /// <summary>Jammer Tower / Sight Tower maximum level (the Detector has one level: DetectorMaxLevel).</summary>
@@ -111,8 +117,22 @@ public static class BuildingUpgradeRules
     public static bool IsPairedInstallation(BuildingType type) =>
         type == BuildingType.JammerTower || type == BuildingType.SightTower || type == BuildingType.Detector;
 
-    /// <summary>Physical slots one purchase of <paramref name="type"/> fills: 2 for a paired installation, 1 for every other building.</summary>
-    public static int SlotsPerBase(BuildingType type) => IsPairedInstallation(type) ? InstallationsPerBase : 1;
+    /// <summary>
+    /// Physical slots one purchase of <paramref name="type"/> fills: 2 for a paired installation, 1 for a single-slot building.
+    /// Repair Cranes depend on the base type (2 or 3): use BuildingUpgrades.ExpectedSlotCount for them; here the standard 2.
+    /// </summary>
+    public static int SlotsPerBase(BuildingType type) => IsPairedInstallation(type) ? InstallationsPerBase
+        : type == BuildingType.RepairCrane ? RepairCraneLayout.PerimeterCranes : 1;
+
+    // ---- Row 2 (Box 7): Repair Crane (prices and eligibility in RepairCraneRules).
+    /// <summary>The Row 2 Box 7 building.</summary>
+    public const BuildingType Row2RepairCraneType = BuildingType.RepairCrane;
+
+    /// <summary>
+    /// True for every multi-slot installation whose slots are always built and upgraded together by one purchase: the
+    /// paired wall installations (Boxes 4-6) and the Repair Cranes (Box 7).
+    /// </summary>
+    public static bool IsGroupInstallation(BuildingType type) => IsPairedInstallation(type) || type == BuildingType.RepairCrane;
 
     /// <summary>True for a building with exactly one purchasable level (the Detector): built once, never upgraded.</summary>
     public static bool IsSingleLevel(BuildingType type) => MaxLevel(type) == 1;
@@ -211,6 +231,7 @@ public static class BuildingUpgradeRules
             case BuildingType.JammerTower:
             case BuildingType.SightTower: return InstallationMaxLevel;
             case BuildingType.Detector: return DetectorMaxLevel;
+            case BuildingType.RepairCrane: return RepairCraneRules.MaxLevel;
             default: return 0;
         }
     }
@@ -248,6 +269,7 @@ public static class BuildingUpgradeRules
             case BuildingType.JammerTower:
             case BuildingType.SightTower:
             case BuildingType.Detector: return TryGetInstallationCost(type, currentLevel, out cost);
+            case BuildingType.RepairCrane: return RepairCraneRules.TryGetCost(currentLevel, out cost);
             default: return false;
         }
     }
@@ -398,6 +420,10 @@ public struct BuildingUpgradeQuote
     public long concreteCapacity, ironCapacity, aluminiumCapacity, fuelCapacity;
     /// <summary>True when the building's model stands in its slot on the base.</summary>
     public bool hasModel;
+    /// <summary>Row 2 Boxes 4-7: installations one purchase sets on this base (pairs 2; Repair Cranes 2 or 3); 0 otherwise.</summary>
+    public int installationCount;
+    /// <summary>Row 2 Box 7: the base's special crane (Naval / Rail / None).</summary>
+    public RepairServiceKind repairService;
     /// <summary>Resources short right now (amount missing), when the price fits the storage.</summary>
     public List<KeyValuePair<ResourceType, long>> missing;
     /// <summary>Resources whose price exceeds the current storage capacity (amount over the limit).</summary>

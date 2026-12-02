@@ -112,7 +112,7 @@ namespace Ironveil.BaseMenu.Tests
             Assert.IsNotNull(_resources);
 
             BaseMenuBuildingUpgradeOption[] all = Object.FindObjectsByType<BaseMenuBuildingUpgradeOption>(FindObjectsInactive.Include);
-            Assert.AreEqual(13, all.Length, "BaseMenuBootstrap adds Row 1 Boxes 3-6 and 7-9 and Row 2 Boxes 1-6 once each");
+            Assert.AreEqual(14, all.Length, "BaseMenuBootstrap adds Row 1 Boxes 3-6 and 7-9 and Row 2 Boxes 1-7 once each");
             BaseMenuBuildingUpgradeOption[] paired = all.Where(x => BuildingUpgradeRules.IsPairedInstallation(x.BuildingType)).ToArray();
             Assert.AreEqual(3, paired.Length, "Row 2 Boxes 4-6");
             int pairedColumn = 3;
@@ -132,7 +132,7 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.AreSame(_view.GetSlot(1, row2Column++), o2.Cell, t + ": Row 2 cell");
             }
             BaseMenuBuildingUpgradeOption[] options = all.Where(x => x.Mode == BuildingUpgradeMode.SingleLevel && !BuildingUpgradeRules.IsConstructible(x.BuildingType) &&
-                                                                     !BuildingUpgradeRules.IsPairedInstallation(x.BuildingType)).ToArray();
+                                                                     !BuildingUpgradeRules.IsGroupInstallation(x.BuildingType)).ToArray();
             BaseMenuBuildingUpgradeOption[] maxOptions = all.Where(x => x.Mode == BuildingUpgradeMode.Max).ToArray();
             Assert.AreEqual(4, options.Length, "Boxes 3-6");
             Assert.AreEqual(3, maxOptions.Length, "Boxes 7-9");

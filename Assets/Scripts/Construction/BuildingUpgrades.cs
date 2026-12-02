@@ -57,8 +57,8 @@ public static class BuildingUpgrades
     /// </summary>
     public static int CurrentLevel(BaseController controller, BuildingType type)
     {
-        // Row 2 Boxes 4-6: the pair's level (the lower side while the pair is inconsistent; see TryGetPairLevel).
-        if (BuildingUpgradeRules.IsPairedInstallation(type))
+        // Row 2 Boxes 4-7: the group's level (the lowest installation while the group is inconsistent; see TryGetPairLevel).
+        if (BuildingUpgradeRules.IsGroupInstallation(type))
         {
             TryGetPairLevel(controller, type, out int pairLevel);
             return pairLevel;
@@ -106,8 +106,8 @@ public static class BuildingUpgrades
     public static BuildingUpgradeQuote Evaluate(BaseController controller, BuildingType type, BuildingDefinition definition,
         ResourceManager resources)
     {
-        // Row 2 Boxes 4-6 have their own paired path; every other building continues below unchanged.
-        if (BuildingUpgradeRules.IsPairedInstallation(type)) return EvaluatePair(controller, type, definition, resources);
+        // Row 2 Boxes 4-7 have their own group path; every other building continues below unchanged.
+        if (BuildingUpgradeRules.IsGroupInstallation(type)) return EvaluatePair(controller, type, definition, resources);
 
         var quote = new BuildingUpgradeQuote
         {
@@ -196,7 +196,7 @@ public static class BuildingUpgrades
         ResourceManager resources, int expectedCurrentLevel = 0)
     {
         // Row 2 Boxes 4-6 have their own paired transaction; every other building continues below unchanged.
-        if (BuildingUpgradeRules.IsPairedInstallation(type)) return TryUpgradePair(controller, type, definition, resources, expectedCurrentLevel);
+        if (BuildingUpgradeRules.IsGroupInstallation(type)) return TryUpgradePair(controller, type, definition, resources, expectedCurrentLevel);
 
         BuildingUpgradeQuote quote = Evaluate(controller, type, definition, resources);
         if (quote.status == BuildingUpgradeResult.InvalidBase || quote.status == BuildingUpgradeResult.NotUpgradable ||
@@ -376,7 +376,7 @@ public static class BuildingUpgrades
     /// </summary>
     public static bool IsModelInSync(BaseController controller, BuildingType type)
     {
-        if (BuildingUpgradeRules.IsPairedInstallation(type)) return IsPairInSync(controller, type);
+        if (BuildingUpgradeRules.IsGroupInstallation(type)) return IsPairInSync(controller, type);
 
         BuildingSlot slot = FindSlot(controller, type);
         if (slot == null) return false;
@@ -617,7 +617,7 @@ public static class BuildingUpgrades
             Debug.LogError($"MAX upgrade refund of {gold} Gold FAILED.", context);
     }
 
-    // ------------------------------------------------------------------ Row 2 Boxes 4-6: paired wall installations
+    // ------------------------------------------------------------------ Row 2 Boxes 4-7: group installations (paired wall installations, Repair Cranes)
 
     /// <summary>
     /// Test hook: makes the model placement of pair slot index n (0 = right, 1 = left) fail once (the second-side
@@ -627,12 +627,14 @@ public static class BuildingUpgrades
 
     /// <summary>
     /// The building's slots on the base in a fixed order: for a paired installation the right then the left wall slot
-    /// (WallInstallationLayout slot ids); for every other building its single slot (FindSlot). Missing slots are left out.
+    /// (WallInstallationLayout slot ids); for the Repair Cranes the right, the left and (Naval / Rail) the service crane slot
+    /// of the base type's RepairCraneLayout entry; for every other building its single slot (FindSlot). Missing slots are
+    /// left out.
     /// </summary>
     public static List<BuildingSlot> FindSlots(BaseController controller, BuildingType type)
     {
-        var result = new List<BuildingSlot>(2);
-        if (!BuildingUpgradeRules.IsPairedInstallation(type))
+        var result = new List<BuildingSlot>(3);
+        if (!BuildingUpgradeRules.IsGroupInstallation(type))
         {
             BuildingSlot single = FindSlot(controller, type);
             if (single != null) result.Add(single);
@@ -641,6 +643,19 @@ public static class BuildingUpgrades
 
         BaseBuildingState state = controller != null ? controller.GetComponent<BaseBuildingState>() : null;
         if (state == null) return result;
+        if (type == BuildingType.RepairCrane)
+        {
+            RepairCraneLayout.Entry entry = CraneEntry(controller);
+            if (entry == null) return result;
+            foreach (RepairCraneLayout.Position p in entry.Positions())
+            {
+                BuildingSlot slot = state.FindSlot(p.slotId);
+                if (slot != null && slot.Accepts(type)) result.Add(slot);
+            }
+
+            return result;
+        }
+
         foreach (bool right in new[] { true, false })
         {
             BuildingSlot slot = state.FindSlot(WallInstallationLayout.SlotId(type, right));
@@ -650,6 +665,42 @@ public static class BuildingUpgrades
         return result;
     }
 
+    /// <summary>
+    /// Installations one purchase of <paramref name="type"/> sets on this base: 2 for a paired wall installation; for the
+    /// Repair Cranes 2, or 3 on a Naval / Rail base (0 when the base type has no RepairCraneLayout entry); 1 otherwise.
+    /// </summary>
+    public static int ExpectedSlotCount(BaseController controller, BuildingType type)
+    {
+        if (type == BuildingType.RepairCrane)
+        {
+            RepairCraneLayout.Entry entry = CraneEntry(controller);
+            return entry != null ? entry.CraneCount : 0;
+        }
+
+        return BuildingUpgradeRules.SlotsPerBase(type);
+    }
+
+    /// <summary>The base type's Repair Crane layout entry (project ConstructionSettings), or null.</summary>
+    public static RepairCraneLayout.Entry CraneEntry(BaseController controller)
+    {
+        ConstructionSettings settings = ConstructionSettings.Load();
+        RepairCraneLayout layout = settings != null ? settings.RepairCraneLayout : null;
+        BaseFoundation foundation = controller != null ? controller.GetComponent<BaseFoundation>() : null;
+        return layout != null && foundation != null ? layout.ForBaseType(foundation.BaseType) : null;
+    }
+
+    /// <summary>The frozen layout position of one Repair Crane slot of this base.</summary>
+    public static bool TryGetCranePosition(BaseController controller, BuildingSlot slot, out RepairCraneLayout.Position position)
+    {
+        position = default;
+        RepairCraneLayout.Entry entry = CraneEntry(controller);
+        return entry != null && slot != null && entry.TryGet(slot.SlotId, out position);
+    }
+
+    /// <summary>True when the slot has its frozen layout position (wall layout for Boxes 4-6, crane layout for Box 7).</summary>
+    private static bool HasFrozenPosition(BaseController controller, BuildingSlot slot, BuildingType type) =>
+        type == BuildingType.RepairCrane ? TryGetCranePosition(controller, slot, out _) : TryGetWallPosition(controller, slot, out _);
+
     /// <summary>Level of one installation: its model's level, 0 for an empty slot, -1 for a slot held by another type.</summary>
     private static int InstallationLevel(BuildingSlot slot, BuildingType type)
     {
@@ -658,17 +709,26 @@ public static class BuildingUpgrades
     }
 
     /// <summary>
-    /// The pair's level: true when both installations exist and stand at the same level (both empty = level 0). False
-    /// when a slot is missing or the two sides differ (PairMismatch); <paramref name="level"/> is then the lower side.
+    /// The group's level: true when every installation of the group exists and all stand at the same level (all empty =
+    /// level 0). False when a slot is missing or the installations differ (PairMismatch); <paramref name="level"/> is then
+    /// the lowest one. Pairs (Boxes 4-6) have 2 installations, Repair Cranes 2 or 3 (ExpectedSlotCount).
     /// </summary>
     public static bool TryGetPairLevel(BaseController controller, BuildingType type, out int level)
     {
         level = BuildingUpgradeRules.NotBuiltLevel;
         List<BuildingSlot> slots = FindSlots(controller, type);
-        if (slots.Count != BuildingUpgradeRules.InstallationsPerBase) return false;
-        int right = InstallationLevel(slots[0], type), left = InstallationLevel(slots[1], type);
-        level = Math.Max(BuildingUpgradeRules.NotBuiltLevel, Math.Min(right, left));
-        return right == left && right >= 0;
+        int expected = ExpectedSlotCount(controller, type);
+        if (expected <= 0 || slots.Count != expected) return false;
+        int min = int.MaxValue, max = int.MinValue;
+        foreach (BuildingSlot slot in slots)
+        {
+            int l = InstallationLevel(slot, type);
+            min = Math.Min(min, l);
+            max = Math.Max(max, l);
+        }
+
+        level = Math.Max(BuildingUpgradeRules.NotBuiltLevel, min);
+        return min == max && min >= 0;
     }
 
     /// <summary>The frozen layout position of one wall slot of this base (plinth data), from the project ConstructionSettings.</summary>
@@ -716,7 +776,15 @@ public static class BuildingUpgrades
 
         if (controller == null) { quote.status = BuildingUpgradeResult.InvalidBase; return quote; }
         List<BuildingSlot> slots = FindSlots(controller, type);
-        if (slots.Count != BuildingUpgradeRules.InstallationsPerBase || !slots.TrueForAll(s => TryGetWallPosition(controller, s, out _)))
+        int expected = ExpectedSlotCount(controller, type);
+        quote.installationCount = expected;
+        if (type == BuildingType.RepairCrane)
+        {
+            RepairCraneLayout.Entry entry = CraneEntry(controller);
+            quote.repairService = entry != null ? entry.service : RepairServiceKind.None;
+        }
+
+        if (expected <= 0 || slots.Count != expected || !slots.TrueForAll(s => HasFrozenPosition(controller, s, type)))
         {
             quote.status = BuildingUpgradeResult.NotInitialised;
             return quote;
@@ -815,7 +883,10 @@ public static class BuildingUpgrades
                 string error = null;
                 bool ok = TryBeginSetModel(slots[i], type, definition, quote.nextLevel, out PendingReplacement step, out error);
                 if (ok) pending.Add(step);
-                if (ok && TryGetWallPosition(controller, slots[i], out WallInstallationLayout.Position position) && position.HasPlinth)
+                // Box 7: seat each new crane on the terrain / foundation, or on the water (Naval dock crane).
+                if (ok && type == BuildingType.RepairCrane && TryGetCranePosition(controller, slots[i], out RepairCraneLayout.Position crane))
+                    RepairCraneSeating.Seat(controller, slots[i], crane);
+                if (ok && type != BuildingType.RepairCrane && TryGetWallPosition(controller, slots[i], out WallInstallationLayout.Position position) && position.HasPlinth)
                 {
                     if (wallMaterial == null) wallMaterial = WallInstallationPlinth.FindWallMaterial(controller.transform);
                     GameObject plinth = WallInstallationPlinth.Ensure(slots[i], position, wallMaterial, out bool created);
@@ -870,13 +941,14 @@ public static class BuildingUpgrades
     private static bool IsPairInSync(BaseController controller, BuildingType type)
     {
         List<BuildingSlot> slots = FindSlots(controller, type);
-        if (slots.Count != BuildingUpgradeRules.InstallationsPerBase || !TryGetPairLevel(controller, type, out int level)) return false;
+        if (slots.Count != ExpectedSlotCount(controller, type) || !TryGetPairLevel(controller, type, out int level)) return false;
         foreach (BuildingSlot slot in slots)
         {
             if (slot.GetComponentsInChildren<BuildingInstance>(true).Length > (slot.IsOccupied ? 1 : 0)) return false;
             int plinths = 0;
             foreach (Transform child in slot.transform) if (child.name == WallInstallationPlinth.ObjectName) plinths++;
-            bool needsPlinth = TryGetWallPosition(controller, slot, out WallInstallationLayout.Position position) && position.HasPlinth;
+            bool needsPlinth = type != BuildingType.RepairCrane &&
+                               TryGetWallPosition(controller, slot, out WallInstallationLayout.Position position) && position.HasPlinth;
             if (level == BuildingUpgradeRules.NotBuiltLevel)
             {
                 if (slot.IsOccupied || plinths > (needsPlinth ? 1 : 0)) return false;

@@ -91,9 +91,15 @@ public sealed class BuildingUpgradeOptionConfig : ScriptableObject
             case BuildingType.JammerTower: return "IronveilJammerTowerUpgradeOption";
             case BuildingType.SightTower: return "IronveilSightTowerUpgradeOption";
             case BuildingType.Detector: return "IronveilDetectorUpgradeOption";
+            // Row 2, Box 7 (Repair Cranes).
+            case BuildingType.RepairCrane: return "IronveilRepairCraneUpgradeOption";
             default: return null;
         }
     }
+
+    [Tooltip("Row 2 Box 7: the cell shows the NEXT purchasable level's artwork (L1 while not built, L2 after L1, the maximum " +
+             "level's artwork with the MAX badge once fully upgraded) instead of the current level. Off for every other option.")]
+    public bool cellShowsNextLevel;
 
     /// <summary>Artwork registered for an exact level, or null.</summary>
     public Sprite ArtworkForLevel(int level)
@@ -127,6 +133,7 @@ public sealed class BuildingUpgradeOptionConfig : ScriptableObject
     /// </summary>
     public Sprite CellArtwork(int currentLevel) =>
         IsMax ? ArtworkForLevel(BuildingUpgradeRules.MaxLevel(buildingType))
+              : cellShowsNextLevel ? PreviewArtwork(currentLevel)
               : ArtworkForLevel(Mathf.Max(1, BuildingUpgradeRules.Sanitize(buildingType, currentLevel)));
 
     /// <summary>Hover preview: the NEXT level, or the maximum level when fully upgraded (MAX options: always the maximum level).</summary>
