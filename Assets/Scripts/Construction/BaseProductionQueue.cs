@@ -4,7 +4,7 @@ using Ironveil.Economy;
 using UnityEngine;
 
 /// <summary>
-/// Row 1 Box 10: the production queue of ONE base, on the base root next to BaseFlakConstruction (added on demand by
+/// The UNIVERSAL production queue of ONE base (Flaks and troops, 2026-12-03; first built as the Row 1 Box 10 Flak queue), on the base root next to BaseFlakConstruction (added on demand by
 /// ProductionQueueManager). Holds only state: the ordered orders, the Box 10 unit currently in production, the
 /// fee-paid tranches, the manual pause flag and the last automatic pause. ProductionQueueManager owns every rule and
 /// every resource operation; this component just drives ProductionQueueManager.Process from Update, immediately after a
@@ -23,6 +23,8 @@ public sealed class BaseProductionQueue : MonoBehaviour
     [SerializeField] private int activeOrderId;
     [SerializeField] private string activeToken;
     [SerializeField] private int activeUnitNumber;
+    [SerializeField] private ProductionType activeType;
+    [SerializeField] private long activations;
     [SerializeField] private bool manuallyPaused;
 
     private bool dirty = true;
@@ -46,6 +48,13 @@ public sealed class BaseProductionQueue : MonoBehaviour
     /// <summary>Unit number in production (the Flak number), 0 when none.</summary>
     public int ActiveUnitNumber => activeUnitNumber;
     public bool HasActive => !string.IsNullOrEmpty(activeToken);
+    /// <summary>Type of the unit in production (meaningful while <see cref="HasActive"/>).</summary>
+    public ProductionType ActiveType => activeType;
+    /// <summary>
+    /// Unique identity of THIS activation (the executor token can repeat: a Flak started after a cancel may reuse the
+    /// freed position). Cancel requests carry it, so a repeated or stale confirm can never cancel the next item.
+    /// </summary>
+    public string ActiveCancelToken => HasActive ? activeToken + "@" + activations : null;
 
     /// <summary>Display state from the last processing step.</summary>
     public ProductionQueueState State { get; internal set; } = ProductionQueueState.Empty;
@@ -58,15 +67,36 @@ public sealed class BaseProductionQueue : MonoBehaviour
     /// <summary>Most recent production failure reported by the existing system, or null.</summary>
     public string LastFailure { get; internal set; }
 
-    /// <summary>Units counted against the 300 limit: every unstarted unit plus the Box 10 unit in production.</summary>
+    /// <summary>
+    /// Units counted against the 300 limit: every unstarted FLAK plus the Flak in production. Troops never count
+    /// (no troop queue limit).
+    /// </summary>
     public int UsedUnits
     {
         get
         {
-            int used = HasActive ? 1 : 0;
-            for (int i = 0; i < orders.Count; i++) used += orders[i].remaining;
+            int used = HasActive && activeType == ProductionType.Flak ? 1 : 0;
+            for (int i = 0; i < orders.Count; i++) if (orders[i].type == ProductionType.Flak) used += orders[i].remaining;
             return used;
         }
+    }
+
+    /// <summary>Unstarted troops of every troop order (or of <paramref name="unit"/> only).</summary>
+    public int PendingTroops(UnitDefinition unit = null)
+    {
+        int n = 0;
+        for (int i = 0; i < orders.Count; i++)
+            if (orders[i].type == ProductionType.Troop && (unit == null || orders[i].unit == unit)) n += orders[i].remaining;
+        return n;
+    }
+
+    /// <summary>Full production time of every unstarted troop.</summary>
+    public double PendingTroopSeconds()
+    {
+        double t = 0.0;
+        for (int i = 0; i < orders.Count; i++)
+            if (orders[i].type == ProductionType.Troop && orders[i].unit != null) t += orders[i].unit.productionSeconds * orders[i].remaining;
+        return t;
     }
 
     public int FreeUnits => Math.Max(0, ProductionQueueRules.MaxUnits - UsedUnits);
@@ -79,9 +109,10 @@ public sealed class BaseProductionQueue : MonoBehaviour
 
     // ------------------------------------------------------------------ state changes (manager only)
 
-    internal ProductionOrder AppendOrder(ProductionType type, int quantity, long fee)
+    internal ProductionOrder AppendOrder(ProductionType type, int quantity, long fee, UnitDefinition unit = null, List<UnitCost> paidPerUnit = null)
     {
-        var order = new ProductionOrder { id = nextOrderId++, type = type, requested = quantity, remaining = quantity };
+        var order = new ProductionOrder { id = nextOrderId++, type = type, requested = quantity, remaining = quantity, unit = unit };
+        if (paidPerUnit != null) order.paidPerUnit.AddRange(paidPerUnit);
         order.tranches.Add(new FeeTranche(quantity, fee));
         orders.Add(order);
         return order;
@@ -89,11 +120,13 @@ public sealed class BaseProductionQueue : MonoBehaviour
 
     internal void RemoveOrder(ProductionOrder order) => orders.Remove(order);
 
-    internal void SetActive(int orderId, string token, int unitNumber)
+    internal void SetActive(int orderId, string token, int unitNumber, ProductionType type = ProductionType.Flak)
     {
         activeOrderId = orderId;
         activeToken = token;
+        if (!string.IsNullOrEmpty(token)) activations++;
         activeUnitNumber = unitNumber;
+        activeType = type;
     }
 
     internal void ClearActive() => SetActive(0, null, 0);
@@ -120,6 +153,8 @@ public sealed class BaseProductionQueue : MonoBehaviour
     {
         if (subscribed) return;
         BaseFlakConstruction.Changed += OnConstructionChanged;
+        BaseUnitProduction.Changed += OnTroopLineChanged;
+        TroopGroups.Changed += OnGroupsChanged; // a freed group slot lets a waiting troop start
         BaseFlakDefence.Changed += OnDefenceChanged;
         BaseController.OwnerChanged += OnOwnerChanged;
         subscribed = true;
@@ -131,6 +166,8 @@ public sealed class BaseProductionQueue : MonoBehaviour
         if (subscribed)
         {
             BaseFlakConstruction.Changed -= OnConstructionChanged;
+            BaseUnitProduction.Changed -= OnTroopLineChanged;
+            TroopGroups.Changed -= OnGroupsChanged;
             BaseFlakDefence.Changed -= OnDefenceChanged;
             BaseController.OwnerChanged -= OnOwnerChanged;
             subscribed = false;
@@ -178,6 +215,8 @@ public sealed class BaseProductionQueue : MonoBehaviour
     private void OnCapacityChanged(ResourceCapacityChange change) => dirty = true;
     private void OnLedgerReset() => dirty = true;
     private void OnConstructionChanged(BaseFlakConstruction queue) { if (queue != null && queue.gameObject == gameObject) dirty = true; }
+    private void OnTroopLineChanged(BaseUnitProduction line) { if (line != null && line.gameObject == gameObject) dirty = true; }
+    private void OnGroupsChanged() => dirty = true;
     private void OnDefenceChanged(BaseFlakDefence defence) { if (defence != null && defence.gameObject == gameObject) dirty = true; }
 
     private void OnOwnerChanged(BaseController controller, string from, string to)

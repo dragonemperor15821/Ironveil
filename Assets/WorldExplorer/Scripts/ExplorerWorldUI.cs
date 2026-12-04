@@ -13,6 +13,18 @@ using UnityEngine.UI;
 ///    WorldGenerationPrototype.GenerationProgress (real chunk-row progress); later steps report no
 ///    progress, so they show phase text and an indeterminate bar, never a percentage.
 ///
+/// Refinement phase 2 (2026-12-02): the top-left information panel and the bottom-left controls card are no longer
+/// shown during gameplay (showInformationPanels, off by default). They are still built, so New World / Share World,
+/// their state handling and every public rectangle keep working for code and tests; the camera controls themselves
+/// live in ExplorerCameraController and are unaffected. The top-centre indicator moves below the resource HUD, which
+/// now starts at the left screen margin.
+///
+/// Task 2 fix (2026-12-03): New World and Share World must stay reachable in gameplay. While the information panel is
+/// hidden, the SAME two buttons and the status line (share result, fallback notice, errors) move into a compact
+/// "World Actions" bar just below the resource HUD at the top-left; the clipboard fallback link field opens below
+/// that bar. With the information panel shown they return to it. Their listeners (manager.NewWorld / ShareWorld, i.e.
+/// the WebGL share path) are never rebuilt or duplicated.
+///
 /// Built at runtime with uGUI and the built-in font (no extra assets). Layout units are CSS pixels at
 /// scale 1; the whole canvas scales with the device pixel ratio and shrinks for small canvases.
 /// Per-frame work is limited to the loading cover, the indicator animation and a cheap size check.
@@ -44,6 +56,10 @@ public sealed class ExplorerWorldUI : MonoBehaviour
     private static readonly Color ErrorColor = new Color(0.93f, 0.52f, 0.47f, 1f);
     private static readonly Color CoverColor = new Color(0.055f, 0.06f, 0.067f, 1f);
 
+    [Tooltip("Show the IRONVEIL WORLD EXPLORER information panel (seed, size, New World, Share World) and the controls card. " +
+             "Off by default since refinement phase 2: they are built but hidden.")]
+    [SerializeField] private bool showInformationPanels = false;
+
     private ExplorerWorldManager manager;
     private Font font;
     private Canvas canvas;
@@ -54,6 +70,14 @@ public sealed class ExplorerWorldUI : MonoBehaviour
 
     // Main panel.
     private RectTransform panel;
+    private float panelButtonsY;
+
+    // World Actions bar (New World / Share World while the information panel is hidden).
+    private RectTransform actionsBar;
+    private float actionsTop = Margin;
+    private float actionsHeight;
+    private const float ActionsWidth = PanelWidth;
+    private const float ActionsPad = 10f;
     private Text seedValue;
     private Text statusText;
     private Button newWorldButton, shareButton;
@@ -91,12 +115,73 @@ public sealed class ExplorerWorldUI : MonoBehaviour
     public RectTransform ControlsRect => controlsCard;
     public bool ControlsExpanded => controlsExpanded;
 
+    /// <summary>True when the information panel and the controls card are shown (off by default).</summary>
+    public bool InformationPanelsVisible => showInformationPanels;
+
+    /// <summary>The top-centre New World indicator (for layout checks).</summary>
+    public RectTransform IndicatorRect => indicator;
+
+    /// <summary>The World Actions bar holding New World / Share World while the information panel is hidden.</summary>
+    public RectTransform ActionsRect => actionsBar;
+
+    /// <summary>
+    /// TEST HOOK (like BaseMenuView.ScreenSizeOverride and ResourceHud.ViewportOverride): lays the UI out for this
+    /// screen size and DPI instead of the real screen, so layouts can be verified at 1920x1080, 2560x1440, 1366x768
+    /// in batch mode (640x480). Null = the real screen.
+    /// </summary>
+    public Vector2? ScreenSizeOverride { get; set; }
+    public float? DpiOverride { get; set; }
+    private Vector2 ScreenSize => ScreenSizeOverride ?? new Vector2(Screen.width, Screen.height);
+    private float ScreenDpi => DpiOverride ?? Screen.dpi;
+
+    /// <summary>The status line under the New World / Share World buttons (share result, errors).</summary>
+    public Text StatusText => statusText;
+
+    /// <summary>The New World / Share World buttons (wherever they are shown).</summary>
+    public Button NewWorldButton => newWorldButton;
+    public Button ShareButton => shareButton;
+
+    /// <summary>Shows or hides the information panel and the controls card (tests / tooling).</summary>
+    public void SetInformationPanelsVisible(bool visible)
+    {
+        showInformationPanels = visible;
+        ApplyPanelVisibility();
+        UpdateFallbackPosition();
+    }
+
+    private void ApplyPanelVisibility()
+    {
+        if (panel != null && panel.gameObject.activeSelf != showInformationPanels) panel.gameObject.SetActive(showInformationPanels);
+        if (controlsCard != null && controlsCard.gameObject.activeSelf != showInformationPanels) controlsCard.gameObject.SetActive(showInformationPanels);
+        if (actionsBar != null && actionsBar.gameObject.activeSelf == showInformationPanels) actionsBar.gameObject.SetActive(!showInformationPanels);
+        HostActions();
+    }
+
+    /// <summary>Puts the New World / Share World buttons and the status line in the visible container.</summary>
+    private void HostActions()
+    {
+        if (newWorldButton == null || panel == null || actionsBar == null) return;
+        RectTransform host = showInformationPanels ? panel : actionsBar;
+        float pad = showInformationPanels ? Pad : ActionsPad;
+        float width = showInformationPanels ? PanelWidth : ActionsWidth;
+        float y = showInformationPanels ? panelButtonsY : ActionsPad;
+        float bw = (width - 2 * pad - 8f) * 0.5f;
+        foreach (Transform t in new Transform[] { newWorldButton.transform, shareButton.transform, statusText.transform })
+            if (t.parent != host) t.SetParent(host, false);
+        Place((RectTransform)newWorldButton.transform, pad, y, bw, 30f);
+        Place((RectTransform)shareButton.transform, pad + bw + 8f, y, bw, 30f);
+        statusTop = y + 38f;
+        Place(statusText.rectTransform, pad, statusTop, width - 2 * pad, 15f);
+        LayoutPanelHeight();
+    }
+
     private void Awake()
     {
         manager = GetComponent<ExplorerWorldManager>();
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         EnsureEventSystem();
         Build();
+        ApplyPanelVisibility();
         UpdateScale(true);
     }
 
@@ -115,21 +200,67 @@ public sealed class ExplorerWorldUI : MonoBehaviour
     {
         UpdateScale(false);
         if (cover.activeSelf) UpdateCover();
-        if (indicator.gameObject.activeSelf) UpdateIndicator();
+        if (indicator.gameObject.activeSelf) { PositionIndicator(); UpdateIndicator(); }
+        if (!showInformationPanels) PositionActions();
+    }
+
+    /// <summary>Top of the free space below the resource HUD (canvas units), or the top margin without a HUD.</summary>
+    private float BelowHudTop()
+    {
+        float top = Margin;
+        if (scaler != null && scaler.scaleFactor > 0f)
+        {
+            Ironveil.Economy.ResourceHud hud = Ironveil.Economy.ResourceHud.Instance;
+            if (hud != null && hud.Bar != null && hud.Bar.gameObject.activeInHierarchy)
+            {
+                Vector3[] corners = CornerBuffer;
+                hud.Bar.GetWorldCorners(corners); // overlay canvas: screen pixels
+                float bottomPx = Screen.height - Mathf.Min(corners[0].y, corners[3].y);
+                top = bottomPx / scaler.scaleFactor + 8f;
+            }
+        }
+
+        return top;
+    }
+
+    /// <summary>Keeps the World Actions bar just below the resource HUD at the left margin.</summary>
+    private void PositionActions()
+    {
+        if (actionsBar == null) return;
+        float top = BelowHudTop();
+        if (Mathf.Approximately(top, actionsTop) && actionsBar.anchoredPosition.x == Margin) return;
+        actionsTop = top;
+        actionsBar.anchoredPosition = new Vector2(Margin, -top);
+        UpdateFallbackPosition();
+    }
+
+    /// <summary>
+    /// With the panels hidden the resource HUD runs along the top-left edge, so the indicator sits just below it
+    /// (otherwise at the top margin, as before).
+    /// </summary>
+    private static readonly Vector3[] CornerBuffer = new Vector3[4];
+
+    private void PositionIndicator()
+    {
+        float top = showInformationPanels ? Margin : BelowHudTop();
+        Vector2 position = new Vector2(0f, -top);
+        if (indicator.anchoredPosition != position) indicator.anchoredPosition = position;
     }
 
     // ------------------------------------------------------------------ scaling
 
     private void UpdateScale(bool force)
     {
-        if (!force && Screen.width == lastScreenW && Screen.height == lastScreenH && Mathf.Approximately(Screen.dpi, lastDpi)) return;
-        lastScreenW = Screen.width; lastScreenH = Screen.height; lastDpi = Screen.dpi;
+        Vector2 screen = ScreenSize;
+        int screenW = Mathf.RoundToInt(screen.x), screenH = Mathf.RoundToInt(screen.y);
+        if (!force && screenW == lastScreenW && screenH == lastScreenH && Mathf.Approximately(ScreenDpi, lastDpi)) return;
+        lastScreenW = screenW; lastScreenH = screenH; lastDpi = ScreenDpi;
         dpiScale = lastDpi > 1f ? Mathf.Clamp(lastDpi / 96f, 0.5f, 4f) : 1f;
-        float cssW = Screen.width / dpiScale, cssH = Screen.height / dpiScale;
+        float cssW = screenW / dpiScale, cssH = screenH / dpiScale;
         float fit = Mathf.Clamp(Mathf.Min(cssW / ReferenceWidth, cssH / ReferenceHeight), 0.72f, 1f);
         scaler.scaleFactor = dpiScale * fit;
-        // Small canvases: fold the controls card away once so it never meets the main panel.
-        float available = Screen.height / scaler.scaleFactor;
+        // Small canvases: fold the controls card away once so it never meets the main panel (when shown).
+        float available = screenH / scaler.scaleFactor;
         bool tight = Margin + panelHeight + 12f + ControlsExpandedHeight() + Margin > available;
         if (tight && controlsExpanded && !controlsAutoCollapsed) { controlsAutoCollapsed = true; SetControlsExpanded(false); }
         UpdateFallbackPosition();
@@ -139,7 +270,9 @@ public sealed class ExplorerWorldUI : MonoBehaviour
     {
         if (manager == null || scaler == null) return;
         float cssPerUnit = scaler.scaleFactor / dpiScale;
-        manager.FallbackTopCssPx = Mathf.RoundToInt((Margin + panelHeight + 8f) * cssPerUnit);
+        // The clipboard fallback link field opens below whichever container holds the Share World button.
+        float top = showInformationPanels ? Margin + panelHeight + 8f : actionsTop + actionsHeight + 8f;
+        manager.FallbackTopCssPx = Mathf.RoundToInt(top * cssPerUnit);
         manager.FallbackLeftCssPx = Mathf.RoundToInt(Margin * cssPerUnit);
     }
 
@@ -165,6 +298,7 @@ public sealed class ExplorerWorldUI : MonoBehaviour
         root.AddComponent<GraphicRaycaster>();
 
         BuildPanel(root.transform);
+        BuildActions(root.transform);
         BuildControls(root.transform);
         BuildIndicator(root.transform);
         BuildCover(root.transform);
@@ -201,6 +335,7 @@ public sealed class ExplorerWorldUI : MonoBehaviour
         Place(note.rectTransform, Pad, y, PanelWidth - 2 * Pad, 14f);
         y += 22f;
 
+        panelButtonsY = y;
         float bw = (PanelWidth - 2 * Pad - 8f) * 0.5f;
         newWorldButton = MakeButton("New World Button", panel, "NEW WORLD", PrimaryButton, true, out newWorldLabel);
         Place((RectTransform)newWorldButton.transform, Pad, y, bw, 30f);
@@ -220,19 +355,53 @@ public sealed class ExplorerWorldUI : MonoBehaviour
 
     private float statusTop;
 
+    /// <summary>Sorting order of the World Actions bar: below the Base Management Menu (90), above the resource HUD (80).</summary>
+    public const int ActionsSortingOrder = 85;
+
+    private void BuildActions(Transform root)
+    {
+        actionsBar = Framed("World Actions", root, PanelColor);
+        Anchor(actionsBar, new Vector2(0f, 1f), new Vector2(Margin, -Margin));
+        actionsBar.sizeDelta = new Vector2(ActionsWidth, 70f);
+        // Own sorting layer BELOW the Base Management Menu (90) and above the resource HUD (80): an open base menu
+        // (its panel, the Box 10 window) covers the bar where they meet, for drawing AND clicks, instead of the bar
+        // stealing the menu's clicks (Box 10 TROOPS tab / troop Half Time, 2026-12-03). The rest of the Explorer UI
+        // (information panels, loading cover) keeps the canvas order 100.
+        Canvas own = actionsBar.gameObject.AddComponent<Canvas>();
+        own.overrideSorting = true;
+        own.sortingOrder = ActionsSortingOrder;
+        actionsBar.gameObject.AddComponent<GraphicRaycaster>();
+        actionsBar.gameObject.SetActive(false);
+    }
+
     private void LayoutPanelHeight()
     {
+        bool inPanel = statusText.transform.parent == panel;
+        float width = inPanel ? PanelWidth : ActionsWidth;
+        float pad = inPanel ? Pad : ActionsPad;
         float statusH = Mathf.Max(15f, statusText.preferredHeight);
-        statusText.rectTransform.sizeDelta = new Vector2(PanelWidth - 2 * Pad, statusH);
-        panelHeight = statusTop + statusH + Pad - 2f;
-        panel.sizeDelta = new Vector2(PanelWidth, panelHeight);
+        statusText.rectTransform.sizeDelta = new Vector2(width - 2 * pad, statusH);
+        if (inPanel)
+        {
+            panelHeight = statusTop + statusH + Pad - 2f;
+            panel.sizeDelta = new Vector2(PanelWidth, panelHeight);
+        }
+        else if (actionsBar != null)
+        {
+            actionsHeight = statusTop + statusH + ActionsPad - 2f;
+            actionsBar.sizeDelta = new Vector2(ActionsWidth, actionsHeight);
+        }
+
         UpdateFallbackPosition();
     }
 
     private static readonly string[,] ControlRows =
     {
         { "WASD / Arrows", "Move" },
-        { "Drag", "Pan" },
+        { "Right / middle drag", "Pan" },
+        { "Left drag", "Select troops" },
+        { "Double-click", "Select group" },
+        { "Right click", "Move troops" },
         { "Scroll", "Zoom to cursor" },
         { "Q / E", "Rotate" },
         { "R", "Reset view" },

@@ -10,9 +10,9 @@ using Object = UnityEngine.Object;
 namespace Ironveil.BaseMenu.Tests
 {
     /// <summary>
-    /// Box 10 UI polish: responsive docking at 1920x1080 / 1600x900 / 1280x720 / 1024x768 (with the real menu-panel
+    /// Box 10 UI: responsive docking at 1920x1080 / 1600x900 / 1280x720 / 1024x768 (with the real, enlarged menu-panel
     /// geometry from BaseMenuView and the skin), measured text fit in every state at every dock width, disabled styling,
-    /// stale feedback, the content-sized order list, the hover-panel row layout and the Box 10 cell strip.
+    /// stale feedback, the fixed-height simplified window, the hover-panel row layout and the Box 10 cell strip.
     /// </summary>
     public class ProductionQueueLayoutTests
     {
@@ -63,11 +63,7 @@ namespace Ironveil.BaseMenu.Tests
         }
 
         /// <summary>The menu panel exactly as BaseMenuView places it, for a base at <paramref name="anchor"/>.</summary>
-        private Rect NaturalPanel(Vector2 screen, Vector2 anchor)
-        {
-            Vector2 size = BaseMenuView.ComputePanelSize(screen, _skin.layout.Aspect, _skin.screenHeightFraction, _skin.maxScreenFraction, _skin.minHeightPixels);
-            return BaseMenuView.PlacePanel(screen, anchor, size, _skin.screenMarginPixels);
-        }
+        private Rect NaturalPanel(Vector2 screen, Vector2 anchor) => BaseMenuView.ComputeNaturalPanel(screen, anchor, _skin, _skin.layout.Aspect);
 
         /// <summary>The panel after BaseMenuView applies the window's reserved left space (same rule as the view).</summary>
         private Rect ShiftedPanel(Rect natural, Vector2 screen, float reserve)
@@ -100,8 +96,8 @@ namespace Ironveil.BaseMenu.Tests
             }
 
             Rect p1920 = NaturalPanel(Resolutions[0], Resolutions[0] * 0.5f);
-            Assert.IsTrue(BaseMenuProductionQueueWindow.ComputeDock(Resolutions[0], p1920).dockedRight, "1920x1080: side by side, panel untouched");
-            Assert.AreEqual(0f, BaseMenuProductionQueueWindow.ComputeDock(Resolutions[0], p1920).reserveLeft);
+            Assert.AreEqual(BaseMenuProductionQueueWindow.FullWidth, BaseMenuProductionQueueWindow.ComputeDock(Resolutions[0], p1920).width,
+                "1920x1080: full-width window beside the enlarged menu");
             BaseMenuProductionQueueWindow.Dock d1024 = BaseMenuProductionQueueWindow.ComputeDock(Resolutions[3], NaturalPanel(Resolutions[3], Resolutions[3] * 0.5f));
             Assert.IsTrue(d1024.compact, "1024x768: compact window");
             Assert.Less(d1024.width, BaseMenuProductionQueueWindow.FullWidth);
@@ -156,10 +152,12 @@ namespace Ironveil.BaseMenu.Tests
                         ProductionQueueManager.AddOrder(b, ProductionType.Flak, 30, _resources);
                     }
 
+                    w.SetQuantity(250);
                     w.Refresh(null, screen, panel);
                     AssertNoClippedText(w, res + " active + waiting");
-                    StringAssert.Contains("+ 1 building", w.Rows[0].label.text);
-                    StringAssert.EndsWith("built)", w.Rows[0].label.text, "complete row information");
+                    StringAssert.StartsWith("BUILDING: Flak #3", w.ActiveText.text);
+                    StringAssert.StartsWith("Waiting in queue: 46 Flaks", w.QueuedText.text);
+                    Assert.IsFalse(string.IsNullOrEmpty(w.LimitText.text), "the 28-Flak warning is shown for an oversized selection");
 
                     ProductionQueueManager.Pause(b); w.Refresh(null, screen, panel);
                     AssertNoClippedText(w, res + " manually paused");
@@ -210,7 +208,7 @@ namespace Ironveil.BaseMenu.Tests
             try
             {
                 w.Open(enemy);
-                foreach (Button btn in new[] { w.AddButton, w.PauseButton, w.Minus50, w.Minus10, w.Minus1, w.Plus1, w.Plus10, w.Plus50, w.TroopTypeButton })
+                foreach (Button btn in new[] { w.AddButton, w.CancelButton, w.Minus1, w.Plus1 })
                 {
                     Assert.IsFalse(btn.interactable, btn.name);
                     Assert.AreEqual(BaseMenuProductionQueueWindow.DisabledButtonColor, btn.targetGraphic.color, btn.name + " dark fill");
@@ -222,8 +220,9 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.IsTrue(w.AddButton.interactable);
                 Assert.AreNotEqual(BaseMenuProductionQueueWindow.DisabledButtonColor, w.AddButton.targetGraphic.color, "enabled looks different");
                 Assert.IsTrue(w.AddButton.GetComponent<Outline>().enabled);
-                Assert.IsFalse(w.TroopTypeButton.interactable, "troops stay disabled");
-                Assert.AreEqual(BaseMenuProductionQueueWindow.DisabledButtonColor, w.TroopTypeButton.targetGraphic.color);
+                Assert.IsTrue(w.QuantitySlider.interactable, "the selection bar is usable on an owned base");
+                Assert.IsFalse(w.CancelButton.interactable, "nothing queued: nothing to cancel");
+                Assert.AreEqual(BaseMenuProductionQueueWindow.DisabledButtonColor, w.CancelButton.targetGraphic.color);
             }
             finally
             {
@@ -242,10 +241,10 @@ namespace Ironveil.BaseMenu.Tests
             {
                 w.Open(b);
                 w.AddButton.onClick.Invoke();
-                StringAssert.StartsWith("Order added", w.FeedbackText.text);
+                StringAssert.StartsWith("Queued 10 Flaks", w.FeedbackText.text);
                 ProductionQueueManager.Process(b); // starts running: the message still agrees
                 w.Refresh(null, new Vector2(1600, 900), NaturalPanel(new Vector2(1600, 900), new Vector2(800, 450)));
-                StringAssert.StartsWith("Order added", w.FeedbackText.text);
+                StringAssert.StartsWith("Queued 10 Flaks", w.FeedbackText.text);
 
                 _resources.TryGetBalance(ResourceType.Concrete, out long concrete);
                 _resources.TrySpend(ResourceType.Concrete, concrete);
@@ -261,10 +260,10 @@ namespace Ironveil.BaseMenu.Tests
             }
         }
 
-        // ------------------------------------------------------------ content-sized list
+        // ------------------------------------------------------------ fixed-height simplified window
 
         [Test]
-        public void OrderList_CompactWhenEmpty_GrowsWithOrders_ScrollsBeyondTheLimit()
+        public void Window_HeightDoesNotGrowWithOrders_FitsEveryScreen()
         {
             BaseController b = NewBase("BASE_TANK_001");
             ProductionQueueManager.Pause(b);
@@ -273,32 +272,24 @@ namespace Ironveil.BaseMenu.Tests
             {
                 Vector2 screen = new Vector2(1600, 900);
                 Rect panel = NaturalPanel(screen, screen * 0.5f);
+                ProductionQueueManager.AddOrder(b, ProductionType.Flak, 1, _resources);
                 w.Open(b); w.Refresh(null, screen, panel);
-                float empty = w.Root.sizeDelta.y;
-                Assert.IsTrue(w.EmptyText.gameObject.activeSelf, "empty-queue line");
-                Assert.IsFalse(w.ListViewport.gameObject.activeSelf);
-
-                ProductionQueueManager.AddOrder(b, ProductionType.Flak, 1, _resources);
-                w.Refresh(null, screen, panel);
                 float one = w.Root.sizeDelta.y;
-                ProductionQueueManager.AddOrder(b, ProductionType.Flak, 1, _resources);
+                for (int i = 0; i < 11; i++) ProductionQueueManager.AddOrder(b, ProductionType.Flak, 1, _resources);
                 w.Refresh(null, screen, panel);
-                float two = w.Root.sizeDelta.y;
-                Assert.Less(empty, one); Assert.Less(one, two, "grows with its content");
-
-                for (int i = 0; i < 10; i++) ProductionQueueManager.AddOrder(b, ProductionType.Flak, 1, _resources);
+                // Universal queue (2026-12-03): pending orders are listed, at most QueueRows rows, then one "+N more" line.
+                Assert.AreEqual("Waiting in queue: 12 Flaks", w.QueuedText.text);
+                float capped = w.Root.sizeDelta.y;
+                Assert.Greater(capped, one, "pending orders are listed");
+                for (int i = 0; i < 3; i++) ProductionQueueManager.AddOrder(b, ProductionType.Flak, 1, _resources); // stays under the 28-Flak warning
                 w.Refresh(null, screen, panel);
-                float many = w.Root.sizeDelta.y;
-                Assert.Greater(w.ListScroll.content.sizeDelta.y, w.ListViewport.rect.height + 1f, "12 orders exceed the visible list: it scrolls");
-                Assert.IsTrue(w.ListScroll.verticalScrollbar.gameObject.activeSelf, "scrollbar shown");
-                Assert.LessOrEqual(many, screen.y - 2f * BaseMenuProductionQueueWindow.ScreenMargin);
-                Assert.IsTrue(w.Rows.Take(12).All(r => r.root.gameObject.activeSelf), "every order has a row (reachable by scrolling)");
-
-                // Fixed elements keep their place whatever the list holds.
-                ProductionQueueManager.RemoveOrder(b, ProductionQueueManager.GetQueue(b).Orders[0].id, _resources);
-                Vector2 capacityPos = ((RectTransform)w.CapacityText.transform.parent).anchoredPosition;
-                w.Refresh(null, screen, panel);
-                Assert.AreEqual(capacityPos, ((RectTransform)w.CapacityText.transform.parent).anchoredPosition, "capacity bar stays put");
+                Assert.AreEqual(capped, w.Root.sizeDelta.y, 0.5f, "the list is capped: more orders never grow the window");
+                StringAssert.StartsWith("+10 more orders", w.QueueMoreText.text);
+                foreach (Vector2 s in Resolutions)
+                {
+                    w.Refresh(null, s, NaturalPanel(s, s * 0.5f));
+                    Assert.LessOrEqual(w.Root.sizeDelta.y, s.y - 2f * BaseMenuProductionQueueWindow.ScreenMargin, $"{s.x}x{s.y}");
+                }
             }
             finally
             {

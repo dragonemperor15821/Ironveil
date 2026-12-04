@@ -1,0 +1,450 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+/// <summary>
+/// Player selection and orders for units (RTS controls; follows the Base Management Menu's input conventions):
+///   - GROUPS ARE THE UNIT OF COMMAND (2026-12-03): a LEFT click (released within <see cref="DragThresholdPixels"/> of
+///     the press, like BasePointerGesture) on one of the player's Ready troops selects its whole troop GROUP (Shift
+///     adds); a troop without a group is selected on its own. A left click elsewhere clears the selection. A double
+///     click does the same as a click. A selected group shows ONE indicator (GroupSelectionIndicator: an outline round
+///     its members and its label) instead of a ring per vehicle;
+///   - a LEFT DRAG (beyond the threshold) draws a selection rectangle and selects the groups of every Ready player
+///     troop whose position lies inside it, of any type (Shift adds); enemy and neutral units are never selected. The camera no
+///     longer pans with the left button, and the Base Management Menu never opens during a drag (its gesture sees the
+///     drag), so the two do not compete;
+///   - a RIGHT click (same threshold, so a camera right-drag never issues an order) on the ground sends the selection
+///     there: ONE move order per group, which marches as a formation along one shared route (GroupMovement; blocks
+///     from GroupFormation); a short order behind the group reverses it into place; on a hostile unit it orders an
+///     attack (each vehicle engages individually);
+///   - presses that start over UI (the menu, the HUD, the World Actions bar) are ignored, by both buttons.
+/// Picking uses the units' trigger colliders; ground points come from the terrain colliders. Lives on the
+/// UnitSystemDriver host; input is read once per frame here, never per unit.
+/// </summary>
+[DisallowMultipleComponent]
+[AddComponentMenu("")]
+public sealed class UnitSelectionController : MonoBehaviour
+{
+    public const float DragThresholdPixels = 4f;
+
+    private static UnitSelectionController instance;
+    private static readonly RaycastHit[] hits = new RaycastHit[32];
+
+    private readonly List<GroundUnit> selected = new List<GroundUnit>(16);
+
+    private readonly List<GroupFormation.Assignment> plan = new List<GroupFormation.Assignment>(32);
+    private readonly List<TroopGroups.Group> selectedGroups = new List<TroopGroups.Group>(8);
+    private static readonly List<GroundUnit> scratch = new List<GroundUnit>(32);
+
+    private bool leftDown, rightDown, leftOverUI, rightOverUI, boxDragging;
+    private Vector2 leftPress, rightPress, pointer;
+
+    private Canvas boxCanvas;
+    private RectTransform boxRect;
+
+    /// <summary>Seconds of the former double-click group selection (a single click now selects the group).</summary>
+    public const float DoubleClickSeconds = 0.35f;
+
+    /// <summary>One frame of pointer input (live mouse in Update; tests pass synthetic samples to <see cref="ProcessPointer"/>).</summary>
+    public struct PointerSample
+    {
+        public Vector2 position;
+        public bool left;
+        public bool right;
+        public bool overUI;
+        public bool additive;
+    }
+
+    /// <summary>True while a left drag draws the selection rectangle.</summary>
+    public bool IsBoxSelecting => boxDragging;
+
+    /// <summary>The rectangle being dragged, in screen pixels (bottom-left origin); empty when not dragging.</summary>
+    public Rect SelectionBox => boxDragging ? ScreenRect(leftPress, pointer) : default;
+
+    /// <summary>The on-screen rectangle drawn while dragging (created on the first drag).</summary>
+    public RectTransform SelectionBoxVisual => boxRect;
+
+    /// <summary>TEST HOOK: when false, live mouse input is ignored (tests call the Handle* methods).</summary>
+    public static bool AutoInput = true;
+
+    public static UnitSelectionController Instance => instance;
+    public IReadOnlyList<GroundUnit> Selected => selected;
+
+    /// <summary>Raised after the selection changed.</summary>
+    public event Action<UnitSelectionController> SelectionChanged;
+    /// <summary>Raised for every accepted order: (unit, destination or target position).</summary>
+    public event Action<GroundUnit, Vector3> OrderIssued;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetForPlaySession()
+    {
+        instance = null;
+        AutoInput = true;
+    }
+
+    private void Awake()
+    {
+        if (instance != null && instance != this) { Destroy(this); return; }
+        instance = this;
+    }
+
+    private void OnDestroy()
+    {
+        if (instance == this) instance = null;
+    }
+
+    internal static void NotifyRemoved(GroundUnit unit)
+    {
+        if (instance == null || unit == null) return;
+        if (instance.selected.Remove(unit)) instance.SelectionChanged?.Invoke(instance);
+    }
+
+    private void Update()
+    {
+        if (!AutoInput) return;
+#if ENABLE_INPUT_SYSTEM
+        Mouse mouse = Mouse.current;
+        if (mouse == null) return;
+        ProcessPointer(Camera.main, new PointerSample
+        {
+            position = mouse.position.ReadValue(),
+            left = mouse.leftButton.isPressed,
+            right = mouse.rightButton.isPressed,
+            overUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(),
+            additive = Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed),
+        });
+#endif
+    }
+
+    /// <summary>
+    /// One frame of pointer input: left click / double click / drag box, right click order. Update feeds the live mouse;
+    /// play-mode tests feed synthetic frames, so they exercise exactly the gameplay input path (thresholds, UI exclusion,
+    /// the drawn rectangle).
+    /// </summary>
+    public void ProcessPointer(Camera cam, PointerSample sample)
+    {
+        pointer = sample.position;
+        float threshold2 = DragThresholdPixels * DragThresholdPixels;
+
+        if (sample.left && !leftDown) { leftPress = sample.position; leftOverUI = sample.overUI; boxDragging = false; }
+        if (sample.left && leftDown && !leftOverUI && !boxDragging && (sample.position - leftPress).sqrMagnitude >= threshold2)
+            boxDragging = true;
+        if (!sample.left && leftDown && !leftOverUI)
+        {
+            if (boxDragging) HandleBoxSelect(cam, leftPress, sample.position, sample.additive);
+            else if ((sample.position - leftPress).sqrMagnitude < threshold2) HandlePrimaryClick(cam, leftPress, sample.additive);
+        }
+
+        if (!sample.left) boxDragging = false;
+        UpdateBoxVisual();
+
+        if (sample.right && !rightDown) { rightPress = sample.position; rightOverUI = sample.overUI; }
+        if (!sample.right && rightDown && !rightOverUI && (sample.position - rightPress).sqrMagnitude < threshold2)
+            HandleSecondaryClick(cam, rightPress);
+        leftDown = sample.left;
+        rightDown = sample.right;
+    }
+
+    // ------------------------------------------------------------------ selection
+
+    /// <summary>
+    /// Left click at a screen position. Returns the unit clicked, or null (selection cleared unless additive). A troop
+    /// in a group selects its whole group (one logical selection); an ungrouped troop is selected alone.
+    /// </summary>
+    public GroundUnit HandlePrimaryClick(Camera cam, Vector2 screen, bool additive = false)
+    {
+        GroundUnit unit = Pick(cam, screen);
+        if (unit != null && unit.IsSelectable && unit.OwnerId == BaseController.PlayerOwnerId)
+        {
+            TroopGroups.Group group = TroopGroups.GroupOf(unit);
+            if (group != null)
+            {
+                SelectGroup(group, additive);
+                return unit;
+            }
+
+            if (!additive) ClearSelection(false);
+            Add(unit);
+            SelectionChanged?.Invoke(this);
+            return unit;
+        }
+
+        if (!additive && selected.Count > 0)
+        {
+            ClearSelection(true);
+        }
+
+        return null;
+    }
+
+    /// <summary>Selects <paramref name="unit"/>: its whole group when it has one, otherwise the unit alone.</summary>
+    public void Select(GroundUnit unit, bool additive = false)
+    {
+        if (unit == null || !unit.IsSelectable || unit.OwnerId != BaseController.PlayerOwnerId) return;
+        TroopGroups.Group group = TroopGroups.GroupOf(unit);
+        if (group != null) { SelectGroup(group, additive); return; }
+        if (!additive) ClearSelection(false);
+        Add(unit);
+        SelectionChanged?.Invoke(this);
+    }
+
+    /// <summary>The distinct groups in the selection, in group-number order (ungrouped troops are not listed).</summary>
+    public IReadOnlyList<TroopGroups.Group> SelectedGroups
+    {
+        get
+        {
+            selectedGroups.Clear();
+            for (int i = 0; i < selected.Count; i++)
+            {
+                TroopGroups.Group g = TroopGroups.GroupOf(selected[i]);
+                if (g != null && !selectedGroups.Contains(g)) selectedGroups.Add(g);
+            }
+
+            selectedGroups.Sort((a, b) => a.Number.CompareTo(b.Number));
+            return selectedGroups;
+        }
+    }
+
+    /// <summary>Selects every Ready member of <paramref name="group"/> (Shift adds to the selection).</summary>
+    public void SelectGroup(TroopGroups.Group group, bool additive = false)
+    {
+        if (group == null) return;
+        if (!additive) ClearSelection(false);
+        for (int i = 0; i < group.Members.Count; i++)
+        {
+            GroundUnit u = group.Members[i];
+            if (u != null && u.IsSelectable && u.OwnerId == BaseController.PlayerOwnerId) Add(u);
+        }
+
+        SelectionChanged?.Invoke(this);
+    }
+
+    /// <summary>
+    /// Rectangle selection between two screen points: every Ready player troop whose position projects inside it (in
+    /// front of the camera), any type. Without Shift it replaces the selection (an empty rectangle clears it). Returns
+    /// how many units the rectangle selected.
+    /// </summary>
+    public int HandleBoxSelect(Camera cam, Vector2 a, Vector2 b, bool additive = false)
+    {
+        if (cam == null) return 0;
+        Rect box = ScreenRect(a, b);
+        scratch.Clear();
+        IReadOnlyList<GroundUnit> all = UnitRegistry.All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            GroundUnit u = all[i];
+            if (u == null || !u.IsSelectable || u.OwnerId != BaseController.PlayerOwnerId) continue;
+            Vector3 sp = cam.WorldToScreenPoint(u.transform.position);
+            if (sp.z > 0f && box.Contains(new Vector2(sp.x, sp.y))) scratch.Add(u);
+        }
+
+        if (!additive) ClearSelection(false);
+        int before = selected.Count;
+        for (int i = 0; i < scratch.Count; i++)
+        {
+            // A group is selected as a whole: every Ready member of a group touched by the rectangle.
+            TroopGroups.Group g = TroopGroups.GroupOf(scratch[i]);
+            if (g == null) { Add(scratch[i]); continue; }
+            for (int k = 0; k < g.Members.Count; k++)
+            {
+                GroundUnit m = g.Members[k];
+                if (m != null && m.IsSelectable && m.OwnerId == BaseController.PlayerOwnerId) Add(m);
+            }
+        }
+
+        int n = selected.Count - (additive ? before : 0);
+        scratch.Clear();
+        SelectionChanged?.Invoke(this);
+        return n;
+    }
+
+    private static Rect ScreenRect(Vector2 a, Vector2 b) => Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+
+    public void ClearSelection() => ClearSelection(true);
+
+    private void ClearSelection(bool notify)
+    {
+        for (int i = 0; i < selected.Count; i++) if (selected[i] != null) selected[i].SetSelected(false);
+        selected.Clear();
+        if (notify) SelectionChanged?.Invoke(this);
+    }
+
+    private void Add(GroundUnit unit)
+    {
+        if (selected.Contains(unit)) return;
+        selected.Add(unit);
+        // A grouped troop is shown by its group's single indicator; only an ungrouped troop draws its own ring.
+        unit.SetSelected(true, TroopGroups.GroupOf(unit) == null);
+        EnsureIndicator();
+    }
+
+    /// <summary>The group indicator drawn for this selection (created with the first selected troop).</summary>
+    public GroupSelectionIndicator Indicator { get; private set; }
+
+    private void EnsureIndicator()
+    {
+        if (Indicator != null) return;
+        Indicator = GetComponent<GroupSelectionIndicator>();
+        if (Indicator == null) Indicator = gameObject.AddComponent<GroupSelectionIndicator>();
+        Indicator.Bind(this);
+    }
+
+    // ------------------------------------------------------------------ orders
+
+    /// <summary>Right click: attack a hostile unit under the cursor, otherwise move to the ground point. True when an order was given.</summary>
+    public bool HandleSecondaryClick(Camera cam, Vector2 screen)
+    {
+        Prune();
+        if (selected.Count == 0 || cam == null) return false;
+        GroundUnit picked = Pick(cam, screen);
+        if (picked != null && UnitCombatRules.IsHostile(BaseController.PlayerOwnerId, picked.OwnerId))
+        {
+            bool any = false;
+            foreach (GroundUnit u in selected)
+                if (u.CommandAttack(picked)) { any = true; OrderIssued?.Invoke(u, picked.transform.position); }
+            return any;
+        }
+
+        return TryGroundPoint(cam, screen, out Vector3 point) && CommandMove(point);
+    }
+
+    /// <summary>
+    /// Sends the selection to <paramref name="destination"/>: GroupFormation lays out one block per troop group, side by
+    /// side across the direction of travel, and GroupMovement marches each group as ONE formation along one shared
+    /// route (a moving leader, fixed slots, the slowest member's pace). A short order behind the selection
+    /// (GroundMover.WantsReverse) instead backs every member straight into its slot, keeping the block's shape and
+    /// facing. The selection stays selected.
+    /// </summary>
+    public bool CommandMove(Vector3 destination)
+    {
+        Prune();
+        if (selected.Count == 0) return false;
+        GroupFormation.Plan(selected, destination, plan);
+        if (plan.Count == 0) return false;
+        bool any = false;
+        if (plan[0].reverse)
+        {
+            for (int i = 0; i < plan.Count; i++)
+            {
+                GroupFormation.Assignment a = plan[i];
+                if (!a.unit.CommandMove(a.position, a.maxSpeed, a.yaw, true)) continue;
+                any = true;
+                OrderIssued?.Invoke(a.unit, a.position);
+            }
+
+            return any;
+        }
+
+        if (GroupMovement.Begin(plan) == 0) return false;
+        for (int i = 0; i < plan.Count; i++)
+            if (GroupMovement.FormationOf(plan[i].unit) != null) OrderIssued?.Invoke(plan[i].unit, plan[i].position);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ selection rectangle (drawn while dragging)
+
+    private void UpdateBoxVisual()
+    {
+        if (!boxDragging)
+        {
+            if (boxCanvas != null && boxCanvas.gameObject.activeSelf) boxCanvas.gameObject.SetActive(false);
+            return;
+        }
+
+        if (boxCanvas == null) BuildBoxVisual();
+        if (!boxCanvas.gameObject.activeSelf) boxCanvas.gameObject.SetActive(true);
+        Rect r = ScreenRect(leftPress, pointer);
+        float scale = boxCanvas.scaleFactor > 0f ? boxCanvas.scaleFactor : 1f;
+        boxRect.anchoredPosition = r.position / scale;
+        boxRect.sizeDelta = r.size / scale;
+    }
+
+    private void BuildBoxVisual()
+    {
+        var root = new GameObject("Unit Selection Box", typeof(RectTransform));
+        root.transform.SetParent(transform, false);
+        root.layer = 5; // UI
+        boxCanvas = root.AddComponent<Canvas>();
+        boxCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        boxCanvas.sortingOrder = 400; // above the world, below menus' own popups is irrelevant: no raycasts
+        var rect = new GameObject("Box", typeof(RectTransform));
+        rect.transform.SetParent(root.transform, false);
+        rect.layer = 5;
+        boxRect = (RectTransform)rect.transform;
+        boxRect.anchorMin = boxRect.anchorMax = boxRect.pivot = Vector2.zero; // screen pixels from the bottom-left corner
+        Image fill = rect.AddComponent<Image>();
+        fill.color = new Color(0.35f, 1f, 0.45f, 0.12f);
+        fill.raycastTarget = false;
+        Edge(boxRect, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1.5f)); // bottom
+        Edge(boxRect, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1.5f)); // top
+        Edge(boxRect, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1.5f, 0f)); // left
+        Edge(boxRect, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1.5f, 0f)); // right
+        root.SetActive(false);
+    }
+
+    private static void Edge(RectTransform parent, Vector2 min, Vector2 max, Vector2 thickness)
+    {
+        var go = new GameObject("Edge", typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        go.layer = 5;
+        var r = (RectTransform)go.transform;
+        r.anchorMin = min; r.anchorMax = max; r.pivot = new Vector2(0.5f, 0.5f);
+        r.sizeDelta = thickness;
+        r.anchoredPosition = Vector2.zero;
+        Image img = go.AddComponent<Image>();
+        img.color = new Color(0.45f, 1f, 0.55f, 0.95f);
+        img.raycastTarget = false;
+    }
+
+    private void Prune()
+    {
+        for (int i = selected.Count - 1; i >= 0; i--)
+            if (selected[i] == null || !selected[i].IsSelectable) { if (selected[i] != null) selected[i].SetSelected(false); selected.RemoveAt(i); }
+    }
+
+    // ------------------------------------------------------------------ picking
+
+    /// <summary>The live unit under a screen position (nearest along the ray), or null.</summary>
+    public static GroundUnit Pick(Camera cam, Vector2 screen)
+    {
+        if (cam == null) return null;
+        Ray ray = cam.ScreenPointToRay(screen);
+        int n = Physics.RaycastNonAlloc(ray, hits, cam.farClipPlane, ~0, QueryTriggerInteraction.Collide);
+        GroundUnit best = null;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < n; i++)
+        {
+            GroundUnit u = hits[i].collider.GetComponentInParent<GroundUnit>();
+            if (u == null || !u.IsAlive || hits[i].distance >= bestDistance) continue;
+            best = u;
+            bestDistance = hits[i].distance;
+        }
+
+        return best;
+    }
+
+    /// <summary>The terrain point under a screen position (non-trigger, non-unit colliders), or false.</summary>
+    public static bool TryGroundPoint(Camera cam, Vector2 screen, out Vector3 point)
+    {
+        point = default;
+        if (cam == null) return false;
+        Ray ray = cam.ScreenPointToRay(screen);
+        int n = Physics.RaycastNonAlloc(ray, hits, cam.farClipPlane, ~0, QueryTriggerInteraction.Ignore);
+        float best = float.MaxValue;
+        bool found = false;
+        for (int i = 0; i < n; i++)
+        {
+            if (hits[i].distance >= best || hits[i].collider.GetComponentInParent<GroundUnit>() != null) continue;
+            best = hits[i].distance;
+            point = hits[i].point;
+            found = true;
+        }
+
+        return found;
+    }
+}

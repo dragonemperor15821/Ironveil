@@ -18,22 +18,26 @@ MonoBehaviour:
     - Tank
     family: 0
     service: 0
-    perimeterScale: 0.09
+    perimeterScale: 0.1125
     serviceScale: 0
     right:
       slotId: RepairCrane_R
-      localPosition: {x: 0.19, y: 0, z: 0.495}
-      yawDegrees: -69
-      localRotation: {x: 0, y: -0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: 0.5323, y: 0, z: 0.0571}
+      yawDegrees: 83.875
+      localRotation: {x: 0, y: 0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: 1
+      zoneFollowsWall: 1
     left:
       slotId: RepairCrane_L
-      localPosition: {x: -0.19, y: 0, z: 0.495}
-      yawDegrees: 69
-      localRotation: {x: 0, y: 0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: -0.5323, y: 0, z: 0.0571}
+      yawDegrees: -83.875
+      localRotation: {x: 0, y: -0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 1
     serviceCrane:
       slotId: 
       localPosition: {x: 0, y: 0, z: 0}
@@ -41,83 +45,101 @@ MonoBehaviour:
       localRotation: {x: 0, y: 0, z: 0, w: 0}
       reservedFootprint: {x: 0, y: 0}
       seat: 0
+      zoneDirection: 0
+      zoneFollowsWall: 0
   - layoutName: Naval
     baseTypes:
     - Naval
     family: 0
     service: 1
-    perimeterScale: 0.09
-    serviceScale: 0.11
+    perimeterScale: 0.1125
+    serviceScale: 0.1375
     right:
       slotId: RepairCrane_R
-      localPosition: {x: 0.19, y: 0, z: 0.495}
-      yawDegrees: -69
-      localRotation: {x: 0, y: -0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: 0.5323, y: 0, z: 0.0571}
+      yawDegrees: 83.875
+      localRotation: {x: 0, y: 0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: 1
+      zoneFollowsWall: 1
     left:
       slotId: RepairCrane_L
-      localPosition: {x: -0.19, y: 0, z: 0.495}
-      yawDegrees: 69
-      localRotation: {x: 0, y: 0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: -0.5323, y: 0, z: 0.0571}
+      yawDegrees: -83.875
+      localRotation: {x: 0, y: -0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 1
     serviceCrane:
       slotId: RepairCrane_Naval
-      localPosition: {x: 0.13, y: 0, z: 0.85}
+      localPosition: {x: 0.138, y: 0, z: 0.85}
       yawDegrees: -90
       localRotation: {x: 0, y: -0.7071068, z: 0, w: 0.7071068}
-      reservedFootprint: {x: 0.11, y: 0.06333}
+      reservedFootprint: {x: 0.1375, y: 0.07916}
       seat: 2
+      zoneDirection: 1
+      zoneFollowsWall: 0
   - layoutName: Rail
     baseTypes:
     - Rail
     family: 0
     service: 2
-    perimeterScale: 0.09
-    serviceScale: 0.11
+    perimeterScale: 0.1125
+    serviceScale: 0.1375
     right:
       slotId: RepairCrane_R
-      localPosition: {x: 0.19, y: 0, z: 0.495}
-      yawDegrees: -69
-      localRotation: {x: 0, y: -0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: 0.5323, y: 0, z: 0.0571}
+      yawDegrees: 83.875
+      localRotation: {x: 0, y: 0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: 1
+      zoneFollowsWall: 1
     left:
       slotId: RepairCrane_L
-      localPosition: {x: -0.19, y: 0, z: 0.495}
-      yawDegrees: 69
-      localRotation: {x: 0, y: 0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: -0.5323, y: 0, z: 0.0571}
+      yawDegrees: -83.875
+      localRotation: {x: 0, y: -0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 1
     serviceCrane:
       slotId: RepairCrane_Rail
-      localPosition: {x: -0.14, y: 0, z: 1.037}
+      localPosition: {x: -0.154, y: 0, z: 1.029}
       yawDegrees: 0
       localRotation: {x: 0, y: 0, z: 0, w: 1}
-      reservedFootprint: {x: 0.11, y: 0.06333}
+      reservedFootprint: {x: 0.1375, y: 0.07916}
       seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 0
   - layoutName: Heli
     baseTypes:
     - Heli
     family: 1
     service: 0
-    perimeterScale: 0.09
+    perimeterScale: 0.1125
     serviceScale: 0
     right:
       slotId: RepairCrane_R
-      localPosition: {x: 0.19, y: 0, z: 0.495}
-      yawDegrees: -69
-      localRotation: {x: 0, y: -0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: 0.5323, y: 0, z: 0.0571}
+      yawDegrees: 83.875
+      localRotation: {x: 0, y: 0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: 1
+      zoneFollowsWall: 1
     left:
       slotId: RepairCrane_L
-      localPosition: {x: -0.19, y: 0, z: 0.495}
-      yawDegrees: 69
-      localRotation: {x: 0, y: 0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: -0.5323, y: 0, z: 0.0571}
+      yawDegrees: -83.875
+      localRotation: {x: 0, y: -0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 1
     serviceCrane:
       slotId: 
       localPosition: {x: 0, y: 0, z: 0}
@@ -125,83 +147,101 @@ MonoBehaviour:
       localRotation: {x: 0, y: 0, z: 0, w: 0}
       reservedFootprint: {x: 0, y: 0}
       seat: 0
+      zoneDirection: 0
+      zoneFollowsWall: 0
   - layoutName: Heli Naval
     baseTypes:
     - Heli Naval
     family: 1
     service: 1
-    perimeterScale: 0.09
-    serviceScale: 0.11
+    perimeterScale: 0.1125
+    serviceScale: 0.1375
     right:
       slotId: RepairCrane_R
-      localPosition: {x: 0.19, y: 0, z: 0.495}
-      yawDegrees: -69
-      localRotation: {x: 0, y: -0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: 0.5323, y: 0, z: 0.0571}
+      yawDegrees: 83.875
+      localRotation: {x: 0, y: 0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: 1
+      zoneFollowsWall: 1
     left:
       slotId: RepairCrane_L
-      localPosition: {x: -0.19, y: 0, z: 0.495}
-      yawDegrees: 69
-      localRotation: {x: 0, y: 0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: -0.5323, y: 0, z: 0.0571}
+      yawDegrees: -83.875
+      localRotation: {x: 0, y: -0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 1
     serviceCrane:
       slotId: RepairCrane_Naval
-      localPosition: {x: 0.13, y: 0, z: 0.85}
+      localPosition: {x: 0.138, y: 0, z: 0.85}
       yawDegrees: -90
       localRotation: {x: 0, y: -0.7071068, z: 0, w: 0.7071068}
-      reservedFootprint: {x: 0.11, y: 0.06333}
+      reservedFootprint: {x: 0.1375, y: 0.07916}
       seat: 2
+      zoneDirection: 1
+      zoneFollowsWall: 0
   - layoutName: Heli Rail
     baseTypes:
     - Heli Rail
     family: 1
     service: 2
-    perimeterScale: 0.09
-    serviceScale: 0.11
+    perimeterScale: 0.1125
+    serviceScale: 0.1375
     right:
       slotId: RepairCrane_R
-      localPosition: {x: 0.19, y: 0, z: 0.495}
-      yawDegrees: -69
-      localRotation: {x: 0, y: -0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: 0.5323, y: 0, z: 0.0571}
+      yawDegrees: 83.875
+      localRotation: {x: 0, y: 0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: 1
+      zoneFollowsWall: 1
     left:
       slotId: RepairCrane_L
-      localPosition: {x: -0.19, y: 0, z: 0.495}
-      yawDegrees: 69
-      localRotation: {x: 0, y: 0.56640625, z: 0, w: 0.8241262}
-      reservedFootprint: {x: 0.09, y: 0.05182}
-      seat: 0
+      localPosition: {x: -0.5323, y: 0, z: 0.0571}
+      yawDegrees: -83.875
+      localRotation: {x: 0, y: -0.6683195, z: 0, w: 0.7438743}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
+      seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 1
     serviceCrane:
       slotId: RepairCrane_Rail
-      localPosition: {x: -0.14, y: 0, z: 1.037}
+      localPosition: {x: -0.154, y: 0, z: 1.029}
       yawDegrees: 0
       localRotation: {x: 0, y: 0, z: 0, w: 1}
-      reservedFootprint: {x: 0.11, y: 0.06333}
+      reservedFootprint: {x: 0.1375, y: 0.07916}
       seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 0
   - layoutName: Air
     baseTypes:
     - Air
     family: 2
     service: 0
-    perimeterScale: 0.09
+    perimeterScale: 0.1125
     serviceScale: 0
     right:
       slotId: RepairCrane_R
-      localPosition: {x: 0.24683, y: 0, z: 0.5959}
-      yawDegrees: 22.5
-      localRotation: {x: 0, y: 0.19509034, z: 0, w: 0.9807853}
-      reservedFootprint: {x: 0.09, y: 0.05182}
+      localPosition: {x: 0.5354, y: 0, z: 0.1458}
+      yawDegrees: 78.9181
+      localRotation: {x: 0, y: 0.63552654, z: 0, w: 0.77207905}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
       seat: 1
+      zoneDirection: 1
+      zoneFollowsWall: 1
     left:
       slotId: RepairCrane_L
-      localPosition: {x: -0.24683, y: 0, z: 0.5959}
-      yawDegrees: -22.5
-      localRotation: {x: 0, y: -0.19509034, z: 0, w: 0.9807853}
-      reservedFootprint: {x: 0.09, y: 0.05182}
+      localPosition: {x: -0.5354, y: 0, z: 0.1458}
+      yawDegrees: -78.9181
+      localRotation: {x: 0, y: -0.63552654, z: 0, w: 0.77207905}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
       seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 1
     serviceCrane:
       slotId: 
       localPosition: {x: 0, y: 0, z: 0}
@@ -209,59 +249,73 @@ MonoBehaviour:
       localRotation: {x: 0, y: 0, z: 0, w: 0}
       reservedFootprint: {x: 0, y: 0}
       seat: 0
+      zoneDirection: 0
+      zoneFollowsWall: 0
   - layoutName: Air Naval
     baseTypes:
     - Air Naval
     family: 2
     service: 1
-    perimeterScale: 0.09
-    serviceScale: 0.11
+    perimeterScale: 0.1125
+    serviceScale: 0.1375
     right:
       slotId: RepairCrane_R
-      localPosition: {x: 0.24683, y: 0, z: 0.5959}
-      yawDegrees: 22.5
-      localRotation: {x: 0, y: 0.19509034, z: 0, w: 0.9807853}
-      reservedFootprint: {x: 0.09, y: 0.05182}
+      localPosition: {x: 0.5354, y: 0, z: 0.1458}
+      yawDegrees: 78.9181
+      localRotation: {x: 0, y: 0.63552654, z: 0, w: 0.77207905}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
       seat: 1
+      zoneDirection: 1
+      zoneFollowsWall: 1
     left:
       slotId: RepairCrane_L
-      localPosition: {x: -0.24683, y: 0, z: 0.5959}
-      yawDegrees: -22.5
-      localRotation: {x: 0, y: -0.19509034, z: 0, w: 0.9807853}
-      reservedFootprint: {x: 0.09, y: 0.05182}
+      localPosition: {x: -0.5354, y: 0, z: 0.1458}
+      yawDegrees: -78.9181
+      localRotation: {x: 0, y: -0.63552654, z: 0, w: 0.77207905}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
       seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 1
     serviceCrane:
       slotId: RepairCrane_Naval
-      localPosition: {x: 0.12, y: 0, z: 0.92}
+      localPosition: {x: 0.128, y: 0, z: 0.92}
       yawDegrees: -90
       localRotation: {x: 0, y: -0.7071068, z: 0, w: 0.7071068}
-      reservedFootprint: {x: 0.11, y: 0.06333}
+      reservedFootprint: {x: 0.1375, y: 0.07916}
       seat: 2
+      zoneDirection: 1
+      zoneFollowsWall: 0
   - layoutName: Air Rail
     baseTypes:
     - Air Rail
     family: 2
     service: 2
-    perimeterScale: 0.09
-    serviceScale: 0.11
+    perimeterScale: 0.1125
+    serviceScale: 0.1375
     right:
       slotId: RepairCrane_R
-      localPosition: {x: 0.24683, y: 0, z: 0.5959}
-      yawDegrees: 22.5
-      localRotation: {x: 0, y: 0.19509034, z: 0, w: 0.9807853}
-      reservedFootprint: {x: 0.09, y: 0.05182}
+      localPosition: {x: 0.5354, y: 0, z: 0.1458}
+      yawDegrees: 78.9181
+      localRotation: {x: 0, y: 0.63552654, z: 0, w: 0.77207905}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
       seat: 1
+      zoneDirection: 1
+      zoneFollowsWall: 1
     left:
       slotId: RepairCrane_L
-      localPosition: {x: -0.24683, y: 0, z: 0.5959}
-      yawDegrees: -22.5
-      localRotation: {x: 0, y: -0.19509034, z: 0, w: 0.9807853}
-      reservedFootprint: {x: 0.09, y: 0.05182}
+      localPosition: {x: -0.5354, y: 0, z: 0.1458}
+      yawDegrees: -78.9181
+      localRotation: {x: 0, y: -0.63552654, z: 0, w: 0.77207905}
+      reservedFootprint: {x: 0.1125, y: 0.06477}
       seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 1
     serviceCrane:
       slotId: RepairCrane_Rail
-      localPosition: {x: -0.15, y: 0, z: 1.111}
+      localPosition: {x: -0.164, y: 0, z: 1.103}
       yawDegrees: 0
       localRotation: {x: 0, y: 0, z: 0, w: 1}
-      reservedFootprint: {x: 0.11, y: 0.06333}
+      reservedFootprint: {x: 0.1375, y: 0.07916}
       seat: 1
+      zoneDirection: -1
+      zoneFollowsWall: 0

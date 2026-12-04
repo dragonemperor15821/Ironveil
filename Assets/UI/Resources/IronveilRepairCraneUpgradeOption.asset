@@ -26,4 +26,4 @@ MonoBehaviour:
   column: 6
   cellPadding: 0.08
   clickGuardSeconds: 0.35
-  description: 'Repair Crane: a gantry repair bay. Cranes stand on each side of the entrance (Naval bases add a dock crane in the water, Rail bases a track crane beside the railway). L1 repairs your own ground troops, helicopters and aircraft (boats only at Naval, trains only at Rail bases); L2 also repairs allied units.'
+  description: 'Repair Crane: a gantry repair bay. Cranes stand along both sides of the base, behind the Flak defences (Naval bases add a dock crane in the water, Rail bases a track crane beside the railway). Units in a crane''s 8 x 4 tile repair zone regain 2% of their maximum health per minute. L1 repairs your own ground troops, helicopters and aircraft (boats only at Naval, trains only at Rail bases); L2 also repairs allied units.'

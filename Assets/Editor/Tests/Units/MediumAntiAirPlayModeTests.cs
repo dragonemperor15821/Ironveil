@@ -1,0 +1,185 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Ironveil.Economy;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace Ironveil.Units.Tests
+{
+    /// <summary>
+    /// Play Mode, REAL scenes (World Explorer and MainBuild): the three Row 4 Medium anti-air options of the real Base
+    /// Management Menu on the Home Base. For each troop: the option is bootstrap-created in Row 4 at its box, shown at
+    /// the Tank Home Base, its card shows the eight simplified statistics; a click charges the exact Iron, Aluminium,
+    /// MP and Fuel; production completes after its exact time with the imported model; the vehicle deploys, and it then
+    /// shoots down a hostile TEST helicopter / aircraft behind it with its turret, the hull not turning to aim.
+    /// </summary>
+    public class MediumAntiAirPlayModeTests
+    {
+        private const string WorldExplorerPath = "Assets/Scenes/Ironveil - World Explorer.unity";
+        private const string MainBuildPath = "Assets/Scenes/Ironveil - MainBuild.unity";
+        private const float TimeoutSeconds = 240f;
+        private static readonly string[] DefinitionPaths =
+        {
+            "Assets/Data/Units/WW2/Medium Anti-Air/Wirbelwind.asset",
+            "Assets/Data/Units/WW2/Medium Anti-Air/Ostwind.asset",
+            "Assets/Data/Units/WW2/Medium Anti-Air/Type 98 AA Tank.asset",
+        };
+
+        public static IEnumerable<string> Scenes => new[] { WorldExplorerPath, MainBuildPath };
+
+        private static void Invoke(BaseMenuController c, string method, BaseInteractionTarget t) =>
+            typeof(BaseMenuController).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(c, new object[] { t });
+
+        private static IEnumerator Frames(int n)
+        {
+            int target = Time.frameCount + n + 1;
+            float timeout = Time.realtimeSinceStartup + 10f;
+            while (Time.frameCount < target)
+            {
+                if (Time.realtimeSinceStartup > timeout) Assert.Fail("frames did not advance");
+                yield return null;
+            }
+        }
+
+        private static IEnumerator WaitUntil(System.Func<bool> condition, float realSeconds, string what)
+        {
+            float end = Time.realtimeSinceStartup + realSeconds;
+            while (!condition())
+            {
+                if (Time.realtimeSinceStartup > end) Assert.Fail("timed out: " + what);
+                yield return null;
+            }
+        }
+
+        private static long Bal(ResourceManager r, ResourceType t) { Assert.IsTrue(r.TryGetBalance(t, out long v)); return v; }
+
+        [UnityTest]
+        public IEnumerator MediumAntiAir_ProducedFromRow4_Deploys_ShootsDownAirTargets([ValueSource(nameof(Scenes))] string scenePath)
+        {
+            yield return new EnterPlayMode();
+            LogAssert.ignoreFailingMessages = true;
+            Scene scene = EditorSceneManager.LoadSceneInPlayMode(scenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return Ironveil.WorldGeneration.Tests.WorldGenerationTestUtil.WaitForFinalWorld(scene, scenePath);
+
+            float start = Time.realtimeSinceStartup;
+            BaseController home = null;
+            int stable = 0;
+            while (stable < 30)
+            {
+                yield return null;
+                if (Time.realtimeSinceStartup - start > TimeoutSeconds) Assert.Fail(scenePath + " did not settle");
+                home = Object.FindObjectsByType<BaseController>(FindObjectsInactive.Exclude).FirstOrDefault(c => c.IsHomeBase);
+                BaseFlakDefence d = home != null ? BaseConstruction.GetDefence(home) : null;
+                stable = d != null && d.InitialStateApplied && BaseMenuView.Instance != null && BaseMenuView.Instance.IsBuilt ? stable + 1 : 0;
+            }
+
+            BaseMenuController controller = BaseMenuController.Instance;
+            BaseMenuView view = BaseMenuView.Instance;
+            ResourceManager resources = ResourceManager.Instance;
+            Assert.IsTrue(home.IsPlayerOwned);
+            view.ScreenSizeOverride = new Vector2(1600f, 900f);
+            controller.HoverExitGrace = 1e6f;
+            Invoke(controller, "Open", home.GetComponent<BaseInteractionTarget>());
+            yield return Frames(3);
+            Assert.IsTrue(view.IsShown);
+
+            const int mediumRow = 3;
+            Assert.AreEqual(BaseMenuCategory.Medium, view.Layout.rows[mediumRow].category, "Row 4 = Medium");
+            BaseUnitProduction queue = null;
+            var earlier = new List<GroundUnit>();
+            for (int i = 0; i < DefinitionPaths.Length; i++)
+            {
+                var def = AssetDatabase.LoadAssetAtPath<UnitDefinition>(DefinitionPaths[i]);
+                Assert.IsNotNull(def, DefinitionPaths[i]);
+                string n = def.displayName;
+                BaseMenuUnitProductionOption option = Object.FindObjectsByType<BaseMenuUnitProductionOption>(FindObjectsInactive.Include)
+                    .SingleOrDefault(o => o.Definition == def);
+                Assert.IsNotNull(option, n + ": BaseMenuBootstrap adds the option");
+                Assert.IsTrue(option.TryBind());
+                Assert.AreSame(view.GetSlot(mediumRow, view.Layout.rows[mediumRow].firstSlotColumn + i), option.Cell, $"{n}: Row 4 Box {i + 1}");
+                yield return Frames(2);
+                Assert.IsTrue(option.Icon.gameObject.activeSelf, n + ": displayed at the Tank Home Base");
+                Assert.AreSame(def.artwork, option.Icon.sprite);
+
+                foreach (UnitCost c in def.costs)
+                    Assert.IsTrue(resources.Ledger.TryAddAboveCapacity(c.resource, c.amount, out ResourceTransactionResult r), r.ToString());
+                UnitProductionQuote quote = UnitProductionRules.Evaluate(home, def, resources);
+                Assert.AreEqual(UnitProductionResult.Available, quote.status, n + ": " + quote.status);
+                var rows = new List<KeyValuePair<string, string>>();
+                BaseMenuUnitProductionOption.BuildContent(def, quote, resources, home.BaseName, home.BaseId, null, rows);
+                CollectionAssert.AreEqual(BaseMenuUnitProductionOption.CardStatLabels, rows.Take(8).Select(r => r.Key).ToArray(), n + " card");
+
+                long iron = Bal(resources, ResourceType.Iron), al = Bal(resources, ResourceType.Aluminium);
+                long mp = Bal(resources, ResourceType.Military), fuel = Bal(resources, ResourceType.Fuel);
+                option.Cell.Click();
+                Assert.AreEqual(UnitProductionResult.Started, option.LastClickResult, n + ": " + option.LastFeedback);
+                // Passive replenishment may add between frames; the charge itself is exact (balances are read in the same frame).
+                Assert.AreEqual(iron - def.CostOf(ResourceType.Iron), Bal(resources, ResourceType.Iron), n);
+                Assert.AreEqual(al - def.CostOf(ResourceType.Aluminium), Bal(resources, ResourceType.Aluminium), n);
+                Assert.AreEqual(mp - def.CostOf(ResourceType.Military), Bal(resources, ResourceType.Military), n + " MP");
+                Assert.AreEqual(fuel - def.CostOf(ResourceType.Fuel), Bal(resources, ResourceType.Fuel), n + " Fuel");
+
+                queue = UnitProductionRules.GetQueue(home);
+                GroundUnit unit = null;
+                System.Action<BaseUnitProduction, GroundUnit> onProduced = (q, u) => unit = u;
+                BaseUnitProduction.UnitProduced += onProduced;
+                Assert.AreEqual(0, queue.Tick(def.productionSeconds - 0.25), n + ": not before its time");
+                Assert.AreEqual(1, queue.Tick(0.25), n + $": {def.productionSeconds} s");
+                BaseUnitProduction.UnitProduced -= onProduced;
+                Assert.IsNotNull(unit);
+                Assert.AreSame(def, unit.Definition);
+                Assert.AreEqual("Turret", unit.Turret.Turret.name, n + ": the imported model's turret pivot");
+                Assert.AreEqual(def.groupSize, TroopGroups.GroupOf(unit) != null ? TroopGroups.GroupOf(unit).Size : def.groupSize);
+
+                Time.timeScale = 4f;
+                yield return WaitUntil(() => unit.State == UnitState.Ready, 60f, n + " deployment");
+                Time.timeScale = 1f;
+                Assert.AreSame(def, TroopGroups.GroupOf(unit).Kind, n + ": own group");
+                Assert.AreEqual(def.groupSize, TroopGroups.GroupOf(unit).Size);
+
+                // TEST FIXTURE ONLY: a hostile air target of the troop's effective domain, behind the vehicle.
+                UnitDomain domain = def.weaponRangeMultiplierVsAircraft > 1f ? UnitDomain.Aircraft : UnitDomain.Helicopter;
+                UnitDefinition airDef = Object.Instantiate(AssetDatabase.LoadAssetAtPath<UnitDefinition>("Assets/Data/Units/WW2/Light Tanks/Panzerkampfwagen 35t.asset"));
+                airDef.name = airDef.displayName = "Test " + domain;
+                airDef.unitId = "test_air";
+                airDef.domain = domain;
+                airDef.armour = def.FirepowerAgainst(domain) * 3f; // three firing events
+                Vector3 centre = unit.transform.position;
+                Vector3 back = -unit.transform.forward;
+                GroundUnit air = Object.Instantiate(airDef.prefab, centre + back * 5f + Vector3.up * 2f, Quaternion.identity).GetComponent<GroundUnit>();
+                air.Initialize(airDef, "ENEMY_AIR_TEST");
+                air.Weapon.enabled = false;
+                Quaternion hull = unit.transform.rotation;
+                float maxYaw = 0f;
+                float limit = Time.realtimeSinceStartup + 30f;
+                while (air != null && air.IsAlive)
+                {
+                    if (Time.realtimeSinceStartup > limit) Assert.Fail(n + ": the air target was not shot down");
+                    // Held directly behind the vehicle (live position re-applied every frame): the turret must traverse ~180 deg.
+                    air.transform.position = centre + back * 5f + Vector3.up * 2f;
+                    maxYaw = Mathf.Max(maxYaw, Mathf.Abs(unit.Turret.LocalYaw));
+                    yield return null;
+                }
+
+                Assert.Greater(maxYaw, 160f, n + ": the turret turned to the target behind the vehicle");
+                Assert.Less(Quaternion.Angle(hull, unit.transform.rotation), 1f, n + ": the hull did not turn to aim");
+                Assert.Greater(unit.Weapon.ShotsFired, 0);
+                unit.Weapon.enabled = false; // the next troop is measured on its own
+                earlier.Add(unit);
+                Object.Destroy(airDef);
+            }
+
+            controller.CloseImmediately();
+            view.ScreenSizeOverride = null;
+            Time.timeScale = 1f;
+            yield return new ExitPlayMode();
+        }
+    }
+}

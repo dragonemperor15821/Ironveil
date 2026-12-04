@@ -10,8 +10,9 @@ using Object = UnityEngine.Object;
 namespace Ironveil.Economy.Tests
 {
     /// <summary>
-    /// Edit-mode tests for the Stage 4 resource HUD: content, live updates through ResourceManager events, subscription
+    /// Edit-mode tests for the resource HUD: content, live updates through ResourceManager events, subscription
     /// hygiene, the ledger's read-only next-tick query, formatting and responsive layout maths.
+    /// Refinement phase 2: nine items (Base Limit added), no capacities anywhere; limits are in ResourceHudLimitTests.
     /// Scene integration and Play Mode lifetime are in <see cref="ResourceHudPlayModeTests"/>.
     /// </summary>
     public class ResourceHudTests
@@ -20,7 +21,7 @@ namespace Ironveil.Economy.Tests
         private ResourceHud hud;
 
         private static readonly string[] ExpectedLabels =
-            { "CONCRETE", "IRON", "ALUMINIUM", "FUEL", "ECONOMY", "MILITARY", "GOLD", "GROUP LIMIT" };
+            { "CONCRETE", "IRON", "ALUMINIUM", "FUEL", "ECONOMY", "MILITARY", "GOLD", "GROUP LIMIT", "BASE LIMIT" };
 
         [SetUp]
         public void SetUp()
@@ -49,26 +50,27 @@ namespace Ironveil.Economy.Tests
         // ------------------------------------------------------------ 1. order
 
         [Test]
-        public void EightItems_AreDisplayedInTheRequiredOrder()
+        public void NineItems_AreDisplayedInTheRequiredOrder()
         {
-            Assert.AreEqual(8, hud.Items.Count);
+            Assert.AreEqual(9, hud.Items.Count);
             CollectionAssert.AreEqual(
                 new[] { ResourceType.Concrete, ResourceType.Iron, ResourceType.Aluminium, ResourceType.Fuel,
                         ResourceType.Economy, ResourceType.Military, ResourceType.Gold, ResourceType.GroupLimit },
                 ResourceHudFormat.DisplayOrder);
+            Assert.AreEqual(ResourceHudEntry.BaseLimit, ResourceHudFormat.DisplayEntries[8], "Base Limit is the new last item");
 
             float previousX = float.MinValue;
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 9; i++)
             {
-                ResourceHudItem item = Item(ResourceHudFormat.DisplayOrder[i]);
+                ResourceHudItem item = hud.Item(ResourceHudFormat.DisplayEntries[i]);
                 Assert.AreEqual(ExpectedLabels[i], item.Label.text);
-                Assert.Greater(item.Root.anchoredPosition.x, previousX, $"{item.Resource} must be right of the previous item.");
+                Assert.Greater(item.Root.anchoredPosition.x, previousX, $"{item.Entry} must be right of the previous item.");
                 previousX = item.Root.anchoredPosition.x;
                 Assert.AreSame(hud.Bar, item.Root.parent, "All items live in the one continuous bar.");
             }
             Assert.AreEqual(4, hud.Items.Count(i => i.IsPrimary));
-            CollectionAssert.AreEqual(new[] { true, true, true, true, false, false, false, false },
-                ResourceHudFormat.DisplayOrder.Select(ResourceHudFormat.IsPrimary).ToArray());
+            CollectionAssert.AreEqual(new[] { true, true, true, true, false, false, false, false, false },
+                ResourceHudFormat.DisplayEntries.Select(ResourceHudFormat.IsPrimary).ToArray());
         }
 
         // ------------------------------------------------------------ 2-5. initial content
@@ -80,62 +82,56 @@ namespace Ironveil.Economy.Tests
             Assert.AreEqual("900,000", Item(ResourceType.Iron).Value.text);
             Assert.AreEqual("400,000", Item(ResourceType.Aluminium).Value.text);
             Assert.AreEqual("100,000", Item(ResourceType.Fuel).Value.text);
-            Assert.AreEqual("1,000", Item(ResourceType.Economy).Value.text);
-            Assert.AreEqual("1,000", Item(ResourceType.Military).Value.text);
+            Assert.AreEqual("0 / 1,000", Item(ResourceType.Economy).Value.text, "Economy: used / total");
+            Assert.AreEqual("0 / 1,000", Item(ResourceType.Military).Value.text, "Military: used / total");
             Assert.AreEqual("10,000", Item(ResourceType.Gold).Value.text);
             foreach (ResourceType r in ResourceHudFormat.DisplayOrder)
             {
                 if (!manager.TryGetBalance(r, out long b)) continue;
-                Assert.AreEqual(ResourceHudFormat.Amount(b), Item(r).Value.text, $"{r} must mirror the ledger.");
+                string expected = ResourceLedger.TracksUsage(r)
+                    ? ResourceHudFormat.UsedOfTotal(manager.Ledger.GetUsed(r), b + manager.Ledger.GetUsed(r))
+                    : ResourceHudFormat.Amount(b);
+                Assert.AreEqual(expected, Item(r).Value.text, $"{r} must mirror the ledger.");
             }
         }
 
         [Test]
-        public void Capacities_AndReplenishmentRates_AreDisplayed()
+        public void NoCapacity_IsDisplayed_OnlyAmountsAndReplenishmentRates()
         {
-            Assert.AreEqual("/ 1,300,000", Item(ResourceType.Concrete).Capacity.text);
-            Assert.AreEqual("/ 900,000", Item(ResourceType.Iron).Capacity.text);
-            Assert.AreEqual("/ 400,000", Item(ResourceType.Aluminium).Capacity.text);
-            Assert.AreEqual("/ 100,000", Item(ResourceType.Fuel).Capacity.text);
-            Assert.AreEqual("/ 10,000", Item(ResourceType.Gold).Capacity.text);
-
             Assert.AreEqual("+30,000 / 5s", Item(ResourceType.Concrete).Caption.text);
             Assert.AreEqual("+20,000 / 5s", Item(ResourceType.Iron).Caption.text);
             Assert.AreEqual("+10,000 / 5s", Item(ResourceType.Aluminium).Caption.text);
             Assert.AreEqual("+5,000 / 5s", Item(ResourceType.Fuel).Caption.text);
-            Assert.AreEqual("NO REFILL", Item(ResourceType.Gold).Caption.text, "Gold has no replenishment.");
+            Assert.AreEqual("1,300,000", Item(ResourceType.Concrete).Value.text, "the amount only - never \"x / capacity\"");
 
-            foreach (ResourceType r in new[] { ResourceType.Concrete, ResourceType.Iron, ResourceType.Aluminium, ResourceType.Fuel, ResourceType.Gold })
+            foreach (ResourceHudItem item in hud.Items)
             {
-                Assert.IsTrue(Item(r).FillVisible, $"{r} has a configured capacity and a storage indicator.");
-                Assert.AreEqual(1f, Item(r).FillFraction, 1e-6f);
-                Assert.IsTrue(Item(r).IsFull);
+                string all = string.Join("|", item.Root.GetComponentsInChildren<Text>(true).Select(x => x.text));
+                // Military / Economy show "used / total" (2026-12-03): not a storage capacity, so they are exempt here.
+                if (item.Entry != ResourceHudEntry.Military && item.Entry != ResourceHudEntry.Economy)
+                    StringAssert.DoesNotContain("/ 1", all, $"{item.Entry}: no capacity text");
+                StringAssert.DoesNotContain("CAPACITY", all, $"{item.Entry}: no capacity label");
+                StringAssert.DoesNotContain("FULL", all, $"{item.Entry}: no storage comparison");
+                StringAssert.DoesNotContain("NO REFILL", all, $"{item.Entry}");
+                Assert.IsNull(item.Root.Find("Storage Track"), $"{item.Entry}: no storage fill bar");
+                Assert.IsNull(item.Root.Find("Capacity"), $"{item.Entry}: no capacity text object");
+            }
+
+            foreach (ResourceType r in new[] { ResourceType.Gold, ResourceType.Economy, ResourceType.Military })
+            {
+                Assert.AreEqual(string.Empty, Item(r).Caption.text, $"{r}: amount only");
+                Assert.AreEqual(string.Empty, Item(r).Status.text, $"{r}");
             }
         }
 
         [Test]
-        public void EconomyAndMilitary_ShowNoInventedCapacity()
+        public void GroupLimit_WithoutAHomeBase_IsShownAsUnavailable()
         {
-            foreach (ResourceType r in new[] { ResourceType.Economy, ResourceType.Military })
-            {
-                ResourceHudItem item = Item(r);
-                Assert.AreEqual(string.Empty, item.Capacity.text, $"{r} capacity is undecided.");
-                Assert.IsFalse(item.FillVisible, $"{r} must not get a storage indicator.");
-                Assert.AreEqual("CAPACITY —", item.Caption.text);
-                Assert.AreEqual(string.Empty, item.Status.text);
-                Assert.AreEqual(string.Empty, item.Cycles.text);
-            }
-        }
-
-        [Test]
-        public void GroupLimit_IsShownAsUnavailable()
-        {
+            Assert.IsFalse(PlayerHomeBase.HasHomeBase, "edit-mode fixture: no Home Base");
             Assert.IsFalse(manager.IsConfigured(ResourceType.GroupLimit));
-            ResourceHudItem item = Item(ResourceType.GroupLimit);
-            Assert.AreEqual("—", item.Value.text);
-            Assert.AreEqual(string.Empty, item.Capacity.text);
-            Assert.IsFalse(item.FillVisible);
-            Assert.AreEqual("NOT CONFIGURED", item.Caption.text);
+            Assert.AreEqual("—", Item(ResourceType.GroupLimit).Value.text);
+            Assert.AreEqual("—", hud.Item(ResourceHudEntry.BaseLimit).Value.text);
+            Assert.AreEqual(string.Empty, Item(ResourceType.GroupLimit).Caption.text);
         }
 
         [Test]
@@ -155,7 +151,6 @@ namespace Ironveil.Economy.Tests
                 Assert.IsTrue(manager.Initialize(config), manager.LastError);
                 hud.Bind(manager);
                 Assert.AreEqual("12", Item(ResourceType.GroupLimit).Value.text);
-                Assert.IsFalse(Item(ResourceType.GroupLimit).FillVisible);
             }
             finally
             {
@@ -171,15 +166,14 @@ namespace Ironveil.Economy.Tests
             Assert.IsTrue(manager.TrySpend(ResourceType.Concrete, 300_000));
             ResourceHudItem item = Item(ResourceType.Concrete);
             Assert.AreEqual("1,000,000", item.Value.text);
-            Assert.AreEqual("/ 1,300,000", item.Capacity.text);
-            Assert.AreEqual(1_000_000f / 1_300_000f, item.FillFraction, 1e-5f);
-            Assert.IsFalse(item.IsFull);
             Assert.AreEqual("×1", item.Cycles.text);
-            Assert.AreEqual("NEXT 5.0s", item.Status.text);
+            Assert.AreEqual("in 5.0s", item.Status.text);
 
             Assert.IsTrue(manager.TrySpend(ResourceType.Gold, 2_500));
             Assert.AreEqual("7,500", Item(ResourceType.Gold).Value.text);
-            Assert.AreEqual(0.75f, Item(ResourceType.Gold).FillFraction, 1e-5f);
+
+            Assert.IsTrue(manager.TrySpend(ResourceType.Economy, 250));
+            Assert.AreEqual("250 / 1,000", Item(ResourceType.Economy).Value.text, "Economy spends update immediately: 250 in use of 1,000");
 
             Assert.IsFalse(manager.TrySpend(ResourceType.Fuel, 100_001), "Rejected spend.");
             Assert.AreEqual("100,000", Item(ResourceType.Fuel).Value.text);
@@ -191,13 +185,13 @@ namespace Ironveil.Economy.Tests
             manager.TrySpend(ResourceType.Concrete, 300_000);
             manager.Tick(2.5f);
             hud.RefreshCountdowns();
-            Assert.AreEqual("NEXT 2.5s", Item(ResourceType.Concrete).Status.text);
+            Assert.AreEqual("in 2.5s", Item(ResourceType.Concrete).Status.text);
             Assert.AreEqual("1,000,000", Item(ResourceType.Concrete).Value.text);
 
             manager.Tick(2.5f);
             Assert.AreEqual("1,030,000", Item(ResourceType.Concrete).Value.text, "Updated by the Replenished event.");
             hud.RefreshCountdowns();
-            Assert.AreEqual("NEXT 5.0s", Item(ResourceType.Concrete).Status.text, "Next tick of the same cycle.");
+            Assert.AreEqual("in 5.0s", Item(ResourceType.Concrete).Status.text, "Next tick of the same cycle.");
             Assert.AreEqual("×1", Item(ResourceType.Concrete).Cycles.text);
         }
 
@@ -213,22 +207,22 @@ namespace Ironveil.Economy.Tests
             ResourceHudItem iron = Item(ResourceType.Iron);
             Assert.AreEqual("×3", iron.Cycles.text);
             Assert.AreEqual("600,000", iron.Value.text);
-            Assert.AreEqual("NEXT 2.0s", iron.Status.text, "Earliest cycle (A) at t=5, now t=3.");
+            Assert.AreEqual("in 2.0s", iron.Status.text, "Earliest cycle (A) at t=5, now t=3.");
 
             manager.Tick(2f); // t=5: A ticks
             hud.RefreshCountdowns();
             Assert.AreEqual("620,000", iron.Value.text);
-            Assert.AreEqual("NEXT 2.0s", iron.Status.text, "B is next at t=7.");
+            Assert.AreEqual("in 2.0s", iron.Status.text, "B is next at t=7.");
 
             manager.Tick(2f); // t=7: B ticks
             hud.RefreshCountdowns();
             Assert.AreEqual("640,000", iron.Value.text);
-            Assert.AreEqual("NEXT 1.0s", iron.Status.text, "C is next at t=8.");
+            Assert.AreEqual("in 1.0s", iron.Status.text, "C is next at t=8.");
             Assert.AreEqual("×3", iron.Cycles.text);
         }
 
         [Test]
-        public void FullCapacity_IsShown_AndNeverExceeded()
+        public void ReachingCapacity_StopsTheCountdown_WithoutShowingTheCapacity()
         {
             manager.TrySpend(ResourceType.Fuel, 5_000);
             manager.TrySpend(ResourceType.Fuel, 1);
@@ -239,9 +233,7 @@ namespace Ironveil.Economy.Tests
             manager.Tick(5f); // two cycles x 5,000 would be 104,999: clamped to capacity, cycles removed
             hud.RefreshCountdowns();
             Assert.AreEqual("100,000", fuel.Value.text);
-            Assert.AreEqual(1f, fuel.FillFraction, 1e-6f);
-            Assert.IsTrue(fuel.IsFull);
-            Assert.AreEqual("FULL", fuel.Status.text);
+            Assert.AreEqual(string.Empty, fuel.Status.text, "no FULL badge (capacity comparison) and no countdown");
             Assert.AreEqual(string.Empty, fuel.Cycles.text, "No active cycles at capacity.");
         }
 
@@ -257,7 +249,7 @@ namespace Ironveil.Economy.Tests
             Assert.AreEqual("1,300,000", Item(ResourceType.Concrete).Value.text);
             Assert.AreEqual("10,000", Item(ResourceType.Gold).Value.text);
             Assert.AreEqual(string.Empty, Item(ResourceType.Concrete).Cycles.text);
-            Assert.AreEqual("FULL", Item(ResourceType.Concrete).Status.text);
+            Assert.AreEqual(string.Empty, Item(ResourceType.Concrete).Status.text);
 
             // Still live against the NEW ledger.
             manager.TrySpend(ResourceType.Concrete, 1);
@@ -305,10 +297,7 @@ namespace Ironveil.Economy.Tests
         {
             hud.Bind(null);
             foreach (ResourceHudItem item in hud.Items)
-            {
-                Assert.AreEqual("—", item.Value.text, item.Resource.ToString());
-                Assert.IsFalse(item.FillVisible);
-            }
+                Assert.AreEqual("—", item.Value.text, item.Entry.ToString());
         }
 
         internal static int CountHudHandlers(ResourceManager m, string eventName)
@@ -392,8 +381,8 @@ namespace Ironveil.Economy.Tests
             Assert.AreEqual(1, ResourceHudFormat.CountdownTenths(TimeSpan.FromTicks(1)));
             Assert.AreEqual(0, ResourceHudFormat.CountdownTenths(TimeSpan.Zero));
             Assert.AreEqual(43, ResourceHudFormat.CountdownTenths(TimeSpan.FromSeconds(4.21)));
-            Assert.AreEqual("NEXT 4.3s", ResourceHudFormat.Countdown(43));
-            Assert.AreEqual("NEXT 0.1s", ResourceHudFormat.Countdown(1));
+            Assert.AreEqual("in 4.3s", ResourceHudFormat.Countdown(43));
+            Assert.AreEqual("in 0.1s", ResourceHudFormat.Countdown(1));
         }
 
         [Test]
@@ -418,9 +407,9 @@ namespace Ironveil.Economy.Tests
         };
 
         [Test]
-        public void MainBuildLayout_FitsAllEightItems_AtEverySupportedResolution()
+        public void MainBuildLayout_FitsAllNineItems_AtEverySupportedResolution()
         {
-            // Worst-case strings: full capacities, a multi-cycle badge and a countdown on every primary item.
+            // Worst-case strings: a multi-cycle badge and a countdown on every primary item; seven-digit limits.
             foreach (ResourceType r in new[] { ResourceType.Concrete, ResourceType.Iron, ResourceType.Aluminium, ResourceType.Fuel })
                 for (int k = 0; k < 12; k++) manager.TrySpend(r, 1);
             hud.RefreshCountdowns();
@@ -439,11 +428,12 @@ namespace Ironveil.Economy.Tests
                 float right = 0f;
                 foreach (ResourceHudItem item in hud.Items)
                 {
-                    Assert.IsTrue(item.Root.gameObject.activeSelf, $"{res}: {item.Resource} must never be hidden.");
+                    Assert.IsTrue(item.Root.gameObject.activeSelf, $"{res}: {item.Entry} must never be hidden.");
                     float ratio = item.WorstFillRatio();
-                    Assert.LessOrEqual(ratio, 1f, $"{res}: {item.Resource} text overflows its slot ({ratio:0.00}).");
-                    Assert.GreaterOrEqual(item.Value.fontSize, 12);
-                    Assert.GreaterOrEqual(item.Label.fontSize, 9);
+                    Assert.LessOrEqual(ratio, 1f, $"{res}: {item.Entry} text overflows its slot ({ratio:0.00}).");
+                    Assert.GreaterOrEqual(item.Value.fontSize, 14, "values never smaller than 14 px");
+                    Assert.GreaterOrEqual(item.Label.fontSize, 10);
+                    Assert.GreaterOrEqual(item.Caption.fontSize, 10);
                     right = Mathf.Max(right, item.Root.anchoredPosition.x + item.Root.sizeDelta.x);
                 }
                 Assert.LessOrEqual(right, p.rect.width + 0.5f, $"{res}: items stay inside the bar.");
@@ -471,6 +461,26 @@ namespace Ironveil.Economy.Tests
                 if (res.x >= 1280) Assert.AreEqual(ResourceHudPlacementMode.BesideExplorerPanel, p.mode, res.ToString());
                 else Assert.AreEqual(ResourceHudPlacementMode.BelowExplorerPanel, p.mode, res.ToString());
             }
+        }
+
+        [Test]
+        public void ExplorerWithoutPanel_StartsAtTheLeftEdge_AndFitsEveryResolution()
+        {
+            foreach (Vector2Int res in Resolutions)
+            {
+                ResourceHudPlacement p = ResourceHudLayout.Place(res, null, null, true);
+                Assert.AreEqual(ResourceHudPlacementMode.ExplorerTopLeft, p.mode, res.ToString());
+                Assert.AreEqual(ResourceHudLayout.ExplorerMargin, p.rect.xMin, 0.01f, $"{res}: starts close to the left edge");
+                Assert.AreEqual(ResourceHudLayout.ExplorerMargin, p.rect.yMin, 0.01f, $"{res}: along the top edge");
+                Assert.LessOrEqual(p.rect.xMax, res.x - ResourceHudLayout.ExplorerMargin + 0.01f, $"{res}: inside the screen");
+                Assert.IsFalse(p.belowMinimum, $"{res}: fit {p.fit} below the legible minimum.");
+                Assert.IsTrue(p.Framed);
+            }
+
+            // Live HUD with a 1600 x 900 Explorer-style placement: every item fits its slot.
+            hud.ViewportOverride = new Vector2(1600, 900);
+            ResourceHudPlacement live = ResourceHudLayout.Place(new Vector2(1600, 900), null, null, true);
+            Assert.Greater(live.fit, 1f, "wide screens get larger text, not empty space");
         }
 
         [Test]

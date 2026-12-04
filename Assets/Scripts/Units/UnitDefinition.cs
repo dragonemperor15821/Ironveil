@@ -1,0 +1,378 @@
+using System;
+using System.Collections.Generic;
+using Ironveil.Economy;
+using UnityEngine;
+
+/// <summary>One production cost entry (resource, amount).</summary>
+[Serializable]
+public struct UnitCost
+{
+    public ResourceType resource;
+    [Min(0)] public long amount;
+
+    public UnitCost(ResourceType resource, long amount)
+    {
+        this.resource = resource;
+        this.amount = amount;
+    }
+}
+
+/// <summary>
+/// Specification fields of a troop that may still be UNRESOLVED (not supplied by the design). An unresolved field holds
+/// no placeholder value: its number is 0 and every system that would need it refuses to use it (see
+/// <see cref="UnitDefinition.unresolvedSpecs"/>). Values are serialized as flags; append only.
+/// </summary>
+[Flags]
+public enum UnitSpecField
+{
+    None = 0,
+    /// <summary>Every resource cost (Iron, Aluminium, MP, Fuel, ...).</summary>
+    Costs = 1 << 0,
+    ProductionTime = 1 << 1,
+    FirepowerVsTroops = 1 << 2,
+    FirepowerVsBase = 1 << 3,
+    Armour = 1 << 4,
+    WeaponRange = 1 << 5,
+    SightRange = 1 << 6,
+    Speed = 1 << 7,
+    Reload = 1 << 8,
+    GroupSize = 1 << 9,
+    /// <summary>Firepower vs helicopters (anti-air weapons).</summary>
+    FirepowerVsHelicopters = 1 << 10,
+    /// <summary>Firepower vs aircraft (anti-air weapons).</summary>
+    FirepowerVsAircraft = 1 << 11,
+    // All keeps its original meaning (the ten ground fields): assets serialized with it are unchanged.
+    All = Costs | ProductionTime | FirepowerVsTroops | FirepowerVsBase | Armour | WeaponRange | SightRange | Speed | Reload | GroupSize,
+}
+
+/// <summary>
+/// What a unit IS as a target: a ground unit, a helicopter or an aircraft. Every existing troop is Ground; the shared
+/// targeting (UnitWeapon) engages a unit only when the attacker's definition engages its domain, so a future helicopter or
+/// aircraft unit becomes a target of the anti-air troops just by its definition's <see cref="UnitDefinition.domain"/>.
+/// </summary>
+public enum UnitDomain
+{
+    Ground = 0,
+    Helicopter = 1,
+    Aircraft = 2,
+}
+
+/// <summary>Set of target domains a weapon engages (or a unit is effective against).</summary>
+[Flags]
+public enum UnitDomainMask
+{
+    None = 0,
+    Ground = 1 << 0,
+    Helicopter = 1 << 1,
+    Aircraft = 1 << 2,
+    Air = Helicopter | Aircraft,
+}
+
+/// <summary>
+/// Everything that makes one troop type different from another: identity, menu placement, artwork, prefab,
+/// production price and time, combat statistics and movement characteristics.
+/// The shared systems (production, deployment, selection, movement, turret, weapon, health) read only this,
+/// so a new tank (BT-7, M3 Stuart, ...) is a new asset + prefab, not new code.
+///
+/// Ranges and speed are SC units, converted to Unity units with the project's provisional factor
+/// (FlakRangeTable.ProvisionalScToUnity), exactly like the Flak ranges.
+/// Which base types may produce the unit is NOT here: see UnitEligibilityTable (kept separate from statistics and costs).
+/// </summary>
+[CreateAssetMenu(menuName = "IRONVEIL/Units/Unit Definition", fileName = "UnitDefinition")]
+public sealed class UnitDefinition : ScriptableObject
+{
+    [Header("Identity")]
+    [Tooltip("Stable identifier (never shown).")]
+    public string unitId = "unit";
+    public string displayName = "Unit";
+    public string era = "WW2";
+    public string branch = "Ground Troops";
+    public string unitClass = "Light Tanks";
+    [TextArea(2, 5)] public string description = string.Empty;
+
+    [Header("Presentation")]
+    [Tooltip("Menu / hover artwork (rendered from the model).")]
+    public Sprite artwork;
+    [Tooltip("Deployable prefab (GroundUnit + GroundMover + TurretAimer + UnitWeapon + UnitHealth).")]
+    public GameObject prefab;
+
+    [Header("Base Management Menu")]
+    [Tooltip("Category row the unit appears in.")]
+    public BaseMenuCategory menuCategory = BaseMenuCategory.Light;
+    [Tooltip("1-based box inside the category row (Box 1 = first slot after the folder header).")]
+    [Min(1)] public int menuBox = 1;
+
+    [Header("Specification status")]
+    [Tooltip("Fields the design has not supplied yet. They hold 0 (never a placeholder): production needs costs, time, " +
+             "armour, firepower vs troops, ranges and speed; the weapon needs firepower vs troops and reload; an " +
+             "unresolved group size uses the global group capacity (UnitGroupSettings).")]
+    public UnitSpecField unresolvedSpecs = UnitSpecField.None;
+
+    [Header("Production")]
+    public List<UnitCost> costs = new List<UnitCost>();
+    [Min(0f)] public float productionSeconds = 55f;
+
+    [Header("Combat")]
+    [Tooltip("Firepower vs troops: damage of one successful attack on a unit.")]
+    [Min(0f)] public float firepower = 450f;
+    [Tooltip("Firepower vs base: damage of one attack on a base. Recorded only: no base-damage system exists yet.")]
+    [Min(0f)] public float firepowerVsBase;
+    [Tooltip("Armour. In IRONVEIL (user decision 2026-12-03) armour IS the unit's hit points.")]
+    [Min(0f)] public float armour = 100f;
+    [Tooltip("Weapon range, SC units.")]
+    [Min(0f)] public float weaponRangeSC = 8f;
+    [Tooltip("Sight / acquisition range, SC units.")]
+    [Min(0f)] public float sightRangeSC = 9f;
+    [Tooltip("Seconds between shots. 0 while Reload is unresolved: the unit then holds fire.")]
+    [Min(0f)] public float reloadSeconds;
+    [Tooltip("The gun fires only when the turret points within this many degrees of the target.")]
+    [Range(0.1f, 20f)] public float aimToleranceDegrees = 2f;
+    [Tooltip("Seconds between target scans (staggered per unit).")]
+    [Range(0.05f, 2f)] public float targetScanSeconds = 0.25f;
+
+    [Header("Target domains (anti-air)")]
+    [Tooltip("What this unit is as a target. Every ground troop is Ground; helicopters and aircraft are targets only of " +
+             "weapons that engage their domain.")]
+    public UnitDomain domain = UnitDomain.Ground;
+    [Tooltip("Target domains the weapon attacks. Ground troops: Ground (firepower vs troops). Anti-air troops: " +
+             "Helicopter | Aircraft only, so their anti-air damage never applies to ground troops or bases.")]
+    public UnitDomainMask engages = UnitDomainMask.Ground;
+    [Tooltip("Firepower vs helicopters: damage of one firing event on a helicopter (one shot per reload).")]
+    [Min(0f)] public float firepowerVsHelicopters;
+    [Tooltip("Firepower vs aircraft: damage of one firing event on an aircraft (one shot per reload).")]
+    [Min(0f)] public float firepowerVsAircraft;
+    [Tooltip("Weapon ENGAGEMENT range multiplier against helicopters (Wirbelwind: 2). Never changes the sight range.")]
+    [Min(0.01f)] public float weaponRangeMultiplierVsHelicopters = 1f;
+    [Tooltip("Weapon ENGAGEMENT range multiplier against aircraft (Type 98 AA Tank: 2). Never changes the sight range.")]
+    [Min(0.01f)] public float weaponRangeMultiplierVsAircraft = 1f;
+    [Tooltip("Menu text of what the unit is effective against. Empty: derived from its highest damage value.")]
+    public string effectiveAgainst = string.Empty;
+
+    [Header("Groups")]
+    [Tooltip("Troops of this type per group. 0 while GroupSize is unresolved: the global UnitGroupSettings capacity applies.")]
+    [Min(0)] public int groupSize;
+    [Tooltip("True: this type forms DEDICATED groups holding only itself, of its own group size (Breda 501: 27). False: it " +
+             "shares the MIXED groups with every other non-dedicated type, of the global size (UnitGroupSettings, 5): " +
+             "Panzerkampfwagen 35(t), BT-7, T-70 and Tetrarch (user decision 2026-12-03).")]
+    public bool dedicatedGroups;
+
+    [Header("Movement")]
+    [Tooltip("Speed, SC units per second.")]
+    [Min(0f)] public float speedSC = 1f;
+    [Tooltip("Hull rotation speed (provisional).")]
+    [Min(1f)] public float hullTurnDegreesPerSecond = 90f;
+    [Tooltip("Turret traverse speed (provisional).")]
+    [Min(1f)] public float turretTurnDegreesPerSecond = 60f;
+
+    [Header("Footprint (world units)")]
+    [Tooltip("Half length of the hull along its forward axis.")]
+    [Min(0.01f)] public float halfLength = 0.3f;
+    [Tooltip("Radius used for spacing (formation slots, overlap checks).")]
+    [Min(0.01f)] public float footprintRadius = 0.34f;
+
+    [Header("Repair")]
+    public RepairUnitCategory repairCategory = RepairUnitCategory.GroundTroop;
+
+    // Weapon range above sight range is allowed (Breda 501: range 10, sight 7, as specified): the unit acquires targets
+    // within sight and fires within weapon range, so it reaches past its sight only on an attack order.
+    public float MaxHealth => armour;
+    public float WeaponRangeUnity => UnitCombatRules.ScToUnity(weaponRangeSC);
+    public float SightRangeUnity => UnitCombatRules.ScToUnity(sightRangeSC);
+    public float SpeedUnity => UnitCombatRules.ScToUnity(speedSC);
+
+    /// <summary>The domain's bit in a <see cref="UnitDomainMask"/>.</summary>
+    public static UnitDomainMask MaskOf(UnitDomain d) => (UnitDomainMask)(1 << (int)d);
+
+    /// <summary>The specification field holding the firepower against <paramref name="d"/>.</summary>
+    public static UnitSpecField FirepowerField(UnitDomain d) =>
+        d == UnitDomain.Helicopter ? UnitSpecField.FirepowerVsHelicopters
+        : d == UnitDomain.Aircraft ? UnitSpecField.FirepowerVsAircraft : UnitSpecField.FirepowerVsTroops;
+
+    /// <summary>Damage of one firing event (one shot; one per reload) against a target of domain <paramref name="d"/> (0 when not engaged).</summary>
+    public float FirepowerAgainst(UnitDomain d)
+    {
+        if ((engages & MaskOf(d)) == 0 || !IsResolved(FirepowerField(d))) return 0f;
+        return d == UnitDomain.Helicopter ? firepowerVsHelicopters : d == UnitDomain.Aircraft ? firepowerVsAircraft : firepower;
+    }
+
+    /// <summary>True when the weapon attacks targets of domain <paramref name="d"/> (in the mask, with a confirmed positive firepower).</summary>
+    public bool Engages(UnitDomain d) => FirepowerAgainst(d) > 0f;
+
+    /// <summary>Weapon engagement range multiplier against <paramref name="d"/> (ground: always 1). Read-only: nothing ever stacks it.</summary>
+    public float WeaponRangeMultiplierAgainst(UnitDomain d) =>
+        d == UnitDomain.Helicopter ? Mathf.Max(0.01f, weaponRangeMultiplierVsHelicopters)
+        : d == UnitDomain.Aircraft ? Mathf.Max(0.01f, weaponRangeMultiplierVsAircraft) : 1f;
+
+    /// <summary>Weapon range against <paramref name="d"/>, SC units (base weapon range x the domain's multiplier).</summary>
+    public float WeaponRangeSCAgainst(UnitDomain d) => weaponRangeSC * WeaponRangeMultiplierAgainst(d);
+
+    /// <summary>Weapon (firing) range against <paramref name="d"/>, Unity units.</summary>
+    public float WeaponRangeUnityAgainst(UnitDomain d) => UnitCombatRules.ScToUnity(WeaponRangeSCAgainst(d));
+
+    /// <summary>
+    /// Range within which a target of domain <paramref name="d"/> is AUTO-ACQUIRED, Unity units. Normally the sight range
+    /// (unchanged rule: Breda 501 range 10 / sight 7 acquires within 7). A domain with an extended engagement range
+    /// (multiplier above 1: Wirbelwind vs helicopters, Type 98 vs aircraft) is acquired out to that range, so the doubled
+    /// range is really used; the sight range itself is never changed.
+    /// </summary>
+    public float AcquisitionRangeUnityAgainst(UnitDomain d) =>
+        WeaponRangeMultiplierAgainst(d) > 1f ? Mathf.Max(SightRangeUnity, WeaponRangeUnityAgainst(d)) : SightRangeUnity;
+
+    /// <summary>The widest acquisition range over every engaged domain (the radius of one target scan).</summary>
+    public float MaxAcquisitionRangeUnity
+    {
+        get
+        {
+            float r = 0f;
+            for (int d = 0; d <= (int)UnitDomain.Aircraft; d++)
+                if (Engages((UnitDomain)d)) r = Mathf.Max(r, AcquisitionRangeUnityAgainst((UnitDomain)d));
+            return r > 0f ? r : SightRangeUnity;
+        }
+    }
+
+    /// <summary>True when the weapon engages at least one domain.</summary>
+    public bool EngagesAnything => Engages(UnitDomain.Ground) || Engages(UnitDomain.Helicopter) || Engages(UnitDomain.Aircraft);
+
+    /// <summary>
+    /// Every confirmed damage value of the unit (vs troops, vs base, vs helicopters, vs aircraft; an anti-air weapon's
+    /// firepower vs troops / base only when it has them). Upper = against its effective target, lower = against the less
+    /// effective ones. False when no damage value is confirmed.
+    /// </summary>
+    public bool TryGetDamageBounds(out float upper, out float lower)
+    {
+        float hi = float.MinValue, lo = float.MaxValue;
+        bool any = false;
+        void Take(bool ok, float v) { if (!ok) return; any = true; hi = Mathf.Max(hi, v); lo = Mathf.Min(lo, v); }
+        Take((engages & UnitDomainMask.Ground) != 0 && IsResolved(UnitSpecField.FirepowerVsTroops), firepower);
+        Take(IsResolved(UnitSpecField.FirepowerVsBase), firepowerVsBase);
+        Take((engages & UnitDomainMask.Helicopter) != 0 && IsResolved(UnitSpecField.FirepowerVsHelicopters), firepowerVsHelicopters);
+        Take((engages & UnitDomainMask.Aircraft) != 0 && IsResolved(UnitSpecField.FirepowerVsAircraft), firepowerVsAircraft);
+        upper = any ? hi : 0f;
+        lower = any ? lo : 0f;
+        return any;
+    }
+
+    /// <summary>
+    /// "Effective against" text: <see cref="effectiveAgainst"/> when set, otherwise derived from the highest confirmed
+    /// damage value (vs base: "Bases"; vs troops: "Ground troops"; ...). Empty when no damage value is confirmed.
+    /// </summary>
+    public string EffectiveAgainstText
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(effectiveAgainst)) return effectiveAgainst;
+            if (!TryGetDamageBounds(out float upper, out _)) return string.Empty;
+            if ((engages & UnitDomainMask.Ground) != 0 && IsResolved(UnitSpecField.FirepowerVsTroops) && firepower >= upper &&
+                !(IsResolved(UnitSpecField.FirepowerVsBase) && firepowerVsBase > firepower)) return "Ground troops";
+            if (IsResolved(UnitSpecField.FirepowerVsBase) && firepowerVsBase >= upper) return "Bases";
+            bool heli = Engages(UnitDomain.Helicopter) && firepowerVsHelicopters >= upper;
+            bool air = Engages(UnitDomain.Aircraft) && firepowerVsAircraft >= upper;
+            return heli && air ? "Helicopters and Aircraft" : heli ? "Helicopters" : air ? "Aircraft" : string.Empty;
+        }
+    }
+
+    /// <summary>Fields the shared production system cannot work without.</summary>
+    public const UnitSpecField RequiredForProduction = UnitSpecField.Costs | UnitSpecField.ProductionTime | UnitSpecField.Armour |
+                                                       UnitSpecField.FirepowerVsTroops | UnitSpecField.WeaponRange |
+                                                       UnitSpecField.SightRange | UnitSpecField.Speed;
+
+    /// <summary>True when the design supplied <paramref name="field"/> (every flag of it).</summary>
+    public bool IsResolved(UnitSpecField field) => (unresolvedSpecs & field) == 0;
+
+    /// <summary>
+    /// The production-blocking fields of THIS unit: the shared set, where the firepower requirement follows the domains
+    /// the weapon engages (an anti-air troop needs firepower vs helicopters / aircraft, not vs troops).
+    /// </summary>
+    public UnitSpecField RequiredFieldsForProduction
+    {
+        get
+        {
+            UnitSpecField required = RequiredForProduction;
+            if ((engages & UnitDomainMask.Ground) == 0) required &= ~UnitSpecField.FirepowerVsTroops;
+            if ((engages & UnitDomainMask.Helicopter) != 0) required |= UnitSpecField.FirepowerVsHelicopters;
+            if ((engages & UnitDomainMask.Aircraft) != 0) required |= UnitSpecField.FirepowerVsAircraft;
+            return required;
+        }
+    }
+
+    /// <summary>Production-blocking fields still unresolved (None when the unit may be produced).</summary>
+    public UnitSpecField MissingForProduction => unresolvedSpecs & RequiredFieldsForProduction;
+
+    public bool CanBeProduced => MissingForProduction == UnitSpecField.None;
+
+    /// <summary>The weapon fires only with a confirmed firepower vs troops AND a confirmed reload (no placeholder cadence).</summary>
+    /// Every weapon (ground and anti-air) needs a confirmed positive firepower against at least one engaged domain and a
+    /// confirmed reload: firepower is always damage per firing event, one event per reload interval.
+    public bool CanFire => EngagesAnything && IsResolved(UnitSpecField.Reload) && reloadSeconds > 0f;
+
+    /// <summary>The unit's confirmed group size, or 0 when unresolved (the global group capacity applies).</summary>
+    public int OwnGroupSize => IsResolved(UnitSpecField.GroupSize) && groupSize > 0 ? groupSize : 0;
+
+    /// <summary>True when this type forms dedicated groups of its own size (a confirmed size and <see cref="dedicatedGroups"/>).</summary>
+    public bool FormsDedicatedGroups => dedicatedGroups && OwnGroupSize > 0;
+
+    /// <summary>"Costs, Production time" style list of the fields in <paramref name="fields"/>.</summary>
+    public static string FieldNames(UnitSpecField fields)
+    {
+        if (fields == UnitSpecField.None) return string.Empty;
+        var names = new List<string>(10);
+        if ((fields & UnitSpecField.Costs) != 0) names.Add("Costs");
+        if ((fields & UnitSpecField.ProductionTime) != 0) names.Add("Production time");
+        if ((fields & UnitSpecField.FirepowerVsTroops) != 0) names.Add("Firepower vs troops");
+        if ((fields & UnitSpecField.FirepowerVsBase) != 0) names.Add("Firepower vs base");
+        if ((fields & UnitSpecField.Armour) != 0) names.Add("Armour");
+        if ((fields & UnitSpecField.WeaponRange) != 0) names.Add("Weapon range");
+        if ((fields & UnitSpecField.SightRange) != 0) names.Add("Sight range");
+        if ((fields & UnitSpecField.Speed) != 0) names.Add("Speed");
+        if ((fields & UnitSpecField.Reload) != 0) names.Add("Reload");
+        if ((fields & UnitSpecField.GroupSize) != 0) names.Add("Group size");
+        if ((fields & UnitSpecField.FirepowerVsHelicopters) != 0) names.Add("Firepower vs helicopters");
+        if ((fields & UnitSpecField.FirepowerVsAircraft) != 0) names.Add("Firepower vs aircraft");
+        return string.Join(", ", names);
+    }
+
+    /// <summary>Cost of one resource (0 when the unit does not cost it).</summary>
+    public long CostOf(ResourceType resource)
+    {
+        long total = 0;
+        if (costs == null) return 0;
+        foreach (UnitCost c in costs) if (c.resource == resource) total += c.amount;
+        return total;
+    }
+
+    /// <summary>"WW2 · Ground Troops · Light Tanks".</summary>
+    public string CategoryPath => $"{era} · {branch} · {unitClass}";
+
+    /// <summary>Rejects definitions the shared systems could not use.</summary>
+    public bool Validate(out string error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(unitId)) error = "unitId is empty";
+        else if (string.IsNullOrWhiteSpace(displayName)) error = "displayName is empty";
+        else if (menuCategory == BaseMenuCategory.None) error = "menuCategory is None";
+        else if (IsResolved(UnitSpecField.ProductionTime) && productionSeconds <= 0f) error = "productionSeconds must be positive";
+        else if (IsResolved(UnitSpecField.Costs) && (costs == null || costs.Count == 0)) error = "no production costs";
+        else if (!IsResolved(UnitSpecField.Costs) && costs != null && costs.Count > 0) error = "costs are unresolved but listed";
+        else if (IsResolved(UnitSpecField.Armour) && armour <= 0f) error = "armour must be positive";
+        else if (IsResolved(UnitSpecField.Reload) && reloadSeconds <= 0f) error = "reload must be positive";
+        else if (!IsResolved(UnitSpecField.Reload) && reloadSeconds != 0f) error = "reload is unresolved but has a value";
+        else if (IsResolved(UnitSpecField.GroupSize) && groupSize <= 0) error = "group size must be positive";
+        else if (!IsResolved(UnitSpecField.GroupSize) && groupSize != 0) error = "group size is unresolved but has a value";
+        else if (dedicatedGroups && !IsResolved(UnitSpecField.GroupSize)) error = "dedicated groups need a confirmed group size";
+        else if (!IsResolved(UnitSpecField.FirepowerVsBase) && firepowerVsBase != 0f) error = "firepower vs base is unresolved but has a value";
+        else if (!IsResolved(UnitSpecField.FirepowerVsTroops) && firepower != 0f && (engages & UnitDomainMask.Ground) == 0) error = "firepower vs troops is unresolved but has a value";
+        else if (!IsResolved(UnitSpecField.FirepowerVsHelicopters) && firepowerVsHelicopters != 0f) error = "firepower vs helicopters is unresolved but has a value";
+        else if (!IsResolved(UnitSpecField.FirepowerVsAircraft) && firepowerVsAircraft != 0f) error = "firepower vs aircraft is unresolved but has a value";
+        else if (costs != null)
+        {
+            var seen = new HashSet<ResourceType>();
+            foreach (UnitCost c in costs)
+            {
+                if (c.amount <= 0) { error = $"cost of {c.resource} must be positive"; break; }
+                if (!seen.Add(c.resource)) { error = $"{c.resource} listed twice"; break; }
+            }
+        }
+
+        return error == null;
+    }
+}

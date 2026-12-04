@@ -30,11 +30,13 @@ public static class HalfTimeBuildRules
     public static double HalvedRemaining(double remainingSeconds) => remainingSeconds > 0.0 ? remainingSeconds * 0.5 : 0.0;
 }
 
-/// <summary>What a Half-Time Build acts on. Extensible: troop construction will add its own kind.</summary>
+/// <summary>What a Half-Time Build acts on. Values are serialized; append only.</summary>
 public enum ConstructionItemKind
 {
     None = 0,
     Flak = 1,
+    /// <summary>The troop in production at the head of a base's troop queue (BaseUnitProduction).</summary>
+    Troop = 2,
 }
 
 /// <summary>Outcome of HalfTimeBuilds.Evaluate / TryAccelerate.</summary>
@@ -75,8 +77,8 @@ public struct HalfTimeBuildQuote
 /// <summary>
 /// Row 2 Box 9 - Half-Time Builds: spends Gold to halve the remaining time of the item currently under construction on
 /// a base. Today that is the Flak at the head of the base's Flak construction queue (BaseFlakConstruction), which also
-/// carries the unit the Box 10 production queue is building; troop construction can add its own target kind later
-/// (<see cref="ConstructionItemKind"/>). Only the unit actually building is accelerated; orders waiting behind it keep
+/// carries the unit the Box 10 production queue is building. Troops in production (Row 3) use EvaluateTroop /
+/// TryAccelerateTroop: the same prices and halving, on the base's troop queue (<see cref="ConstructionItemKind.Troop"/>). Only the unit actually building is accelerated; orders waiting behind it keep
 /// their full time.
 ///
 /// Transaction: validate (base, ownership, fallen base, an item with time left, Gold for the price at the CURRENT
@@ -89,7 +91,21 @@ public static class HalfTimeBuilds
 {
     public static HalfTimeBuildQuote Evaluate(BaseController controller) => Evaluate(controller, ResourceManager.Instance);
 
+    /// <summary>
+    /// UNIVERSAL (2026-12-03): the item in production on the base, whichever it is - the Flak under construction or,
+    /// when no Flak is building, the troop in production (the universal queue runs one item at a time). Same price
+    /// table and halving for both.
+    /// </summary>
     public static HalfTimeBuildQuote Evaluate(BaseController controller, ResourceManager resources)
+    {
+        HalfTimeBuildQuote flak = EvaluateFlak(controller, resources);
+        if (flak.kind != ConstructionItemKind.None) return flak;
+        HalfTimeBuildQuote troop = EvaluateTroop(controller, resources);
+        return troop.kind != ConstructionItemKind.None ? troop : flak;
+    }
+
+    /// <summary>The Flak under construction only (the original Box 9 evaluation).</summary>
+    public static HalfTimeBuildQuote EvaluateFlak(BaseController controller, ResourceManager resources)
     {
         var q = new HalfTimeBuildQuote();
         if (resources != null && resources.IsInitialized) resources.TryGetBalance(ResourceType.Gold, out q.goldBalance);
@@ -121,6 +137,7 @@ public static class HalfTimeBuilds
     public static HalfTimeBuildResult TryAccelerate(BaseController controller, ResourceManager resources)
     {
         HalfTimeBuildQuote q = Evaluate(controller, resources);
+        if (q.kind == ConstructionItemKind.Troop) return TryAccelerateTroop(controller, resources);
         if (q.status != HalfTimeBuildResult.Available) return q.status;
 
         if (!resources.TrySpend(ResourceType.Gold, q.goldCost, out _)) return HalfTimeBuildResult.SpendFailed;
@@ -129,6 +146,73 @@ public static class HalfTimeBuilds
         {
             BaseFlakConstruction construction = BaseConstruction.GetConstructionQueue(controller);
             ok = construction != null && construction.TryHalveCurrentRemaining(out _, out _);
+        }
+        catch (Exception e)
+        {
+            UnityEngine.Debug.LogException(e);
+            ok = false;
+        }
+
+        if (ok) return HalfTimeBuildResult.Accelerated;
+        ResourceBoostPurchase.RefundGold(resources, q.goldCost);
+        return HalfTimeBuildResult.AccelerateFailed;
+    }
+
+    // ------------------------------------------------------------------ troops (Row 3)
+
+    public static HalfTimeBuildQuote EvaluateTroop(BaseController controller) => EvaluateTroop(controller, ResourceManager.Instance);
+
+    /// <summary>
+    /// What a Half-Time Build would do for the TROOP in production on the base (read-only): the same price table
+    /// (<see cref="HalfTimeBuildRules.GoldCost"/>) and halving (<see cref="HalfTimeBuildRules.HalvedRemaining"/>) as
+    /// buildings, read from the troop's CURRENT remaining time. Only the order in production qualifies: an order paused
+    /// for group capacity has not started, and a finished unit waiting for the gate or formation space has no time left.
+    /// </summary>
+    public static HalfTimeBuildQuote EvaluateTroop(BaseController controller, ResourceManager resources)
+    {
+        var q = new HalfTimeBuildQuote();
+        if (resources != null && resources.IsInitialized) resources.TryGetBalance(ResourceType.Gold, out q.goldBalance);
+
+        BaseUnitProduction line = controller != null ? UnitProductionRules.GetQueue(controller) : null;
+        BaseUnitProduction.Order head = line != null && line.CurrentInProduction ? line.Current : null;
+        if (head != null && head.RemainingSeconds > 0.0)
+        {
+            q.kind = ConstructionItemKind.Troop;
+            q.itemLabel = (head.Definition != null ? head.Definition.displayName : "Troop") + " #" + head.Number;
+            q.remainingSeconds = head.RemainingSeconds;
+            q.newRemainingSeconds = HalfTimeBuildRules.HalvedRemaining(q.remainingSeconds);
+            q.goldCost = HalfTimeBuildRules.GoldCost(q.remainingSeconds);
+            q.waitingOrders = line.Count - 1;
+        }
+
+        if (controller == null) { q.status = HalfTimeBuildResult.InvalidBase; return q; }
+        if (!controller.IsPlayerOwned) { q.status = HalfTimeBuildResult.NotOwned; return q; }
+        BaseFlakDefence defence = BaseConstruction.GetDefence(controller);
+        if (defence != null && defence.InitialStateApplied && defence.ConstructedCount <= 0) { q.status = HalfTimeBuildResult.BaseDestroyed; return q; }
+        if (q.kind == ConstructionItemKind.None) { q.status = HalfTimeBuildResult.NothingUnderConstruction; return q; }
+        if (resources == null || !resources.IsInitialized || !resources.IsConfigured(ResourceType.Gold)) { q.status = HalfTimeBuildResult.NoResourceSystem; return q; }
+        q.status = resources.CanSpend(ResourceType.Gold, q.goldCost) ? HalfTimeBuildResult.Available : HalfTimeBuildResult.InsufficientGold;
+        return q;
+    }
+
+    public static HalfTimeBuildResult TryAccelerateTroop(BaseController controller) => TryAccelerateTroop(controller, ResourceManager.Instance);
+
+    /// <summary>
+    /// Buys one Half-Time Build for the troop in production: validate -> spend the Gold once -> halve that order's
+    /// remaining time (BaseUnitProduction.TryHalveCurrentRemaining); a failure after payment refunds the Gold. Orders
+    /// waiting behind it keep their full time; building Half-Time Builds are not affected.
+    /// </summary>
+    public static HalfTimeBuildResult TryAccelerateTroop(BaseController controller, ResourceManager resources)
+    {
+        HalfTimeBuildQuote q = EvaluateTroop(controller, resources);
+        if (q.status != HalfTimeBuildResult.Available) return q.status;
+
+        if (!resources.TrySpend(ResourceType.Gold, q.goldCost, out _)) return HalfTimeBuildResult.SpendFailed;
+        bool ok;
+        try
+        {
+            BaseUnitProduction line = UnitProductionRules.GetQueue(controller);
+            ok = line != null && line.TryHalveCurrentRemaining(out _, out _);
         }
         catch (Exception e)
         {

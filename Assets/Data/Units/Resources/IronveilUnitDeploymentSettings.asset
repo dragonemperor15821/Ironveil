@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8de1b49df72c9eb429f2f04b93ac0bbc, type: 3}
+  m_Name: IronveilUnitDeploymentSettings
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDeploymentSettings
+  doorSetbackLocal: 0.06
+  doorGapLocal: 0.004
+  exitClearanceLocal: 0.1
+  firstRowOffset: 0.9
+  laneHalfWidth: 0.45
+  columnSpacing: 0.8
+  rowSpacing: 1
+  columnsPerSide: 3
+  rows: 3
+  overflowColumnsPerSide: 7
+  overflowRows: 7
+  maxSlopeDegrees: 25
+  waterMargin: 0.4
+  railMargin: 0.3
+  obstacleMargin: 0.25
+  pathSampleStep: 0.25

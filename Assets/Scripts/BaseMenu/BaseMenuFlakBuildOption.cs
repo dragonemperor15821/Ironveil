@@ -372,6 +372,15 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             result = FlakConstructionResult.FlakNumberChanged;
             SetFeedback(controller, "The menu had not shown this base yet; nothing was built.");
         }
+        else if (ProductionQueueManager.TryGetActive(controller, out ProductionType activeType, out string activeLabel, out _, out _) &&
+                 activeType == ProductionType.Flak)
+        {
+            // A Flak is under construction: offer to cancel it instead of adding another copy (more: Box 10 quantity).
+            result = FlakConstructionResult.CancelOffered;
+            BaseMenuCancelPrompt prompt = view != null ? BaseMenuCancelPrompt.For(view.Canvas) : null;
+            LastPromptOpened = prompt != null && prompt.Open(controller);
+            SetFeedback(controller, $"{activeLabel} is under construction: confirm to cancel it (90% refund) or keep building.");
+        }
         else if (!quote.CanStart)
         {
             result = quote.status;
@@ -379,15 +388,22 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
         }
         else
         {
-            result = BaseConstruction.TryStartFlakConstruction(controller, shownFlakNumber);
+            // Into the universal queue (no queue fee): on an idle base it starts and is charged at once, as before.
+            ProductionQueueOperation op = ProductionQueueManager.AddSingleFlak(controller);
+            result = op.Succeeded ? FlakConstructionResult.Started
+                : op.result == ProductionQueueResult.NotOwned ? FlakConstructionResult.NotOwned
+                : op.result == ProductionQueueResult.NotInitialised ? FlakConstructionResult.NotInitialised
+                : FlakConstructionResult.SpendFailed;
             switch (result)
             {
                 case FlakConstructionResult.Started:
                     guardBase = controller;
                     guardUntil = Time.realtimeSinceStartup + (config != null ? config.clickGuardSeconds : 0f);
+                    bool building = ProductionQueueManager.TryGetActive(controller, out ProductionType t, out _, out _, out _) && t == ProductionType.Flak;
                     // No level in the message: the turret is built at the base's level when it COMPLETES.
-                    SetFeedback(controller, $"Started base turret #{quote.flakNumber}: " +
-                                            $"{FlakBuildOptionConfig.FormatDuration(quote.cost.durationSeconds)}.");
+                    SetFeedback(controller, building
+                        ? $"Started base turret #{quote.flakNumber}: {FlakBuildOptionConfig.FormatDuration(quote.cost.durationSeconds)}."
+                        : "Queued a base turret: it starts (and is paid) when the items ahead of it in the production queue are done.");
                     break;
                 case FlakConstructionResult.FlakNumberChanged:
                     SetFeedback(controller, "The next turret number had already changed; nothing was built.");
@@ -405,6 +421,9 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
         Refresh(true);
         return result;
     }
+
+    /// <summary>True when the last click opened the cancel prompt (tests).</summary>
+    public bool LastPromptOpened { get; private set; }
 
     private void SetFeedback(BaseController controller, string text)
     {
@@ -545,19 +564,6 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
         return string.Join(", ", parts);
     }
 
-    private static string StorageList(FlakConstructionQuote q, bool amounts)
-    {
-        if (q.exceedsStorage == null || q.exceedsStorage.Count == 0) return string.Empty;
-        var parts = new List<string>(q.exceedsStorage.Count);
-        foreach (KeyValuePair<ResourceType, long> m in q.exceedsStorage)
-        {
-            string name = ResourceName(m.Key);
-            parts.Add(amounts ? $"{name} (+{ResourceHudFormat.Amount(m.Value)})" : name);
-        }
-
-        return string.Join(", ", parts);
-    }
-
     private static string ResourceName(ResourceType r) =>
         r == ResourceType.Concrete ? "Concrete" : r == ResourceType.Iron ? "Iron" : r == ResourceType.Aluminium ? "Aluminium" : r.ToString();
 
@@ -579,7 +585,7 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             case FlakConstructionResult.FlakNumberChanged: return "The next turret number has changed.";
             case FlakConstructionResult.SpendFailed: return "The resources could not be spent.";
             case FlakConstructionResult.ReservationFailed: return "No free position could be reserved; the resources were refunded.";
-            case FlakConstructionResult.StorageInsufficient: return "Storage too small: this turret costs more than you can store. Expand storage with additional bases: " + StorageList(q, true) + ".";
+            case FlakConstructionResult.StorageInsufficient: return StorageRefusalText.Explain("this turret", q.exceedsStorage);
             case FlakConstructionResult.RebuildNotEligible: return $"Turret #{FlakConstructionRules.RebuildFlak} can only be rebuilt when attacks have left the base with one turret.";
             case FlakConstructionResult.NotOwned: return "Unavailable: you do not control this base. Capture it to build turrets.";
             default: return q.status.ToString();

@@ -1,6 +1,9 @@
 using UnityEngine;
 
-/// <summary>Drives RepairCraneService.Tick in Play mode. Created on the first repair session only; survives scene loads.</summary>
+/// <summary>
+/// Drives RepairCraneService.Tick (healing + the automatic entry scan) in Play mode. Created when the first repairable
+/// unit registers or the first session starts; survives scene loads.
+/// </summary>
 [AddComponentMenu("")]
 public sealed class RepairCraneDriver : MonoBehaviour
 {

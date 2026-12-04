@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Ostwind
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: ostwind
+  displayName: Ostwind
+  era: WW2
+  branch: Ground Troops
+  unitClass: Medium Anti-Air
+  description: 'German 37 mm anti-air tank: budget multipurpose anti-air.'
+  artwork: {fileID: 21300000, guid: cde010c18dccbd04ebc14a69d475bfe6, type: 3}
+  prefab: {fileID: 3252304343828216403, guid: 25b34b64b99647549b0411bbde8c9445, type: 3}
+  menuCategory: 1
+  menuBox: 2
+  unresolvedSpecs: 12
+  costs:
+  - resource: 1
+    amount: 200000
+  - resource: 2
+    amount: 15000
+  - resource: 5
+    amount: 10
+  - resource: 3
+    amount: 18
+  productionSeconds: 40
+  firepower: 0
+  firepowerVsBase: 0
+  armour: 75
+  weaponRangeSC: 8
+  sightRangeSC: 9
+  reloadSeconds: 0.5
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 6
+  firepowerVsHelicopters: 180
+  firepowerVsAircraft: 180
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Helicopters and Aircraft
+  groupSize: 15
+  dedicatedGroups: 1
+  speedSC: 2
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0

@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Panzerkampfwagen 35t
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: pzkpfw35t
+  displayName: Panzerkampfwagen 35(t)
+  era: WW2
+  branch: Ground Troops
+  unitClass: Light Tanks
+  description: Czechoslovak-built light tank in German service.
+  artwork: {fileID: 21300000, guid: e93e7bedc84eccf4ebe4f3c9a0642204, type: 3}
+  prefab: {fileID: 8303742317150750577, guid: 90eba97e9eaf840488ff9968b1b0ccb5, type: 3}
+  menuCategory: 0
+  menuBox: 1
+  unresolvedSpecs: 8
+  costs:
+  - resource: 1
+    amount: 300000
+  - resource: 2
+    amount: 15000
+  - resource: 5
+    amount: 12
+  - resource: 3
+    amount: 20
+  productionSeconds: 55
+  firepower: 450
+  firepowerVsBase: 0
+  armour: 100
+  weaponRangeSC: 8
+  sightRangeSC: 9
+  reloadSeconds: 3
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  groupSize: 5
+  dedicatedGroups: 0
+  speedSC: 1
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0

@@ -12,8 +12,10 @@ using Ironveil.Economy;
 ///             (and nothing is queued). Never an ordinary expansion purchase.
 ///   #3..#12   fit inside the passive storage of a player with ONE Home Base
 ///             (Concrete 1,300,000 / Iron 900,000 / Aluminium 400,000, HomeBaseResourceProfile).
-///   #13..#28  each exceeds at least one one-base storage limit: they need storage expanded by
-///             additional bases (checked at runtime against the ledger's current capacities).
+///   #13..#28  each exceeds at least one one-base storage limit: passive production alone cannot
+///             collect them, so they need storage expanded by additional bases (checked at runtime
+///             against the ledger's current capacities). A player who already HOLDS the price (e.g.
+///             Immediate Resources, a balance kept after a boost ended or bases were lost) may build.
 ///
 ///   Time      360 s + 20.8 s x (n - 3), rounded to whole seconds (#3 = 360 s, #28 = 880 s);
 ///             #2 takes the #3 time (360 s), as before. Unchanged by the cost revision.
@@ -174,14 +176,17 @@ public enum FlakConstructionResult
     /// <summary>No position could be reserved; the resources were refunded.</summary>
     ReservationFailed,
     /// <summary>
-    /// The cost exceeds the player's current storage capacity of at least one resource (see
-    /// FlakConstructionQuote.exceedsStorage): #13..#28 need storage expanded by additional bases.
+    /// The balance of at least one resource is short AND its cost exceeds the player's current storage
+    /// capacity (see FlakConstructionQuote.exceedsStorage), so passive production can never collect it:
+    /// #13..#28 need storage expanded by additional bases. Never reported for a price already held.
     /// </summary>
     StorageInsufficient,
     /// <summary>#2 is a conditional rebuild: only when the base is down to exactly one Flak with nothing queued.</summary>
     RebuildNotEligible,
     /// <summary>The base is not owned by the player (neutral or enemy): no turret can be built there.</summary>
     NotOwned,
+    /// <summary>Box 2 click while a Flak is under construction: the cancel prompt was offered, nothing was queued.</summary>
+    CancelOffered,
 }
 
 /// <summary>What starting a Flak construction on one base would do right now (read-only).</summary>
@@ -196,7 +201,7 @@ public struct FlakConstructionQuote
     public long aluminiumBalance;
     /// <summary>Resources whose balance is short, with the missing amount (empty unless InsufficientResources).</summary>
     public List<KeyValuePair<ResourceType, long>> missing;
-    /// <summary>Resources whose current storage CAPACITY is below the cost, with the shortfall (StorageInsufficient).</summary>
+    /// <summary>Resources whose balance is short AND whose current storage CAPACITY is below the cost, with the amount over capacity (StorageInsufficient).</summary>
     public List<KeyValuePair<ResourceType, long>> exceedsStorage;
     /// <summary>True when the next Flak is the #2 conditional rebuild.</summary>
     public bool isRebuild;

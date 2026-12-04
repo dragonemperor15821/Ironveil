@@ -56,6 +56,10 @@ public sealed class BaseHoverController : MonoBehaviour
     private Camera lastCamera;
     private bool lastWasBlocked;
 
+    // Refinement phase 2: last pointer ray (for the menu's keep-open test) and whether the view moved this frame.
+    private Ray lastRay;
+    private bool hasRay;
+
     public static BaseHoverController Instance { get; private set; }
 
     /// <summary>Raised when the pointer starts hovering a base.</summary>
@@ -77,6 +81,19 @@ public sealed class BaseHoverController : MonoBehaviour
 
     /// <summary>Camera used for the last detection (null if none was found).</summary>
     public Camera ActiveCamera => cachedCamera;
+
+    /// <summary>
+    /// True when the last processed frame saw the camera move (keyboard pan, rotation, zoom, reset) under the pointer.
+    /// The menu never starts or advances opening while it is true, so bases sliding under a still cursor stay closed.
+    /// </summary>
+    public bool ViewMovedThisFrame { get; private set; }
+
+    /// <summary>
+    /// True when the pointer ray is over the whole main base of <paramref name="target"/> (Flak arcs, walls and
+    /// cranes included: the pre-refinement hover volume). Only used to keep an open menu open; it never opens one.
+    /// </summary>
+    public bool IsPointerOverFootprint(BaseInteractionTarget target) =>
+        hasRay && target != null && target.Context != null && target.Context.IsAlive && target.IntersectRayFootprint(lastRay, out _);
 
     public bool DebugLogging
     {
@@ -191,11 +208,14 @@ public sealed class BaseHoverController : MonoBehaviour
             !cam.pixelRect.Contains(screenPosition))
         {
             lastWasBlocked = true;
+            hasRay = false;
+            ViewMovedThisFrame = false;
             SetHovered(null);
             return;
         }
 
         Matrix4x4 viewProjection = cam.projectionMatrix * cam.worldToCameraMatrix;
+        ViewMovedThisFrame = cam == lastCamera && !lastWasBlocked && viewProjection != lastViewProjection;
         if (!candidatesDirty && !lastWasBlocked && cam == lastCamera &&
             screenPosition == lastScreenPosition && viewProjection == lastViewProjection)
         {
@@ -207,11 +227,14 @@ public sealed class BaseHoverController : MonoBehaviour
         lastScreenPosition = screenPosition;
         lastViewProjection = viewProjection;
 
-        SetHovered(Pick(cam.ScreenPointToRay(screenPosition), out _));
+        lastRay = cam.ScreenPointToRay(screenPosition);
+        hasRay = true;
+        SetHovered(Pick(lastRay, out _));
     }
 
     /// <summary>
-    /// Nearest registered base whose cached main-base box the ray enters.
+    /// Nearest registered base whose menu activation region (central buildings + entrance; the oriented main-base box
+    /// for a base without a foundation) the ray enters.
     /// Allocation-free; destroyed targets are skipped and trigger a refresh.
     /// </summary>
     public BaseInteractionTarget Pick(Ray ray, out float distance)

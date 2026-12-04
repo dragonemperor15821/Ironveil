@@ -623,7 +623,7 @@ public static class ModularFoundationValidator
         }
 
         Check(frozenOk, "every crane slot bit-identical to the frozen layout (position, rotation, reserved footprint)");
-        Check(typeOk, "each crane slot accepts only the Repair Crane, at its entry scale (perimeter 0.09, service 0.11), grounding flags match its seat, empty");
+        Check(typeOk, $"each crane slot accepts only the Repair Crane, at its entry scale (perimeter {RepairCraneBuilder.PerimeterScale}, service {RepairCraneBuilder.ServiceScale}), grounding flags match its seat, empty");
 
         // Reserved footprint covers the L1 and L2 models at the slot scale.
         Vector2 m1 = RepairCraneBuilder.ModelFootprint(AssetDatabase.LoadAssetAtPath<GameObject>(RepairCraneBuilder.PrefabPath(1)));

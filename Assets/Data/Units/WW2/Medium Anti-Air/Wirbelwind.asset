@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Wirbelwind
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: wirbelwind
+  displayName: Wirbelwind
+  era: WW2
+  branch: Ground Troops
+  unitClass: Medium Anti-Air
+  description: 'German quadruple 20 mm anti-air tank: the helicopter specialist.'
+  artwork: {fileID: 21300000, guid: 0feec1aaf9bc09f459c9eb0cfbd084d4, type: 3}
+  prefab: {fileID: 8045090427108292229, guid: 45b583e4697fe174b91b61bd7fad0c9f, type: 3}
+  menuCategory: 1
+  menuBox: 1
+  unresolvedSpecs: 12
+  costs:
+  - resource: 1
+    amount: 275000
+  - resource: 2
+    amount: 20000
+  - resource: 5
+    amount: 12
+  - resource: 3
+    amount: 20
+  productionSeconds: 55
+  firepower: 0
+  firepowerVsBase: 0
+  armour: 85
+  weaponRangeSC: 8
+  sightRangeSC: 9
+  reloadSeconds: 0.75
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 6
+  firepowerVsHelicopters: 350
+  firepowerVsAircraft: 180
+  weaponRangeMultiplierVsHelicopters: 2
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Helicopters, especially
+  groupSize: 12
+  dedicatedGroups: 1
+  speedSC: 1.5
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.29
+  footprintRadius: 0.34
+  repairCategory: 0

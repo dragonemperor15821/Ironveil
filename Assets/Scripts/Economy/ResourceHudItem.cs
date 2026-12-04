@@ -5,48 +5,64 @@ using UnityEngine.UI;
 namespace Ironveil.Economy
 {
     /// <summary>
-    /// One of the eight HUD items. Plain C# view built and owned by <see cref="ResourceHud"/>; it holds no balances.
-    /// Every value it shows is pushed in from the live ledger by <see cref="ResourceHud"/>.
+    /// One HUD entry: the eight ledger values (Concrete .. Group Limit, in <see cref="ResourceType"/> order) plus the
+    /// player's Base Limit. <see cref="ResourceHudEntry"/> numbers match <see cref="ResourceType"/> for the first eight.
+    /// </summary>
+    public enum ResourceHudEntry
+    {
+        Concrete = 0,
+        Iron = 1,
+        Aluminium = 2,
+        Fuel = 3,
+        Economy = 4,
+        Military = 5,
+        Gold = 6,
+        GroupLimit = 7,
+        BaseLimit = 8,
+    }
+
+    /// <summary>
+    /// One of the nine HUD items. Plain C# view built and owned by <see cref="ResourceHud"/>; it holds no values.
+    /// Every value it shows is pushed in by <see cref="ResourceHud"/> (from the live ledger, or from PlayerLimits for
+    /// Group Limit and Base Limit).
+    ///
+    /// Refinement phase 2 (2026-12-02): capacities are no longer shown anywhere (no "/ capacity" text, no storage fill
+    /// bar, no FULL badge); each item is just the current amount or limit.
     ///
     ///   [icon] LABEL ................ ×cycles
-    ///   VALUE ................. / CAPACITY
-    ///   [=========== storage fill ======   ]
-    ///   CAPTION ................... STATUS
+    ///   VALUE
+    ///   CAPTION ................... STATUS      (replenishing resources only: "+30,000 / 5s"  "NEXT 3.2s")
     /// </summary>
     public sealed class ResourceHudItem
     {
-        public ResourceType Resource { get; }
+        public ResourceHudEntry Entry { get; }
+
+        /// <summary>The ledger resource of this item. Only meaningful when <see cref="IsResource"/> (not for Base Limit).</summary>
+        public ResourceType Resource => (ResourceType)Math.Min((int)Entry, ResourceTypeRules.Count - 1);
+
+        public bool IsResource => (int)Entry < ResourceTypeRules.Count;
         public bool IsPrimary { get; }
         public RectTransform Root { get; }
 
         public Text Label { get; }
         public Text Cycles { get; }
         public Text Value { get; }
-        public Text Capacity { get; }
         public Text Caption { get; }
         public Text Status { get; }
 
         private readonly RectTransform icon;
         private readonly RectTransform iconInner;
-        private readonly RectTransform track;
-        private readonly RectTransform fill;
-        private readonly Image fillImage;
 
         // Last pushed values, so unchanged frames rebuild no text meshes.
         private int lastTenths = -1;
         private int lastCycles = -1;
 
-        /// <summary>Storage fill fraction in [0, 1]; meaningful only while <see cref="FillVisible"/>.</summary>
-        public float FillFraction { get; private set; }
-        public bool FillVisible => track.gameObject.activeSelf;
-        public bool IsFull { get; private set; }
-
-        internal ResourceHudItem(ResourceType resource, Transform parent, Font font)
+        internal ResourceHudItem(ResourceHudEntry entry, Transform parent, Font font)
         {
-            Resource = resource;
-            IsPrimary = ResourceHudFormat.IsPrimary(resource);
+            Entry = entry;
+            IsPrimary = ResourceHudFormat.IsPrimary(entry);
 
-            Root = NewRect("Item " + resource, parent);
+            Root = NewRect("Item " + entry, parent);
 
             // Primary: filled icy diamond. Strategic: hollow steel diamond.
             icon = NewRect("Icon", Root);
@@ -58,73 +74,44 @@ namespace Ironveil.Economy
             iconInner.gameObject.SetActive(!IsPrimary);
 
             Label = NewText("Label", Root, font, FontStyle.Bold, TextAnchor.MiddleLeft, ResourceHudStyle.Label, false);
-            Label.text = ResourceHudFormat.DisplayName(resource);
+            Label.text = ResourceHudFormat.DisplayName(entry);
             Cycles = NewText("Cycles", Root, font, FontStyle.Bold, TextAnchor.MiddleRight, ResourceHudStyle.Icy, false);
             Value = NewText("Value", Root, font, FontStyle.Bold, TextAnchor.MiddleLeft, ResourceHudStyle.Value, true);
-            Capacity = NewText("Capacity", Root, font, FontStyle.Normal, TextAnchor.MiddleRight, ResourceHudStyle.Muted, false);
-
-            track = NewRect("Storage Track", Root);
-            AddImage(track, ResourceHudStyle.Track);
-            Outline edge = track.gameObject.AddComponent<Outline>();
-            edge.effectColor = ResourceHudStyle.TrackEdge;
-            edge.effectDistance = new Vector2(1f, -1f);
-            edge.useGraphicAlpha = false;
-            fill = NewRect("Fill", track);
-            fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(0f, 1f);
-            fill.offsetMin = fill.offsetMax = Vector2.zero;
-            fillImage = AddImage(fill, ResourceHudStyle.Icy);
-
             Caption = NewText("Caption", Root, font, FontStyle.Normal, TextAnchor.MiddleLeft, ResourceHudStyle.Muted, false);
             Status = NewText("Status", Root, font, FontStyle.Bold, TextAnchor.MiddleRight, ResourceHudStyle.Icy, false);
         }
 
         // ------------------------------------------------------------ content
 
-        /// <summary>Not configured in the ledger (Group Limit today): an em dash and no storage indicator.</summary>
-        internal void ShowUnconfigured()
+        /// <summary>No value available (unbound, not configured, or a limit not defined on this map): an em dash.</summary>
+        internal void ShowUnavailable()
         {
             SetText(Value, ResourceHudFormat.Unavailable);
             Value.color = ResourceHudStyle.Unavailable;
-            SetText(Capacity, string.Empty);
-            SetFillVisible(false);
-            SetText(Caption, "NOT CONFIGURED");
+            SetText(Caption, string.Empty);
             SetText(Status, string.Empty);
             SetCycles(0);
             lastTenths = -1;
-            IsFull = false;
         }
 
-        /// <summary>Shows a live balance. A null capacity (undecided) shows no capacity and no storage indicator.</summary>
-        internal void ShowBalance(long balance, long? capacity)
+        /// <summary>Shows a live amount (balance or limit). Never a capacity.</summary>
+        internal void ShowValue(long value)
         {
             Value.color = ResourceHudStyle.Value;
-            if (capacity.HasValue)
-            {
-                long cap = capacity.Value;
-                // Stage 8: after a storage decrease the balance may exceed the limit (excess preserved). Show the real
-                // balance; the bar is clamped full.
-                long shown = balance;
-                SetText(Value, ResourceHudFormat.Amount(shown));
-                SetText(Capacity, ResourceHudFormat.Capacity(cap));
-                IsFull = cap > 0 && shown >= cap;
-                FillFraction = cap > 0 ? Mathf.Clamp01((float)((double)shown / cap)) : 0f;
-                SetFillVisible(true);
-                fill.anchorMax = new Vector2(FillFraction, 1f);
-                fillImage.color = IsFull ? ResourceHudStyle.IcyFull : ResourceHudStyle.Icy;
-            }
-            else
-            {
-                SetText(Value, ResourceHudFormat.Amount(balance));
-                SetText(Capacity, string.Empty);
-                SetFillVisible(false);
-                IsFull = false;
-            }
+            SetText(Value, ResourceHudFormat.Amount(value));
         }
 
-        /// <summary>Caption for resources that do not replenish.</summary>
-        internal void ShowStaticCaption(bool hasCapacity)
+        /// <summary>Military / Economy: "used / total" (2026-12-03).</summary>
+        internal void ShowUsage(long used, long total)
         {
-            SetText(Caption, hasCapacity ? "NO REFILL" : "CAPACITY " + ResourceHudFormat.Unavailable);
+            Value.color = ResourceHudStyle.Value;
+            SetText(Value, ResourceHudFormat.UsedOfTotal(used, total));
+        }
+
+        /// <summary>Resources that do not replenish, and the limits: no caption, no status.</summary>
+        internal void ShowNoCaption()
+        {
+            SetText(Caption, string.Empty);
             SetText(Status, string.Empty);
             SetCycles(0);
             lastTenths = -1;
@@ -136,7 +123,7 @@ namespace Ironveil.Economy
             SetText(Caption, ResourceHudFormat.Replenishment(amount, interval));
         }
 
-        /// <summary>Countdown to the next scheduled tick and the active cycle count; FULL or IDLE when no cycle runs.</summary>
+        /// <summary>Countdown to the next scheduled tick and the active cycle count; empty when no cycle runs.</summary>
         internal void ShowCycleState(int activeCycles, bool hasNextTick, TimeSpan untilNextTick)
         {
             SetCycles(activeCycles);
@@ -153,8 +140,7 @@ namespace Ironveil.Economy
             }
 
             lastTenths = -1;
-            SetText(Status, IsFull ? "FULL" : "IDLE");
-            Status.color = IsFull ? ResourceHudStyle.IcyFull : ResourceHudStyle.Muted;
+            SetText(Status, string.Empty); // no "FULL": that would be a capacity comparison
         }
 
         private void SetCycles(int count)
@@ -162,12 +148,6 @@ namespace Ironveil.Economy
             if (count == lastCycles) return;
             lastCycles = count;
             Cycles.text = ResourceHudFormat.Cycles(count);
-        }
-
-        private void SetFillVisible(bool visible)
-        {
-            if (track.gameObject.activeSelf != visible) track.gameObject.SetActive(visible);
-            if (!visible) FillFraction = 0f;
         }
 
         private static void SetText(Text t, string s)
@@ -197,16 +177,11 @@ namespace Ironveil.Economy
             PlaceText(Cycles, m.pad, y, inner, m.labelRow, m.labelFont);
             y += m.labelRow;
 
-            // Row 2: value left, capacity right.
+            // Row 2: the value.
             PlaceText(Value, m.pad, y, inner, m.valueRow, m.valueFont);
-            PlaceText(Capacity, m.pad, y + 1f, inner, m.valueRow, m.captionFont);
             y += m.valueRow + m.gap;
 
-            // Row 3: storage fill.
-            Place(track, m.pad, y, inner, m.fillHeight);
-            y += m.fillHeight + m.gap;
-
-            // Row 4: caption left, status right.
+            // Row 3: caption left, status right.
             PlaceText(Caption, m.pad, y, inner, m.captionRow, m.captionFont);
             PlaceText(Status, m.pad, y, inner, m.captionRow, m.captionFont);
         }
@@ -217,9 +192,9 @@ namespace Ironveil.Economy
             float inner = Value.rectTransform.rect.width;
             if (inner <= 0f) return 0f;
             float row1 = (Label.rectTransform.anchoredPosition.x - Value.rectTransform.anchoredPosition.x) + Label.preferredWidth + Gap(Cycles) + Cycles.preferredWidth;
-            float row2 = Value.preferredWidth + Gap(Capacity) + Capacity.preferredWidth;
-            float row4 = Caption.preferredWidth + Gap(Status) + Status.preferredWidth;
-            return Mathf.Max(row1, Mathf.Max(row2, row4)) / inner;
+            float row2 = Value.preferredWidth;
+            float row3 = Caption.preferredWidth + Gap(Status) + Status.preferredWidth;
+            return Mathf.Max(row1, Mathf.Max(row2, row3)) / inner;
         }
 
         private static float Gap(Text t) => string.IsNullOrEmpty(t.text) ? 0f : 6f;

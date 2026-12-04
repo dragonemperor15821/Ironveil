@@ -169,16 +169,25 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual("#3  6:00", _build.ProgressText.text);
             StringAssert.Contains("Started base turret #3", _build.Info.Footer.text);
 
-            // ---- Second click after the guard: #4 queued behind #3.
+            // ---- Second click after the guard (2026-12-03): #3 is under construction, so Box 2 offers to CANCEL it
+            // instead of adding another copy; KEEP BUILDING changes nothing. #4 then goes into the universal queue.
             yield return WaitRealtime(0.5f);
             _build.Cell.Click();
-            Assert.AreEqual(FlakConstructionResult.Started, _build.LastClickResult, _build.LastFeedback);
-            Assert.AreEqual(2, qa.Count);
-            Assert.AreEqual(order[3], qa.Queue[1].SlotId);
-            Assert.AreEqual(c0 - 20_000 - 31_500, Bal(ResourceType.Concrete));
+            Assert.AreEqual(FlakConstructionResult.CancelOffered, _build.LastClickResult, _build.LastFeedback);
+            Assert.IsTrue(_build.LastPromptOpened, "the cancel prompt opened");
+            BaseMenuCancelPrompt prompt = BaseMenuCancelPrompt.Current;
+            Assert.IsTrue(prompt.IsOpen);
+            StringAssert.Contains("FLAK #3", prompt.TitleText.text, "the prompt names the item");
+            prompt.KeepButton.onClick.Invoke();
+            Assert.IsFalse(prompt.IsOpen);
+            Assert.AreEqual(1, qa.Count, "nothing added, nothing cancelled");
+            Assert.AreEqual(c0 - 20_000, Bal(ResourceType.Concrete), "nothing charged");
+            Assert.IsTrue(ProductionQueueManager.AddSingleFlak(a).Succeeded, "#4 waits in the universal queue");
+            Assert.AreEqual(1, qa.Count, "one Flak at a time in the executor");
+            Assert.AreEqual(1, BaseMenuProductionQueueWindow.PendingFlaks(a));
+            Assert.AreEqual(c0 - 20_000, Bal(ResourceType.Concrete), "#4 is paid when it starts");
             _step = 3; yield return Frames(1);
-            Assert.AreEqual("#3  6:00  +1", _build.ProgressText.text);
-            Assert.AreEqual("12m 21s", Row("Queue finished in"));
+            Assert.AreEqual("#3  6:00", _build.ProgressText.text);
 
             // ---- Base switching: B has no queue; A keeps its own.
             OpenOn(b);
@@ -191,7 +200,8 @@ namespace Ironveil.BaseMenu.Tests
             _build.Cell.Click();
             Assert.AreEqual(FlakConstructionResult.Started, _build.LastClickResult);
             Assert.AreEqual(1, BaseConstruction.GetConstructionQueue(b).Count);
-            Assert.AreEqual(2, qa.Count, "A's queue unchanged");
+            Assert.AreEqual(1, qa.Count, "A's queue unchanged");
+            Assert.AreEqual(1, BaseMenuProductionQueueWindow.PendingFlaks(a));
 
             // ---- Let gameplay time run (x4 for 2 s): Update advances both queues independently.
             Time.timeScale = 4f;
@@ -199,14 +209,14 @@ namespace Ironveil.BaseMenu.Tests
             Time.timeScale = 0f;
             Assert.Greater(qa.Current.ElapsedSeconds, 3.0, "A progressed in real gameplay time");
             Assert.Greater(BaseConstruction.GetConstructionQueue(b).Current.ElapsedSeconds, 3.0, "B progressed on its own queue");
-            Assert.AreEqual(0.0, qa.Queue[1].ElapsedSeconds, 1e-9, "A's second order waits for the first");
+            Assert.AreEqual(1, BaseMenuProductionQueueWindow.PendingFlaks(a), "A's second Flak waits for the first");
             OpenOn(a);
             Rehover(_build.Cell);
             _step = 6; yield return Frames(1);
             Assert.IsTrue(_build.Progress.gameObject.activeSelf);
             Assert.Greater(_build.ProgressFill.rectTransform.anchorMax.x, 0.005f, "progress fill advanced");
             StringAssert.StartsWith("#3  ", _build.ProgressText.text);
-            Assert.AreNotEqual("#3  6:00  +1", _build.ProgressText.text, "countdown moved");
+            Assert.AreNotEqual("#3  6:00", _build.ProgressText.text, "countdown moved");
 
             // ---- Upgrade A to L2 while #3 and #4 are pending (Box 1), then finish both.
             Rehover(_upgrade.Cell);
@@ -214,11 +224,12 @@ namespace Ironveil.BaseMenu.Tests
             _upgrade.Cell.Click();
             Assert.AreEqual(FlakUpgradeResult.Upgraded, _upgrade.LastClickResult, _upgrade.LastFeedback);
             AssertAllFlaks(a, 2);
-            Assert.AreEqual(2, qa.Count, "pending constructions untouched by the upgrade");
+            Assert.AreEqual(1, qa.Count, "pending constructions untouched by the upgrade");
+            Assert.AreEqual(1, BaseMenuProductionQueueWindow.PendingFlaks(a));
             _upgrade.Cell.SetHovered(false);
 
             // Fast-forward the rest through the queues' own Tick (what Update calls every frame).
-            qa.Tick(qa.QueueRemainingSeconds + 1.0);
+            for (int i = 0; i < 4 && qa.Count > 0; i++) qa.Tick(qa.QueueRemainingSeconds + 1.0); // #3, then #4 (fed at once)
             BaseFlakConstruction qb = BaseConstruction.GetConstructionQueue(b);
             qb.Tick(qb.QueueRemainingSeconds + 1.0);
             Assert.AreEqual(4, da.ConstructedCount, "both constructions completed");

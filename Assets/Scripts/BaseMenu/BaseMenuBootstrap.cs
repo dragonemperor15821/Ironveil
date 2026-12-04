@@ -166,6 +166,20 @@ public sealed class BaseMenuBootstrap : MonoBehaviour
         {
             gameObject.AddComponent<BaseMenuBuildingUpgradeOption>().Configure(BuildingUpgradeRules.Row2RepairCraneType);
         }
+
+        // Category rows (added last, so every existing option keeps its component order): one troop production option per
+        // UnitCatalog entry, at its category row and box (Row 3 "Light", Box 1 = Panzerkampfwagen 35(t)).
+        UnitCatalog catalog = UnitCatalog.Load();
+        if (catalog != null && catalog.units != null)
+        {
+            foreach (UnitDefinition unit in catalog.units)
+            {
+                if (unit != null && BaseMenuUnitProductionOption.Find(gameObject, unit) == null)
+                {
+                    gameObject.AddComponent<BaseMenuUnitProductionOption>().Configure(unit);
+                }
+            }
+        }
     }
 
     private void Start()

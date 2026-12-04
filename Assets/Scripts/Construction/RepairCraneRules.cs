@@ -41,7 +41,7 @@ public enum RepairEligibility
     InvalidUnit,
     /// <summary>The unit is already being repaired by a base (one repair at a time).</summary>
     AlreadyRepairing,
-    /// <summary>The unit is outside the base's repair range (RepairCraneSettings.ServiceRadius).</summary>
+    /// <summary>The unit is outside every healing zone of the base's cranes (RepairCraneZones).</summary>
     OutOfRange,
 }
 

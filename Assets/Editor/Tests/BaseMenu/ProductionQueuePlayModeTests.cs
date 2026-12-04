@@ -128,7 +128,7 @@ namespace Ironveil.BaseMenu.Tests
 
             // Add an order through the window's button; BaseProductionQueue.Update processes it.
             Assert.IsTrue(resources.TryGetBalance(ResourceType.Gold, out long gold0));
-            option.Window.Plus10.onClick.Invoke(); // 20
+            option.Window.QuantitySlider.value = 20; // the selection bar
             yield return WaitRealtime(0.25f);
             option.Window.AddButton.onClick.Invoke();
             Assert.AreEqual(ProductionQueueResult.Accepted, option.Window.LastOperation.result, option.Window.Feedback);
@@ -141,7 +141,7 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual(queue.ActiveToken, BaseConstruction.GetConstructionQueue(target).Current.SlotId);
             Assert.AreEqual(3, BaseConstruction.GetConstructionQueue(target).Current.FlakNumber);
             yield return Frames(1);
-            Assert.AreEqual("20 / 300 units", option.Window.CapacityText.text);
+            Assert.AreEqual("20 / 300 Flaks", option.Window.CapacityText.text);
             Assert.AreEqual("RUNNING", option.Window.StatusText.text);
             StringAssert.StartsWith("BUILDING: Flak #3", option.Window.ActiveText.text);
             Assert.AreEqual("20 / 300", option.StripText.text);

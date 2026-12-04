@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 /// <summary>
-/// What a future unit must expose to be repaired by Repair Cranes. No unit system exists yet; nothing in the game
-/// implements this today (the tests use fakes).
+/// What a unit must expose to be repaired by Repair Cranes (UnitHealth implements it; it registers itself with
+/// RepairCraneService.Register so the automatic entry scan can find it).
 /// </summary>
 public interface IRepairableUnit
 {
@@ -33,9 +34,20 @@ public interface IAllianceRelations
 ///   - the base has Repair Cranes (level >= 1, read from the standing crane models);
 ///   - RepairCraneRules: own units at L1+, allied units at L2 only (never anyone else); boats only at a Naval base, trains
 ///     only at a Rail base (the base type's RepairServiceKind from the frozen RepairCraneLayout);
-///   - the unit is alive, damaged and within the service radius (RepairCraneSettings) of the base centre.
+///   - the unit is alive, damaged and inside one of the base's rectangular healing zones (RepairCraneZones: 8 x 4 tiles
+///     per standing crane, refinement phase 2; it replaced the 1.25-base-width circle).
+/// Rate: RepairCraneSettings, 2% of maximum health per minute (full repair in 50 minutes).
+/// Healing feedback: SessionStarted / SessionEnded drive RepairHealingIndicators (a green + above units that expose an
+/// IRepairIndicatorAnchor), shown only while a session is active.
 /// Every Tick re-evaluates every session, so a base that is captured, destroyed, loses its cranes or changes its owner
 /// stops repairing at once; BaseController.OwnerChanged / BaseDestroyed also cancel that base's sessions immediately.
+///
+/// AUTOMATIC ENTRY (Task 2 fix, 2026-12-03): registered units (Register; UnitHealth does it in OnEnable) are scanned
+/// every <see cref="ScanIntervalSeconds"/>: a damaged, living unit that is not being repaired and stands in a healing
+/// zone of a base where it is eligible starts a session by itself. Leaving the zone or reaching full health ends it
+/// (the normal per-tick checks). One session per unit, so overlapping zones / several bases never stack: the rate is
+/// always exactly the configured 2% per minute. Costs nothing. The scan runs AFTER the healing step, so a session
+/// heals from the tick after it began, never for time spent outside the zone.
 /// Runtime only (no persistence): sessions are cleared at the start of every Play session.
 /// </summary>
 public static class RepairCraneService
@@ -45,21 +57,66 @@ public static class RepairCraneService
     /// <summary>Optional alliance source (the future alliance system). Null: nobody is allied.</summary>
     public static IAllianceRelations Alliances { get; set; }
 
+    /// <summary>Raised when a session starts (healing becomes active): (unit, base).</summary>
+    public static event Action<IRepairableUnit, BaseController> SessionStarted;
+
     /// <summary>Raised when a session ends: (unit, base, eligibility at the end, reason).</summary>
     public static event Action<IRepairableUnit, BaseController, RepairEligibility, EndReason> SessionEnded;
 
     private static readonly Dictionary<IRepairableUnit, BaseController> Sessions = new Dictionary<IRepairableUnit, BaseController>();
     private static readonly List<IRepairableUnit> Scratch = new List<IRepairableUnit>();
 
+    /// <summary>Seconds between automatic entry scans.</summary>
+    public const float ScanIntervalSeconds = 0.25f;
+
+    /// <summary>
+    /// Cheap pre-check before the exact zone test: a unit farther than this from the base centre (base-root units,
+    /// 1.0 = one base width) cannot be in any of its zones. Every crane zone of every base type lies within it (tested).
+    /// </summary>
+    public const float ScanRadiusBaseWidths = 2.5f;
+
+    private static readonly List<IRepairableUnit> Units = new List<IRepairableUnit>();
+    private static readonly HashSet<IRepairableUnit> UnitSet = new HashSet<IRepairableUnit>();
+    private static readonly List<BaseController> CraneBases = new List<BaseController>();
+    private static int craneBasesVersion = int.MinValue;
+    private static float scanTimer;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetForPlaySession()
     {
         Sessions.Clear();
+        Units.Clear();
+        UnitSet.Clear();
+        CraneBases.Clear();
+        craneBasesVersion = int.MinValue;
+        scanTimer = 0f;
         SessionEnded = null;
+        SessionStarted = null;
         Alliances = null;
     }
 
     public static int ActiveCount => Sessions.Count;
+
+    /// <summary>Units known to the automatic entry scan.</summary>
+    public static int RegisteredCount => Units.Count;
+
+    public static bool IsRegistered(IRepairableUnit unit) => unit != null && UnitSet.Contains(unit);
+
+    /// <summary>Makes a unit known to the automatic entry scan (idempotent). UnitHealth calls it in OnEnable.</summary>
+    public static void Register(IRepairableUnit unit)
+    {
+        if (unit == null || !UnitSet.Add(unit)) return;
+        Units.Add(unit);
+        RepairCraneDriver.EnsureRunning();
+    }
+
+    /// <summary>Forgets a unit and ends its session, if any (UnitHealth calls it in OnDisable).</summary>
+    public static void Unregister(IRepairableUnit unit)
+    {
+        if (unit == null || !UnitSet.Remove(unit)) return;
+        Units.Remove(unit);
+        End(unit, RepairEligibility.InvalidUnit, EndReason.Cancelled);
+    }
 
     public static bool IsRepairing(IRepairableUnit unit) => unit != null && Sessions.ContainsKey(unit);
 
@@ -86,8 +143,7 @@ public static class RepairCraneService
     }
 
     /// <summary>The base's Repair Crane level (0 = none), from the standing crane models.</summary>
-    public static int CraneLevel(BaseController controller) =>
-        controller != null ? BuildingUpgrades.CurrentLevel(controller, BuildingType.RepairCrane) : BuildingUpgradeRules.NotBuiltLevel;
+    public static int CraneLevel(BaseController controller) => RepairCraneZones.CraneLevel(controller); // cached per base
 
     public static bool IsBaseAvailable(BaseController controller)
     {
@@ -107,13 +163,9 @@ public static class RepairCraneService
         return IsInRange(controller, unit.Position) ? RepairEligibility.Eligible : RepairEligibility.OutOfRange;
     }
 
-    public static bool IsInRange(BaseController controller, Vector3 worldPosition)
-    {
-        Transform root = controller.transform;
-        Vector3 local = root.InverseTransformPoint(worldPosition);
-        local.y = 0f;
-        return local.magnitude <= RepairCraneSettings.Radius(Settings());
-    }
+    /// <summary>Inside one of the base's rectangular crane healing zones (RepairCraneZones).</summary>
+    public static bool IsInRange(BaseController controller, Vector3 worldPosition) =>
+        controller != null && RepairCraneZones.IsInAnyZone(controller, worldPosition);
 
     private static RepairCraneSettings Settings()
     {
@@ -132,6 +184,17 @@ public static class RepairCraneService
         EnsureSubscribed();
         Sessions[unit] = controller;
         RepairCraneDriver.EnsureRunning();
+        RepairHealingIndicators.EnsureAttached();
+        Action<IRepairableUnit, BaseController> started = SessionStarted;
+        if (started != null)
+        {
+            foreach (Delegate d in started.GetInvocationList())
+            {
+                try { ((Action<IRepairableUnit, BaseController>)d)(unit, controller); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+        }
+
         return RepairEligibility.Eligible;
     }
 
@@ -150,10 +213,71 @@ public static class RepairCraneService
         return n;
     }
 
-    /// <summary>Applies <paramref name="deltaSeconds"/> of repair to every eligible session and ends the rest.</summary>
+    /// <summary>
+    /// Applies <paramref name="deltaSeconds"/> of repair to every eligible session and ends the rest, then runs the
+    /// automatic entry scan when it is due.
+    /// </summary>
     public static void Tick(float deltaSeconds)
     {
-        if (Sessions.Count == 0 || deltaSeconds <= 0f) return;
+        if (deltaSeconds <= 0f) return;
+        Heal(deltaSeconds);
+        if (Units.Count == 0) return;
+        scanTimer -= deltaSeconds;
+        if (scanTimer > 0f) return;
+        scanTimer = ScanIntervalSeconds;
+        ScanForEntries();
+    }
+
+    /// <summary>
+    /// Automatic entry: starts a session for every registered unit that is alive, damaged, not yet being repaired and
+    /// inside a healing zone of a base where it is eligible (the first such base). Returns the sessions started.
+    /// </summary>
+    public static int ScanForEntries()
+    {
+        int started = 0;
+        for (int i = Units.Count - 1; i >= 0; i--)
+        {
+            IRepairableUnit unit = Units[i];
+            if (unit == null || (unit is Object o && o == null))
+            {
+                // Destroyed without OnDisable (edit-mode tools): forget it (swap-remove, no allocation).
+                Units[i] = Units[Units.Count - 1];
+                Units.RemoveAt(Units.Count - 1);
+                UnitSet.Remove(unit);
+                End(unit, RepairEligibility.InvalidUnit, EndReason.Cancelled);
+                continue;
+            }
+
+            if (Sessions.ContainsKey(unit)) continue;
+            if (!unit.IsAlive || unit.HealthFraction >= 1f) continue;
+            RefreshCraneBases();
+            Vector3 position = unit.Position;
+            for (int b = 0; b < CraneBases.Count; b++)
+            {
+                BaseController controller = CraneBases[b];
+                if (controller == null) continue;
+                Vector3 local = controller.transform.InverseTransformPoint(position);
+                if (local.x * local.x + local.z * local.z > ScanRadiusBaseWidths * ScanRadiusBaseWidths) continue;
+                if (TryBeginRepair(controller, unit) == RepairEligibility.Eligible) { started++; break; }
+            }
+        }
+
+        return started;
+    }
+
+    /// <summary>Bases with Repair Cranes, rebuilt only after a building changed somewhere (rare).</summary>
+    private static void RefreshCraneBases()
+    {
+        if (craneBasesVersion == BuildingSlot.OccupancyVersion) return;
+        craneBasesVersion = BuildingSlot.OccupancyVersion;
+        CraneBases.Clear();
+        foreach (BaseController c in Object.FindObjectsByType<BaseController>(FindObjectsInactive.Exclude))
+            if (RepairCraneZones.CraneLevel(c) > BuildingUpgradeRules.NotBuiltLevel) CraneBases.Add(c);
+    }
+
+    private static void Heal(float deltaSeconds)
+    {
+        if (Sessions.Count == 0) return;
         float amount = RepairCraneSettings.FractionPerSecond(Settings()) * deltaSeconds;
         Scratch.Clear();
         Scratch.AddRange(Sessions.Keys);
@@ -171,10 +295,17 @@ public static class RepairCraneService
         Scratch.Clear();
     }
 
-    /// <summary>Test / teardown helper: ends every session without raising events.</summary>
+    /// <summary>Test / teardown helper: ends every session without raising events and forgets every unit.</summary>
     public static void ClearAll()
     {
         Sessions.Clear();
+        Units.Clear();
+        UnitSet.Clear();
+        CraneBases.Clear();
+        craneBasesVersion = int.MinValue;
+        scanTimer = 0f;
+        RepairCraneZones.InvalidateCache();
+        RepairHealingIndicators.Detach();
     }
 
     private static bool End(IRepairableUnit unit, RepairEligibility eligibility, EndReason reason)

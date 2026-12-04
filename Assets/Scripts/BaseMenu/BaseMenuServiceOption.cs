@@ -187,8 +187,8 @@ public sealed class BaseMenuServiceOption : MonoBehaviour
 
         // Badge: same look as the Row 1 / Row 2 building badges (dark strip, gold best-fit text).
         badge = NewRect(BadgeNamePrefix + kind, cell.Content);
-        badge.anchorMin = new Vector2(0.04f, 0.04f);
-        badge.anchorMax = new Vector2(0.96f, 0.30f);
+        badge.anchorMin = new Vector2(0.02f, 0.03f); // UI refinement: wider, taller badge (larger best-fit text)
+        badge.anchorMax = new Vector2(0.98f, 0.34f);
         Image back = badge.gameObject.AddComponent<Image>();
         back.color = new Color(0.04f, 0.06f, 0.08f, 0.82f);
         back.raycastTarget = false;

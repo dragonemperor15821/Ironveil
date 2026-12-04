@@ -17,7 +17,7 @@ MonoBehaviour:
   row: 0
   column: 9
   cellPadding: 0.08
-  windowWidth: 400
+  windowWidth: 460
   windowGap: 8
   visibleOrders: 6
   clickGuardSeconds: 0.2

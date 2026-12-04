@@ -296,7 +296,8 @@ namespace Ironveil.Construction.Tests
             FlakConstructionQuote q = default;
             for (int guard = 0; guard < 30; guard++)
             {
-                foreach (ResourceType r in new[] { C, I, A, F }) SetBalance(r, 3_000_000);
+                // Passive production: balances fill up to (never above) the normal storage limit.
+                foreach (ResourceType r in new[] { C, I, A, F }) SetBalance(r, Cap(r));
                 q = BaseConstruction.EvaluateFlakConstruction(b);
                 if (q.status != FlakConstructionResult.Available) break;
                 Assert.AreEqual(FlakConstructionResult.Started, BaseConstruction.TryStartFlakConstruction(b));
@@ -308,11 +309,18 @@ namespace Ironveil.Construction.Tests
             Assert.Greater(over.Count, 0);
             foreach (ResourceType r in over) Assert.AreEqual(ResourceBoostResult.Boosted, ResourceBoostPurchase.TryPurchase(b, r, 1));
             q = BaseConstruction.EvaluateFlakConstruction(b);
-            Assert.AreEqual(0, q.exceedsStorage.Count, "the boosted limits hold the price");
+            Assert.AreEqual(0, q.exceedsStorage.Count, "the boosted limits can hold the price");
+            Assert.AreEqual(FlakConstructionResult.InsufficientResources, q.status, "storage fits; the balance still has to be collected");
+            foreach (ResourceType r in new[] { C, I, A }) SetBalance(r, q.cost.Amount(r) + 1_000); // collected under the boosted limit
+            q = BaseConstruction.EvaluateFlakConstruction(b);
             Assert.AreEqual(FlakConstructionResult.Available, q.status);
 
+            // Expiry: normal limits again. The 3M balances are kept and already hold the price, so construction stays
+            // allowed (2026-12-02 fix: a held price is never refused for storage); once spent below the price it blocks.
             _resources.AdvanceTime(Hours(1));
-            Assert.AreEqual(FlakConstructionResult.StorageInsufficient, BaseConstruction.EvaluateFlakConstruction(b).status, "after expiry");
+            Assert.AreEqual(FlakConstructionResult.Available, BaseConstruction.EvaluateFlakConstruction(b).status, "after expiry, price still held");
+            foreach (ResourceType r in over) SetBalance(r, q.cost.Amount(r) - 1);
+            Assert.AreEqual(FlakConstructionResult.StorageInsufficient, BaseConstruction.EvaluateFlakConstruction(b).status, "after expiry, price no longer held");
         }
 
         [Test]

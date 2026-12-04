@@ -11,6 +11,11 @@ namespace Ironveil.Economy
         BesideExplorerPanel,
         /// <summary>World Explorer on narrow screens: framed full-width bar directly below the top-left panel.</summary>
         BelowExplorerPanel,
+        /// <summary>
+        /// World Explorer without its information panel (refinement phase 2): framed bar starting at the left screen
+        /// margin, along the top edge.
+        /// </summary>
+        ExplorerTopLeft,
     }
 
     /// <summary>Result of <see cref="ResourceHudLayout.Place"/>. Rects are in canvas units with a TOP-LEFT origin.</summary>
@@ -18,7 +23,7 @@ namespace Ironveil.Economy
     {
         public ResourceHudPlacementMode mode;
         public Rect rect;
-        /// <summary>Content scale relative to the 1,316-unit design width, clamped to [MinFit, MaxFit].</summary>
+        /// <summary>Content scale relative to the <see cref="ResourceHudLayout.DesignWidth"/> design width, clamped to [MinFit, MaxFit].</summary>
         public float fit;
         /// <summary>True when the available width is below the legible minimum, so text may be tight.</summary>
         public bool belowMinimum;
@@ -30,23 +35,29 @@ namespace Ironveil.Economy
     {
         public float fit;
         public int labelFont, valueFont, captionFont;
-        public int pad, topPad, labelRow, valueRow, gap, fillHeight, captionRow, icon;
-        public int Height => topPad + labelRow + valueRow + gap + fillHeight + gap + captionRow + topPad;
+        public int pad, topPad, labelRow, valueRow, gap, captionRow, icon;
+        public int Height => topPad + labelRow + valueRow + gap + captionRow + topPad;
     }
 
     /// <summary>
     /// Pure layout maths for the resource HUD, separated from Unity objects so it can be unit-tested at any screen size.
     ///
-    /// Width is shared between the eight items by weight (primary items carry more text). Fonts scale with the
-    /// available width but never drop below a legible minimum; no item is ever hidden.
+    /// Width is shared between the nine items by weight (primary items carry the replenishment caption). Fonts scale
+    /// with the available width but never drop below a legible minimum; no item is ever hidden.
+    /// Refinement phase 2: no capacity text or storage bar any more, so items are narrower and the text larger.
     /// </summary>
     public static class ResourceHudLayout
     {
-        public const float PrimaryWeight = 184f;
-        public const float StrategicWeight = 140f;
+        public const float PrimaryWeight = 155f;
+        public const float StrategicWeight = 120f;
         public const float EndPadding = 10f;
-        /// <summary>4 x 184 + 4 x 140 + 2 x 10.</summary>
-        public const float DesignWidth = 4 * PrimaryWeight + 4 * StrategicWeight + 2 * EndPadding;
+        public const int PrimaryCount = 4;
+        public const int StrategicCount = 5;
+        /// <summary>4 x 155 + 5 x 120 + 2 x 10 = 1,240.</summary>
+        public const float DesignWidth = PrimaryCount * PrimaryWeight + StrategicCount * StrategicWeight + 2 * EndPadding;
+
+        /// <summary>World Explorer: the bar's distance from the left and top screen edges (canvas units).</summary>
+        public const float ExplorerMargin = 12f;
 
         public const float MinFit = 0.70f;
         public const float MaxFit = 1.15f;
@@ -57,18 +68,20 @@ namespace Ironveil.Economy
         public static float Weight(ResourceType resource) =>
             ResourceHudFormat.IsPrimary(resource) ? PrimaryWeight : StrategicWeight;
 
+        public static float Weight(ResourceHudEntry entry) =>
+            ResourceHudFormat.IsPrimary(entry) ? PrimaryWeight : StrategicWeight;
+
         public static ResourceHudMetrics Metrics(float fit)
         {
             var m = new ResourceHudMetrics { fit = fit };
-            m.labelFont = Mathf.Max(9, Mathf.RoundToInt(10f * fit));
-            m.valueFont = Mathf.Max(12, Mathf.RoundToInt(16f * fit));
-            m.captionFont = Mathf.Max(9, Mathf.RoundToInt(10f * fit));
+            m.labelFont = Mathf.Max(10, Mathf.RoundToInt(11f * fit));
+            m.valueFont = Mathf.Max(14, Mathf.RoundToInt(18f * fit));
+            m.captionFont = Mathf.Max(10, Mathf.RoundToInt(11f * fit));
             m.pad = Mathf.Max(6, Mathf.RoundToInt(9f * fit));
             m.topPad = Mathf.Max(4, Mathf.RoundToInt(6f * fit));
             m.labelRow = m.labelFont + 2;
             m.valueRow = m.valueFont + 2;
-            m.gap = Mathf.Max(2, Mathf.RoundToInt(3f * fit));
-            m.fillHeight = Mathf.Max(3, Mathf.RoundToInt(4f * fit));
+            m.gap = Mathf.Max(1, Mathf.RoundToInt(2f * fit));
             m.captionRow = m.captionFont + 2;
             m.icon = Mathf.Max(6, Mathf.RoundToInt(8f * fit));
             return m;
@@ -87,9 +100,25 @@ namespace Ironveil.Economy
         /// <param name="viewport">Canvas size in units (screen pixels divided by the DPI scale).</param>
         /// <param name="explorerPanel">Explorer top-left panel, top-left origin, or null outside World Explorer.</param>
         /// <param name="explorerIndicator">Explorer top-centre indicator, top-left origin, or null.</param>
-        public static ResourceHudPlacement Place(Vector2 viewport, Rect? explorerPanel, Rect? explorerIndicator)
+        public static ResourceHudPlacement Place(Vector2 viewport, Rect? explorerPanel, Rect? explorerIndicator) =>
+            Place(viewport, explorerPanel, explorerIndicator, false);
+
+        /// <param name="explorerWithoutPanel">World Explorer whose information panel is hidden (the default since
+        /// refinement phase 2): the bar starts at the left margin along the top edge, at its natural width (never wider
+        /// than the screen allows). ExplorerWorldUI moves its top-centre indicator below the bar.</param>
+        public static ResourceHudPlacement Place(Vector2 viewport, Rect? explorerPanel, Rect? explorerIndicator, bool explorerWithoutPanel)
         {
             var p = new ResourceHudPlacement();
+
+            if (!explorerPanel.HasValue && explorerWithoutPanel)
+            {
+                float available = Mathf.Max(0f, viewport.x - 2f * ExplorerMargin);
+                p.mode = ResourceHudPlacementMode.ExplorerTopLeft;
+                p.fit = FitForWidth(available, out p.belowMinimum);
+                float barWidth = Mathf.Min(available, Mathf.Round(DesignWidth * p.fit));
+                p.rect = new Rect(ExplorerMargin, ExplorerMargin, barWidth, Metrics(p.fit).Height);
+                return p;
+            }
 
             if (!explorerPanel.HasValue)
             {
@@ -116,7 +145,7 @@ namespace Ironveil.Economy
                 return p;
             }
 
-            // Narrow screens: keep all eight items in one bar, full width, directly below the panel.
+            // Narrow screens: keep every item in one bar, full width, directly below the panel.
             p.mode = ResourceHudPlacementMode.BelowExplorerPanel;
             width = viewport.x - 2f * margin;
             p.fit = FitForWidth(width, out p.belowMinimum);

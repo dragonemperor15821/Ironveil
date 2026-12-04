@@ -12,5 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2e7298a2893e11e41ad0162008f56085, type: 3}
   m_Name: RepairCraneSettings
   m_EditorClassIdentifier: Assembly-CSharp::RepairCraneSettings
-  repairFractionPerSecond: 0.01
-  serviceRadius: 1.25
+  repairFractionPerMinute: 0.02
+  zoneLengthTiles: 8
+  zoneBreadthTiles: 4
+  tileSizeWorldUnits: 0.5

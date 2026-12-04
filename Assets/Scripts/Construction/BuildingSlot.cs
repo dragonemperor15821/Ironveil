@@ -55,15 +55,23 @@ public sealed class BuildingSlot : MonoBehaviour
         return false;
     }
 
+    /// <summary>
+    /// Increases whenever ANY slot's occupant changes (placement, upgrade swap, rollback, removal). Lets caches of
+    /// building-derived data (RepairCraneZones) know when to recompute without scanning slots every frame.
+    /// </summary>
+    public static int OccupancyVersion { get; private set; }
+
     /// <summary>Records the occupant. Does not instantiate anything.</summary>
     public void SetOccupant(BuildingInstance instance)
     {
         occupant = instance;
+        OccupancyVersion++;
     }
 
     public void ClearOccupant()
     {
         occupant = null;
+        OccupancyVersion++;
     }
 
 #if UNITY_EDITOR
@@ -77,6 +85,7 @@ public sealed class BuildingSlot : MonoBehaviour
         groundOnTerrain = newGroundOnTerrain;
         hasFoundationSupport = !newGroundOnTerrain;
         occupant = null;
+        OccupancyVersion++;
     }
 
     public void EditorSetFoundationSupport(bool value)

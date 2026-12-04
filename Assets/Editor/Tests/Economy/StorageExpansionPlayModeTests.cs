@@ -293,13 +293,13 @@ namespace Ironveil.Economy.Tests
                 Assert.AreEqual(103_000, Cap(manager, ResourceType.Fuel));
                 yield return null;
                 ResourceHud hud = Object.FindAnyObjectByType<ResourceHud>();
-                if (hud != null) Assert.AreEqual("/ 1,330,000", hud.Items[(int)ResourceType.Concrete].Capacity.text, "HUD shows the live limit");
+                if (hud != null) StringAssert.DoesNotContain("/", hud.Items[(int)ResourceType.Concrete].Value.text, "refinement phase 2: the HUD shows amounts only, never the limit");
 
                 Object.Destroy(root);
                 root = null;
                 yield return null;
                 Assert.AreEqual(1_320_000, Cap(manager, ResourceType.Concrete), "a destroyed owned base stops contributing");
-                if (hud != null) Assert.AreEqual("/ 1,320,000", hud.Items[(int)ResourceType.Concrete].Capacity.text);
+                if (hud != null) Assert.AreEqual(ResourceHudFormat.Amount(manager.Ledger.GetBalance(ResourceType.Concrete)), hud.Items[(int)ResourceType.Concrete].Value.text);
             }
             finally
             {

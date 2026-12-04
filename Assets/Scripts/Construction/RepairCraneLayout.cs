@@ -30,8 +30,10 @@ public enum RepairCraneSeat
 ///
 /// Every base type has exactly one entry (matched on the exact base type name that BaseFoundation records, the same
 /// identification WallInstallationLayout and the Flak layouts use). An entry holds:
-///   - the two PERIMETER cranes, one each side of the +Z entrance between the boundary wall and the Flak arcs (the left
-///     one mirrors the right one about x = 0);
+///   - the two PERIMETER cranes, one each side of the base (the left one mirrors the right one about x = 0). Refinement
+///     phase 2 (2026-12-02): they stand outside the side walls just behind the last Flak positions, TANGENT to the
+///     circular wall (long axis along the curve), open bay facing straight out from the wall, healing zone a curved band
+///     hugging the wall toward the back of the base (they used to stand in front, beside the entrance);
 ///   - the base's RepairServiceKind and, for Naval / Rail bases only, the one SERVICE crane: in the water beside the
 ///     Naval Hangar, or beside the tracks next to the Rail Hangar. The hangar of every route base stands at a fixed pose
 ///     relative to its main base (BaseSpawner places it from the measured hangar and base footprints), so the service
@@ -68,6 +70,16 @@ public sealed class RepairCraneLayout : ScriptableObject
         [Tooltip("Reserved footprint (X by Z, slot frame) covering the L1 and L2 crane models at the entry's instance scale.")]
         public Vector2 reservedFootprint;
         public RepairCraneSeat seat;
+        [Tooltip("Refinement phase 2: direction of the healing zone along the crane's long axis (slot X): +1 = slot +X, " +
+                 "-1 = slot -X. Chosen so the zone runs around the base and away from the entrance. 0 is treated as +1.")]
+        public float zoneDirection;
+
+        [Tooltip("Refinement phase 2: the healing zone is a curved band that follows the circular base wall (perimeter " +
+                 "cranes, which stand tangent to the wall). Off: a straight rectangle (Naval / Rail service cranes).")]
+        public bool zoneFollowsWall;
+
+        /// <summary>+1 or -1 (0 counts as +1).</summary>
+        public float ZoneSign => zoneDirection < 0f ? -1f : 1f;
     }
 
     [Serializable]
@@ -123,7 +135,7 @@ public sealed class RepairCraneLayout : ScriptableObject
             const float eps = 1e-5f;
             if (Mathf.Abs(right.localPosition.x + left.localPosition.x) > eps || Mathf.Abs(right.localPosition.z - left.localPosition.z) > eps ||
                 Mathf.Abs(Mathf.DeltaAngle(right.yawDegrees, -left.yawDegrees)) > 1e-3f || right.reservedFootprint != left.reservedFootprint ||
-                right.seat != left.seat)
+                right.seat != left.seat || right.ZoneSign != -left.ZoneSign || right.zoneFollowsWall != left.zoneFollowsWall)
             {
                 error = $"{layoutName}: perimeter cranes are not an exact mirror";
                 return false;

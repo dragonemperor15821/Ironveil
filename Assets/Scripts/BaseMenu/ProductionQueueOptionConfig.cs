@@ -24,10 +24,10 @@ public sealed class ProductionQueueOptionConfig : ScriptableObject
 
     [Header("Window")]
     [Tooltip("Width of the docked queue window in screen pixels.")]
-    [Min(260f)] public float windowWidth = 400f;
+    [Min(280f)] public float windowWidth = 460f;
     [Tooltip("Gap between the menu panel and the docked window in screen pixels.")]
     [Min(0f)] public float windowGap = 8f;
-    [Tooltip("Orders listed in the window at once (the rest are summarised).")]
+    [Tooltip("Unused since the simplified queue window (2026-12-02, no order list); kept so existing assets load unchanged.")]
     [Range(1, 12)] public int visibleOrders = 6;
 
     [Header("Click")]

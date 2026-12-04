@@ -141,7 +141,7 @@ namespace Ironveil.Construction.Tests
             string Path(BuildingType t, int l) => AssetDatabase.GetAssetPath(Def(t).GetPrefab(l));
             Assert.AreEqual("Assets/Prefabs/Buildings/Level 1/Level 1 Military Office.prefab", Path(MO, 1));
             Assert.AreEqual("Assets/Prefabs/Buildings/Level 2/Level 2 Military Office.prefab", Path(MO, 2));
-            Assert.AreEqual("Assets/TripoModels/Level 3 Military Office/futuristic_fortress_3d_model.fbx", Path(MO, 3));
+            Assert.AreEqual("Assets/TripoModels/Level 3 Military Office Modified/tripo_convert_9a9d381f-81fc-4c3e-a513-5625746a863d.fbx", Path(MO, 3), "refinement phase 2: the new L3 export");
             Assert.AreEqual("Assets/Prefabs/Buildings/Level 1/Level 1 Group Extension.prefab", Path(GE, 1));
             Assert.AreEqual("Assets/Prefabs/Buildings/Level 2/Level 2 Group Extension.prefab", Path(GE, 2));
             Assert.AreEqual("Assets/TripoModels/Level 3 Group Extension/sci-fi_fortress_3d_model.fbx", Path(GE, 3));

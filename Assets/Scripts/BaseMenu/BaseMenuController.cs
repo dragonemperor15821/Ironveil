@@ -92,6 +92,9 @@ public sealed class BaseMenuController : MonoBehaviour
     [Tooltip("Do not open or switch while a mouse button is dragging (camera pan).")]
     [SerializeField] private bool suppressWhileDragging = true;
 
+    [Tooltip("Do not open or switch while the camera moves under the pointer (keyboard pan, rotate, zoom).")]
+    [SerializeField] private bool suppressWhileCameraMoves = true;
+
     [Tooltip("Placeholder menu area (pixels) centred on the selected base, used until a real menu provides IBaseMenuRegion.")]
     [SerializeField] private Vector2 placeholderMenuSize = new Vector2(320f, 240f);
 
@@ -290,6 +293,15 @@ public sealed class BaseMenuController : MonoBehaviour
         UpdateAnchor(cam);
 
         BaseInteractionTarget hovered = hover != null ? hover.CurrentTarget : null;
+
+        // Refinement phase 2: menus open only over a base's central activation region. Once a menu is shown, the
+        // whole selected base (Flak arcs, walls, cranes) keeps it open, so moving from the base to its menu does not
+        // close it. That wider volume never opens or switches a menu.
+        if (hovered == null && sample.valid && IsMenuVisible && IsAlive(selected) && hover != null && hover.IsPointerOverFootprint(selected))
+        {
+            hovered = selected;
+        }
+
         PointerRegion region;
         if (!sample.valid) region = PointerRegion.None;
         else if (IsMenuVisible && MenuContains(sample.position)) region = PointerRegion.Menu;
@@ -297,7 +309,9 @@ public sealed class BaseMenuController : MonoBehaviour
         else region = PointerRegion.None;
         SetRegion(region);
 
-        bool dragging = suppressWhileDragging && gesture.IsDragging;
+        // A camera drag or a camera move (keyboard pan, rotation, zoom) never opens or switches a menu.
+        bool dragging = (suppressWhileDragging && gesture.IsDragging) ||
+                        (suppressWhileCameraMoves && hover != null && hover.ViewMovedThisFrame);
         float dt = Mathf.Max(0f, deltaTime);
 
         switch (State)

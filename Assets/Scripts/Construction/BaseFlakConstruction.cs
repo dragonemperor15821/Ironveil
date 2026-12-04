@@ -16,6 +16,10 @@ using UnityEngine;
 /// level, so a construction that finishes after a collective upgrade is built at the new level and a
 /// base never mixes levels. While an upgrade runs, a finished order simply waits for the next tick.
 /// If a completion fails (e.g. no model), the position is released and the resources refunded.
+///
+/// UNIVERSAL QUEUE (2026-12-03): Flaks reach this executor one at a time from the base's universal production queue
+/// (ProductionQueueManager / FlakQueueAdapter). When the executor empties after a completion it asks that queue for
+/// the next item at once, so leftover time carries into a following Flak.
 /// </summary>
 [DisallowMultipleComponent]
 [AddComponentMenu("")]
@@ -102,9 +106,22 @@ public sealed class BaseFlakConstruction : MonoBehaviour
         return removed;
     }
 
+    private int carriedFrame = -1;
+
     private void Update()
     {
+        if (carriedFrame == Time.frameCount) return; // this frame's time already arrived as a troop's leftover
         Tick(Time.deltaTime);
+    }
+
+    /// <summary>
+    /// Universal queue hand-off: the leftover of a troop that finished before the end of its tick goes to the Flak that
+    /// started next, so no gameplay time is lost or counted twice (this frame's own Update is then skipped).
+    /// </summary>
+    public int TickCarried(double seconds)
+    {
+        if (Application.isPlaying) carriedFrame = Time.frameCount;
+        return Tick(seconds);
     }
 
     /// <summary>
@@ -166,6 +183,18 @@ public sealed class BaseFlakConstruction : MonoBehaviour
 
             queue.RemoveAt(0);
             changed = true;
+            if (queue.Count == 0 && TryGetComponent(out BaseController controller) && ProductionQueueManager.GetQueue(controller) != null)
+            {
+                RaiseChanged(); // the universal queue reconciles the finished Flak before starting its next item
+                changed = false;
+                ProductionQueueManager.Process(controller);
+                if (queue.Count == 0)
+                {
+                    // The next item is not a Flak (a troop, or nothing): it receives the leftover time.
+                    ProductionQueueManager.CarryLeftover(controller, ProductionType.Flak, budget);
+                    break;
+                }
+            }
         }
 
         if (changed) RaiseChanged();

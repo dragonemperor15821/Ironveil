@@ -81,6 +81,8 @@ namespace Ironveil.Economy
         Spent,
         Added,
         Replenished,
+        /// <summary>Only the USED amount of Military / Economy changed (a forfeited share was written off).</summary>
+        UsageChanged,
     }
 
     /// <summary>Payload of <see cref="ResourceLedger.Changed"/>.</summary>
@@ -149,6 +151,8 @@ namespace Ironveil.Economy
 
         private readonly bool[] _configured = new bool[ResourceTypeRules.Count];
         private readonly long[] _balances = new long[ResourceTypeRules.Count];
+        /// <summary>Military / Economy spent and still in use (HUD "used"); see <see cref="TracksUsage"/>.</summary>
+        private readonly long[] _consumed = new long[ResourceTypeRules.Count];
         private readonly long?[] _capacities = new long?[ResourceTypeRules.Count];
         private readonly long[] _replenishAmounts = new long[ResourceTypeRules.Count];
         private readonly long[] _intervalTicks = new long[ResourceTypeRules.Count];
@@ -317,6 +321,7 @@ namespace Ironveil.Economy
             int i = (int)resource;
             long previous = _balances[i];
             _balances[i] = previous - amount;
+            if (TracksUsage(resource)) _consumed[i] += amount;
 
             if (_replenishAmounts[i] > 0 && (!_capacities[i].HasValue || _balances[i] < _capacities[i].Value))
                 _cycles[i].Add(_nowTicks + _intervalTicks[i]);
@@ -366,6 +371,48 @@ namespace Ironveil.Economy
 
             Raise(new ResourceChange(resource, previous, _balances[i], ResourceChangeReason.Added));
             return true;
+        }
+
+        // ---------------------------------------------------------------- Military / Economy usage (HUD used / total)
+
+        /// <summary>
+        /// Military and Economy are capacity-like (no storage, earned by buildings): the HUD shows how much is IN USE
+        /// against the total earned. Every spend of them counts as used; <see cref="TryRelease"/> gives used points back
+        /// (a troop destroyed or removed, a cancelled production) and <see cref="WriteOff"/> drops a forfeited share
+        /// (the 10% kept by a cancellation) from the used amount without returning it. Total = balance + used.
+        /// </summary>
+        public static bool TracksUsage(ResourceType resource) => resource == ResourceType.Military || resource == ResourceType.Economy;
+
+        /// <summary>Amount of a usage-tracked resource currently in use (0 for every other resource).</summary>
+        public long GetUsed(ResourceType resource) => TracksUsage(resource) && IsConfigured(resource) ? _consumed[(int)resource] : 0;
+
+        /// <summary>
+        /// Returns up to <paramref name="amount"/> USED points of a usage-tracked resource to its balance (never more than
+        /// is in use, so a double release can never create points). Returns the amount released (0 when none).
+        /// </summary>
+        public long TryRelease(ResourceType resource, long amount)
+        {
+            if (amount <= 0 || !TracksUsage(resource) || !IsConfigured(resource)) return 0;
+            int i = (int)resource;
+            long released = Math.Min(amount, _consumed[i]);
+            if (released <= 0 || released > long.MaxValue - _balances[i]) return 0;
+            long previous = _balances[i];
+            _consumed[i] -= released;
+            _balances[i] = previous + released;
+            Raise(new ResourceChange(resource, previous, _balances[i], ResourceChangeReason.Added));
+            return released;
+        }
+
+        /// <summary>Removes up to <paramref name="amount"/> from the USED amount without returning it (forfeited). Returns it.</summary>
+        public long WriteOff(ResourceType resource, long amount)
+        {
+            if (amount <= 0 || !TracksUsage(resource) || !IsConfigured(resource)) return 0;
+            int i = (int)resource;
+            long removed = Math.Min(amount, _consumed[i]);
+            if (removed <= 0) return 0;
+            _consumed[i] -= removed;
+            Raise(new ResourceChange(resource, _balances[i], _balances[i], ResourceChangeReason.UsageChanged));
+            return removed;
         }
 
         /// <summary>Validation of <see cref="TryAddAboveCapacity"/> without changing anything.</summary>

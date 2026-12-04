@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Type 98 AA Tank
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: type98aa
+  displayName: Type 98 AA Tank
+  era: WW2
+  branch: Ground Troops
+  unitClass: Medium Anti-Air
+  description: 'Japanese twin 20 mm anti-air tank: the aircraft specialist.'
+  artwork: {fileID: 21300000, guid: baacb9e3794ef9b418d5eca31a30debb, type: 3}
+  prefab: {fileID: 5227755351005433364, guid: 2f62baf6708ce1e42b26f814aae5f113, type: 3}
+  menuCategory: 1
+  menuBox: 3
+  unresolvedSpecs: 12
+  costs:
+  - resource: 1
+    amount: 250000
+  - resource: 2
+    amount: 18000
+  - resource: 5
+    amount: 11
+  - resource: 3
+    amount: 18
+  productionSeconds: 50
+  firepower: 0
+  firepowerVsBase: 0
+  armour: 65
+  weaponRangeSC: 8
+  sightRangeSC: 9
+  reloadSeconds: 0.75
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 6
+  firepowerVsHelicopters: 140
+  firepowerVsAircraft: 380
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 2
+  effectiveAgainst: Aircraft, especially
+  groupSize: 12
+  dedicatedGroups: 1
+  speedSC: 1.5
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.28
+  footprintRadius: 0.34
+  repairCategory: 0

@@ -300,10 +300,17 @@ public static class BaseConstruction
     /// Same with explicit dependencies. Checks, in order: base, initialisation, an upgrade running,
     /// player ownership (neutral / enemy bases: NotOwned), at least one Flak (a base with none has fallen), capacity (built + queued below 28 and a free
     /// position), the Flak number (#2 only as the conditional rebuild), a model for the base's Flak
-    /// level, the resource system, then every resource against BOTH the player's storage capacity
-    /// (#13..#28 need storage expanded by additional bases) and the current balance. Capacity is never
-    /// spent; it only decides whether the price can ever be held. StorageInsufficient is reported in
-    /// preference to InsufficientResources because waiting for replenishment cannot fix it.
+    /// level, the resource system, then every resource against the current balance and the player's storage
+    /// capacity. Capacity is never spent: it only decides whether a price the player does NOT already hold can
+    /// ever be collected by passive production, which stops at the storage limit (#13..#28 need storage expanded
+    /// by additional bases on a one-Home-Base map). A resource is therefore "over storage" only when its balance is
+    /// short AND the price exceeds its capacity; StorageInsufficient is reported in preference to
+    /// InsufficientResources because waiting for replenishment cannot fix it.
+    ///
+    /// A balance that already covers the price always passes, even above the current capacity. Balances legitimately
+    /// exceed capacity after Immediate Resources (granted above the limit), when a Resource Boost ends, or when owned
+    /// bases (and their storage) are lost; refusing those players made Flak construction depend on the number of
+    /// bases owned instead of on the resources actually available (fixed 2026-12-02).
     /// </summary>
     public static FlakConstructionQuote EvaluateFlakConstruction(BaseController controller, BuildingDefinition flakDefinition,
         ResourceManager resources)
@@ -402,15 +409,15 @@ public static class BaseConstruction
                 return quote;
             }
 
-            // Storage progression: the price must fit the current capacity (not deducted, only compared).
+            if (resources.CanSpend(amount.Key, amount.Value)) continue; // already held: no capacity question
+
+            quote.missing.Add(new KeyValuePair<ResourceType, long>(amount.Key, Math.Max(1, amount.Value - quote.Balance(amount.Key))));
+
+            // Storage progression: passive production cannot collect a price above the current capacity
+            // (not deducted, only compared). Only asked for a resource the player does not already hold.
             if (resources.TryGetCapacity(amount.Key, out long capacity) && amount.Value > capacity)
             {
                 quote.exceedsStorage.Add(new KeyValuePair<ResourceType, long>(amount.Key, amount.Value - capacity));
-            }
-
-            if (!resources.CanSpend(amount.Key, amount.Value))
-            {
-                quote.missing.Add(new KeyValuePair<ResourceType, long>(amount.Key, Math.Max(1, amount.Value - quote.Balance(amount.Key))));
             }
         }
 

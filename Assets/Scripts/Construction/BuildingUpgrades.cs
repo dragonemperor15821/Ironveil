@@ -242,6 +242,7 @@ public static class BuildingUpgrades
             spent.Clear(); // committed
             placed.Commit();
             levels.SetStoredLevel(type, quote.nextLevel);
+            BuildingStatGrants.Apply(controller, type, quote.currentLevel, quote.nextLevel, resources); // Economy / Military, once
             levels.NotifyChanged(type); // still marked upgrading: listeners cannot buy again re-entrantly
             return BuildingUpgradeResult.Upgraded;
         }
@@ -581,6 +582,7 @@ public static class BuildingUpgrades
             goldSpent = 0; // committed
             pending?.Commit();
             levels.SetStoredLevel(type, quote.maxLevel);
+            BuildingStatGrants.Apply(controller, type, quote.currentLevel, quote.maxLevel, resources); // Economy / Military, once
             levels.NotifyChanged(type); // still marked upgrading: listeners cannot buy again re-entrantly
             return BuildingUpgradeResult.Upgraded;
         }

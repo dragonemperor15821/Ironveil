@@ -74,7 +74,9 @@ public sealed class ExplorerCameraController : MonoBehaviour
     [Tooltip("Keyboard speed in visible spans (screen heights) per second, so movement feels the same at every zoom.")]
     [SerializeField, Min(0.05f)] private float keyboardSpeed = 0.8f;
     [SerializeField, Min(1f)] private float fastMultiplier = 3f;
-    [SerializeField] private bool panWithLeftButton = true;
+    // RTS controls (2026-12-03): a LEFT drag draws the unit selection box (UnitSelectionController), so the left button
+    // no longer pans the map (its old serialized "panWithLeftButton" value in scenes is ignored). Middle and right drags
+    // pan as before; a right CLICK, below the drag threshold, is the move order.
     [SerializeField] private bool panWithMiddleButton = true;
     [SerializeField] private bool panWithRightButton = true;
     [Tooltip("Pointer movement (pixels) before a press becomes a pan, so a plain click stays a click for later UI.")]
@@ -381,8 +383,7 @@ public sealed class ExplorerCameraController : MonoBehaviour
         if (mouse != null)
         {
             Vector2 pointer = mouse.position.ReadValue();
-            bool panButton = (panWithLeftButton && mouse.leftButton.isPressed) ||
-                             (panWithMiddleButton && mouse.middleButton.isPressed) ||
+            bool panButton = (panWithMiddleButton && mouse.middleButton.isPressed) ||
                              (panWithRightButton && mouse.rightButton.isPressed);
 
             if (!panButton)

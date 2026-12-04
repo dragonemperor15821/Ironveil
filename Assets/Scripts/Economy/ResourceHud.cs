@@ -11,8 +11,15 @@ using UnityEngine.InputSystem.UI;
 namespace Ironveil.Economy
 {
     /// <summary>
-    /// Stage 4 visual resource HUD: one continuous bar of eight items across the top of the screen
-    /// (Concrete, Iron, Aluminium, Fuel | Economy, Military, Gold, Group Limit).
+    /// Stage 4 visual resource HUD: one continuous bar of nine items across the top of the screen
+    /// (Concrete, Iron, Aluminium, Fuel | Economy, Military, Gold, Group Limit, Base Limit).
+    ///
+    /// Refinement phase 2 (2026-12-02):
+    /// - Only current amounts are shown: no capacities, storage bars or FULL badges for any item.
+    /// - GROUP LIMIT and BASE LIMIT come from <see cref="PlayerLimits"/> (9 / 10 on a map with a Home Base, plus every
+    ///   Group Extension level / placed Base Command on owned bases), refreshed on <see cref="PlayerLimits.Changed"/>.
+    ///   Without a Home Base Group Limit falls back to a ledger value if one is ever configured, otherwise "-".
+    /// - World Explorer: its information and controls panels are hidden, so the bar starts at the left margin.
     ///
     /// Lifetime
     /// - One per Play session, on its own DontDestroyOnLoad host, like <see cref="ResourceManager"/>. After every scene
@@ -60,7 +67,8 @@ namespace Ironveil.Economy
         private Shadow frameShadow;
         private RectTransform highlight, bottomEdge, bottomShadow, strategicTint;
         private readonly List<RectTransform> separators = new List<RectTransform>();
-        private readonly ResourceHudItem[] items = new ResourceHudItem[ResourceTypeRules.Count];
+        private readonly ResourceHudItem[] items = new ResourceHudItem[ResourceHudFormat.DisplayEntries.Length];
+        private bool limitsSubscribed;
         private Texture2D gradientTexture;
         private Sprite gradientSprite;
         private Font font;
@@ -82,6 +90,12 @@ namespace Ironveil.Economy
         public ResourceManager BoundManager => bound;
         public ResourceHudPlacement Placement => placement;
         public IReadOnlyList<ResourceHudItem> Items => items;
+
+        /// <summary>The item of one HUD entry.</summary>
+        public ResourceHudItem Item(ResourceHudEntry entry) => items[(int)entry];
+
+        /// <summary>Diagnostics/tests: PlayerLimits notifications handled since creation.</summary>
+        public int LimitEventsReceived { get; private set; }
 
         /// <summary>Diagnostics/tests: events handled since creation.</summary>
         public int ResourceEventsReceived { get; private set; }
@@ -164,6 +178,7 @@ namespace Ironveil.Economy
         private void OnDestroy()
         {
             Unbind();
+            UnsubscribeLimits();
             if (gradientSprite != null) DestroyAsset(gradientSprite);
             if (gradientTexture != null) DestroyAsset(gradientTexture);
             if (Instance == this) Instance = null;
@@ -189,8 +204,31 @@ namespace Ironveil.Economy
                 manager.LedgerReset += OnLedgerReset;
                 manager.CapacityChanged += OnCapacityChanged;
             }
+            SubscribeLimits();
             RefreshAll();
             return true;
+        }
+
+        private void SubscribeLimits()
+        {
+            if (limitsSubscribed) return;
+            PlayerLimits.Attach();
+            PlayerLimits.Changed += OnLimitsChanged;
+            limitsSubscribed = true;
+        }
+
+        private void UnsubscribeLimits()
+        {
+            if (!limitsSubscribed) return;
+            PlayerLimits.Changed -= OnLimitsChanged;
+            limitsSubscribed = false;
+        }
+
+        private void OnLimitsChanged(PlayerLimitsSnapshot snapshot)
+        {
+            if (this == null) { PlayerLimits.Changed -= OnLimitsChanged; return; } // destroyed without OnDestroy (Edit Mode)
+            LimitEventsReceived++;
+            ShowLimits(snapshot);
         }
 
         /// <summary>Removes this HUD's subscriptions. Safe to call repeatedly.</summary>
@@ -212,7 +250,7 @@ namespace Ironveil.Economy
 
         private void OnCapacityChanged(ResourceCapacityChange change)
         {
-            RefreshItem(change.Resource); // Stage 8: storage expansion changes the "/ capacity" text
+            RefreshItem(change.Resource); // capacities are not shown, but a capacity change can restart replenishment
         }
 
         private void OnLedgerReset()
@@ -242,23 +280,31 @@ namespace Ironveil.Economy
             CacheReplenishSettings();
             for (int i = 0; i < ResourceHudFormat.DisplayOrder.Length; i++)
                 RefreshItem(ResourceHudFormat.DisplayOrder[i]);
+            RefreshLimits();
         }
 
-        /// <summary>Re-reads one item's balance, capacity, rate and cycle state from the live ledger.</summary>
+        /// <summary>Re-reads one item's current amount, rate and cycle state from the live ledger (never its capacity).</summary>
         public void RefreshItem(ResourceType resource)
         {
             if (!ResourceTypeRules.IsDefined(resource) || !IsBuilt) return;
+            if (resource == ResourceType.GroupLimit)
+            {
+                RefreshLimits();
+                return;
+            }
+
             ResourceHudItem item = items[(int)resource];
             ResourceLedger ledger = bound != null ? bound.Ledger : null;
 
             if (ledger == null || !ledger.IsConfigured(resource))
             {
-                item.ShowUnconfigured();
+                item.ShowUnavailable();
                 return;
             }
 
-            long? capacity = ledger.GetCapacity(resource);
-            item.ShowBalance(ledger.GetBalance(resource), capacity);
+            long balance = ledger.GetBalance(resource);
+            if (ResourceLedger.TracksUsage(resource)) item.ShowUsage(ledger.GetUsed(resource), balance + ledger.GetUsed(resource));
+            else item.ShowValue(balance);
 
             if (ledger.IsReplenishing(resource))
             {
@@ -267,8 +313,34 @@ namespace Ironveil.Economy
             }
             else
             {
-                item.ShowStaticCaption(capacity.HasValue);
+                item.ShowNoCaption();
             }
+        }
+
+        /// <summary>Re-reads GROUP LIMIT and BASE LIMIT from PlayerLimits (recalculated if stale).</summary>
+        public void RefreshLimits()
+        {
+            if (!IsBuilt) return;
+            ShowLimits(bound != null || Application.isPlaying ? PlayerLimits.Current : default);
+        }
+
+        private void ShowLimits(PlayerLimitsSnapshot snapshot)
+        {
+            if (!IsBuilt) return;
+            ResourceHudItem group = items[(int)ResourceHudEntry.GroupLimit];
+            ResourceHudItem baseLimit = items[(int)ResourceHudEntry.BaseLimit];
+            ResourceLedger ledger = bound != null ? bound.Ledger : null;
+
+            int? groupLimit = snapshot.EffectiveGroupLimit;
+            if (groupLimit.HasValue) group.ShowValue(groupLimit.Value);
+            else if (ledger != null && ledger.IsConfigured(ResourceType.GroupLimit)) group.ShowValue(ledger.GetBalance(ResourceType.GroupLimit));
+            else group.ShowUnavailable();
+            group.ShowNoCaption();
+
+            int? limit = snapshot.EffectiveBaseLimit;
+            if (limit.HasValue) baseLimit.ShowValue(limit.Value);
+            else baseLimit.ShowUnavailable();
+            baseLimit.ShowNoCaption();
         }
 
         /// <summary>Updates countdowns and cycle badges from the ledger's read-only cycle state.</summary>
@@ -279,7 +351,7 @@ namespace Ironveil.Economy
             if (ledger == null) return;
             for (int i = 0; i < ResourceTypeRules.Count; i++)
             {
-                if (ledger.IsReplenishing((ResourceType)i)) RefreshCycleState(items[i], ledger);
+                if ((ResourceType)i != ResourceType.GroupLimit && ledger.IsReplenishing((ResourceType)i)) RefreshCycleState(items[i], ledger);
             }
         }
 
@@ -336,13 +408,18 @@ namespace Ironveil.Economy
             Vector2 viewport = screenPx / dpiScale;
 
             Rect? panelRect = null, indicatorRect = null;
-            if (explorerUi != null && explorerUi.PanelRect != null)
+            bool explorerWithoutPanel = false;
+            if (explorerUi != null && explorerUi.PanelRect != null && explorerUi.PanelRect.gameObject.activeInHierarchy)
             {
                 panelRect = ToTopLeftUnits(explorerUi.PanelRect, screenPx.y, dpiScale);
                 if (explorerIndicator != null) indicatorRect = ToTopLeftUnits(explorerIndicator, screenPx.y, dpiScale);
             }
+            else if (explorerUi != null)
+            {
+                explorerWithoutPanel = true; // refinement phase 2: the information panel is hidden
+            }
 
-            ResourceHudPlacement next = ResourceHudLayout.Place(viewport, panelRect, indicatorRect);
+            ResourceHudPlacement next = ResourceHudLayout.Place(viewport, panelRect, indicatorRect, explorerWithoutPanel);
             if (!force && hasPlacement && SamePlacement(next, placement) && Mathf.Approximately(scaler.scaleFactor, dpiScale)) return;
 
             placement = next;
@@ -394,18 +471,19 @@ namespace Ironveil.Economy
             float x = endPad;
             int sep = 0;
             float strategicStart = -1f;
-            for (int i = 0; i < ResourceHudFormat.DisplayOrder.Length; i++)
+            ResourceHudEntry[] order = ResourceHudFormat.DisplayEntries;
+            for (int i = 0; i < order.Length; i++)
             {
-                ResourceType r = ResourceHudFormat.DisplayOrder[i];
+                ResourceHudEntry r = order[i];
                 float slot = Mathf.Round(usable * ResourceHudLayout.Weight(r) / totalWeight);
-                if (i == ResourceHudFormat.DisplayOrder.Length - 1) slot = w - endPad - x; // absorb rounding
+                if (i == order.Length - 1) slot = w - endPad - x; // absorb rounding
                 if (!ResourceHudFormat.IsPrimary(r) && strategicStart < 0f) strategicStart = x;
                 items[(int)r].Layout(x, slot, m);
                 x += slot;
 
-                if (i < ResourceHudFormat.DisplayOrder.Length - 1)
+                if (i < order.Length - 1)
                 {
-                    bool groupBoundary = ResourceHudFormat.IsPrimary(r) != ResourceHudFormat.IsPrimary(ResourceHudFormat.DisplayOrder[i + 1]);
+                    bool groupBoundary = ResourceHudFormat.IsPrimary(r) != ResourceHudFormat.IsPrimary(order[i + 1]);
                     RectTransform line = separators[sep++];
                     RectTransform shade = separators[sep++];
                     float inset = groupBoundary ? 4f : Mathf.Round(m.topPad + 2f);
@@ -458,11 +536,12 @@ namespace Ironveil.Economy
             bottomShadow = Decoration("Bottom Shadow", ResourceHudStyle.BottomShadow);
             bottomEdge = Decoration("Bottom Edge", ResourceHudStyle.BottomEdge);
 
-            for (int i = 0; i < ResourceHudFormat.DisplayOrder.Length; i++)
+            ResourceHudEntry[] entries = ResourceHudFormat.DisplayEntries;
+            for (int i = 0; i < entries.Length; i++)
             {
-                ResourceType r = ResourceHudFormat.DisplayOrder[i];
+                ResourceHudEntry r = entries[i];
                 items[(int)r] = new ResourceHudItem(r, bar, font);
-                if (i < ResourceHudFormat.DisplayOrder.Length - 1)
+                if (i < entries.Length - 1)
                 {
                     separators.Add(Decoration("Separator " + i, ResourceHudStyle.Separator));
                     separators.Add(Decoration("Separator Shade " + i, ResourceHudStyle.SeparatorShadow));

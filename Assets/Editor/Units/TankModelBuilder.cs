@@ -1,0 +1,1175 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Ironveil.Economy;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+/// <summary>
+/// Builds the Row 3 troop units from their imported Tripo models (re-runnable; it owns only the files it lists), one
+/// <see cref="Spec"/> per unit:
+///   - texture / FBX import settings (normal map, linear packed metallic-smoothness map, readable mesh, no materials);
+///   - Materials/&lt;Asset&gt;.mat, cloned from the existing Tripo Flak material (same URP Lit setup);
+///   - the single Tripo mesh split into Hull, Running Gear, Turret and Gun meshes (Meshes/), each re-pivoted in the
+///     vehicle frame (+Z forward, +Y up): Turret at the turret ring / gun mount centre, Gun at the mantlet, plus a
+///     Muzzle point (part boundaries measured per model, see the Spec values);
+///   - the prefab under Assets/Prefabs/Units/WW2/&lt;class&gt;/ with the shared unit components;
+///   - the menu artwork (rendered, same 357x281 white-background style as the Flak artwork);
+///   - the UnitDefinition (CONFIRMED values only; every value the design has not supplied is flagged unresolved and
+///     left at 0), the UnitCatalog (Resources) and the deployment settings asset.
+/// Eligibility (which base types may produce a unit) is written only for units the user decided (all five Row 3 troops,
+/// approved 2026-12-03: the four light tanks every base type except the Heli types, the Breda 501 Tank Bases only); a unit
+/// without a decision would get no entry: fail closed, never invented.
+/// Animation: a VehicleAnimator (procedural, like TurretAimer) on every prefab; wheeled vehicles (Spec.Wheels) get their
+/// wheels split into separate re-pivoted meshes under Running Gear.
+/// Row 4 (2026-12-04): the Medium anti-air troops (Wirbelwind, Ostwind, Type 98 AA Tank), round open turrets split at the
+/// measured ring (Spec.TurretRadius). Build them alone with -executeMethod TankModelBuilder.BuildMediumBatch.
+/// Menu: IRONVEIL / Units / Build Row 3 Troops. Batch: -executeMethod TankModelBuilder.BuildBatch
+/// </summary>
+public static class TankModelBuilder
+{
+    public const string TemplateMaterialPath = "Assets/TripoModels/Level 2 Base Flak/Materials/Level_2_Base_Flak.mat";
+    public const string CatalogPath = "Assets/Data/Units/Resources/" + UnitCatalog.ResourcePath + ".asset";
+    public const string EligibilityPath = "Assets/Data/Units/Resources/" + UnitEligibilityTable.ResourcePath + ".asset";
+    public const string SettingsPath = "Assets/Data/Units/Resources/" + UnitDeploymentSettings.ResourcePath + ".asset";
+    public const string SelectionMaterialPath = "Assets/Data/Units/Materials/Unit Selection Ring.mat";
+    public const string TracerMaterialPath = "Assets/Data/Units/Materials/Unit Shot Tracer.mat";
+
+    /// <summary>
+    /// One unit: model files, part boundaries (model-length units of the vehicle frame: f = forward, x = lateral,
+    /// h = height above the lowest point; triangles are classified by centroid) and the definition data.
+    /// </summary>
+    public sealed class Spec
+    {
+        public string Folder;          // Assets/TripoModels/<Folder>
+        public string FbxUuid;         // tripo_convert_<uuid>.fbx / .fbm
+        public string TexturePrefix;   // <prefix>_basecolor.jpg ...
+        public string AssetName;       // material / mesh / definition file stem
+        public string DisplayName;     // prefab + artwork file name, menu title
+        public string UnitClass;       // "Light Tanks" (also the prefab / data / artwork folder)
+        public string UnitId;
+        public string Description;
+        public int MenuBox;
+        /// <summary>World length (visual scale). Kept within the 35(t)'s footprint (length AND width) so the formation's preserved slots never move.</summary>
+        public float WorldLength;
+        public float TurretBottomH, TurretRearF, TurretFrontF = 9f, TurretBustleRearF, TurretBustleMinH, TurretHalfWidth;
+        public float GunRearF, GunHalfWidth, GunMinH, RunningGearMinX, RunningGearMaxH;
+        /// <summary>
+        /// Round turret (the open anti-air turrets): when above 0, the turret is every triangle above TurretBottomH inside
+        /// this radius of (x 0, f TurretCentreF) - the measured turret ring - and its pivot is the ring centre (instead
+        /// of the box test and the turret's bounding-box centre).
+        /// </summary>
+        public float TurretRadius, TurretCentreF;
+        /// <summary>Menu row (Row 3 = Light, Row 4 = Medium).</summary>
+        public BaseMenuCategory MenuCategory = BaseMenuCategory.Light;
+        /// <summary>Measured front along the model's length axis: +1 / -1, or 0 = detect it from the high barrel overhang.</summary>
+        public int FrontAlongAxis;
+        /// <summary>Writes the CONFIRMED specification (and the unresolved flags) into the definition.</summary>
+        public Action<UnitDefinition> ApplySpecification;
+        /// <summary>Decided eligible base types, or null when the user has not decided (no entry is written).</summary>
+        public TroopBaseType[] EligibleBaseTypes;
+        /// <summary>
+        /// Wheeled vehicle: the running gear's wheels are separate round shells, split into their own re-pivoted meshes
+        /// so VehicleAnimator can spin them. 0 = tracked (track and road wheels are one fused shell per side: not split).
+        /// </summary>
+        public int Wheels;
+
+        public string ModelDir => "Assets/TripoModels/" + Folder;
+        public string FbxPath => $"{ModelDir}/tripo_convert_{FbxUuid}.fbx";
+        public string TextureDir => $"{ModelDir}/tripo_convert_{FbxUuid}.fbm";
+        public string MaterialPath => $"{ModelDir}/Materials/{AssetName}.mat";
+        public string RingMaterialPath => $"{ModelDir}/Materials/{AssetName}_TurretRing.mat";
+        public string MeshDir => ModelDir + "/Meshes";
+        public string PrefabPath => $"Assets/Prefabs/Units/WW2/{UnitClass}/{DisplayName}.prefab";
+        public string ArtworkPath => $"Assets/IRONVEIL/UI/Troops/{UnitClass}/{DisplayName}.png";
+        public string DefinitionPath => $"Assets/Data/Units/WW2/{UnitClass}/{AssetName.Replace('_', ' ')}.asset";
+        public string Texture(string kind) => $"{TextureDir}/{TexturePrefix}_{kind}";
+    }
+
+    /// <summary>
+    /// Base types allowed to manufacture the Panzerkampfwagen 35(t) (user decision 2026-12-03: every base type EXCEPT the
+    /// Heli types: Heli, Heli Naval, Heli Rail, Air Heli). Written only when the unit has no entry yet, so edits made in
+    /// the table are kept. Other units get no entry here (unproducible until their rules are decided).
+    /// </summary>
+    public static readonly TroopBaseType[] PanzerEligibleBaseTypes =
+    {
+        TroopBaseType.Tank, TroopBaseType.Air, TroopBaseType.Naval, TroopBaseType.Rail, TroopBaseType.AirNaval, TroopBaseType.AirRail,
+    };
+
+    /// <summary>
+    /// Base types for the BT-7, T-70 and Tetrarch (2026-12-03): no decision was ever supplied for them, so they follow
+    /// the established LIGHT TANK rule decided for the Panzerkampfwagen 35(t) (every base type except the Heli types).
+    /// Reported to the user for confirmation; change the entries in Resources/IronveilUnitEligibility to differ.
+    /// </summary>
+    public static readonly TroopBaseType[] LightTankEligibleBaseTypes = PanzerEligibleBaseTypes;
+
+    /// <summary>Base types allowed to manufacture the Breda 501 (user decision 2026-12-03): Tank Base ONLY.</summary>
+    public static readonly TroopBaseType[] BredaEligibleBaseTypes = { TroopBaseType.Tank };
+
+    /// <summary>
+    /// The confirmed light-tank table (December 2 specification, restated by the user 2026-12-03): costs (MP and Fuel
+    /// are extra production costs, the 35(t) rule), time, firepower vs troops, armour, ranges, speed and group size 5
+    /// (mixed groups). Reload and firepower vs base were never supplied for the BT-7, T-70 and Tetrarch: they stay
+    /// UNRESOLVED (value 0), so the unit is produced, moves and tracks targets but holds fire until its reload is given.
+    /// </summary>
+    private static void LightTank(UnitDefinition d, long iron, long aluminium, float seconds, float firepower, float armour,
+                                  float rangeSC, float sightSC, long mp, long fuel, float speedSC)
+    {
+        d.unresolvedSpecs = UnitSpecField.FirepowerVsBase | UnitSpecField.Reload;
+        d.costs = new List<UnitCost>
+        {
+            new UnitCost(ResourceType.Iron, iron),
+            new UnitCost(ResourceType.Aluminium, aluminium),
+            new UnitCost(ResourceType.Military, mp),
+            new UnitCost(ResourceType.Fuel, fuel),
+        };
+        d.productionSeconds = seconds;
+        d.firepower = firepower;
+        d.firepowerVsBase = 0f;
+        d.armour = armour;
+        d.weaponRangeSC = rangeSC;
+        d.sightRangeSC = sightSC;
+        d.speedSC = speedSC;
+        d.reloadSeconds = 0f;
+        d.groupSize = 5;
+        d.dedicatedGroups = false;
+    }
+
+    /// <summary>Base types for the Row 4 Medium anti-air troops: no decision was supplied (2026-12-04); they follow the
+    /// established light-tank rule (every base type except the Heli types). Reported to the user for confirmation.</summary>
+    public static readonly TroopBaseType[] MediumAntiAirEligibleBaseTypes = PanzerEligibleBaseTypes;
+
+    /// <summary>
+    /// The Row 4 Medium anti-air specification (user, 2026-12-04; authoritative, exact): Iron, Aluminium, time, MP,
+    /// firepower vs helicopters / aircraft, armour, weapon range 8, sight 9, Fuel (an extra production cost per piece,
+    /// the 35(t) rule), pieces per group (DEDICATED groups of that size), speed, and the weapon engagement range
+    /// multipliers (Wirbelwind x2 vs helicopters, Type 98 x2 vs aircraft) and the reload interval (2026-12-04: firepower is
+    /// damage per FIRING EVENT; Wirbelwind 0.75 s, Ostwind 0.5 s, Type 98 0.75 s). They engage ONLY
+    /// helicopters and aircraft: firepower vs troops / vs base were not supplied (unresolved, 0), so their anti-air damage
+    /// never applies to ground troops or bases.
+    /// </summary>
+    private static void MediumAntiAir(UnitDefinition d, long iron, long aluminium, float seconds, long mp, float vsHelicopters,
+                                      float vsAircraft, float armour, long fuel, int piecesPerGroup, float speedSC,
+                                      float rangeMultiplierVsHelicopters, float rangeMultiplierVsAircraft, float reloadSeconds,
+                                      string effectiveAgainst)
+    {
+        d.unresolvedSpecs = UnitSpecField.FirepowerVsTroops | UnitSpecField.FirepowerVsBase;
+        d.costs = new List<UnitCost>
+        {
+            new UnitCost(ResourceType.Iron, iron),
+            new UnitCost(ResourceType.Aluminium, aluminium),
+            new UnitCost(ResourceType.Military, mp),
+            new UnitCost(ResourceType.Fuel, fuel),
+        };
+        d.productionSeconds = seconds;
+        d.firepower = 0f;
+        d.firepowerVsBase = 0f;
+        d.domain = UnitDomain.Ground;
+        d.engages = UnitDomainMask.Air;
+        d.firepowerVsHelicopters = vsHelicopters;
+        d.firepowerVsAircraft = vsAircraft;
+        d.weaponRangeMultiplierVsHelicopters = rangeMultiplierVsHelicopters;
+        d.weaponRangeMultiplierVsAircraft = rangeMultiplierVsAircraft;
+        d.effectiveAgainst = effectiveAgainst;
+        d.armour = armour;
+        d.weaponRangeSC = 8f;
+        d.sightRangeSC = 9f;
+        d.speedSC = speedSC;
+        d.reloadSeconds = reloadSeconds;
+        d.groupSize = piecesPerGroup;
+        d.dedicatedGroups = true;
+    }
+
+    /// <summary>Row 3 "Light", Boxes 1-5 (user order 2026-12-03; no Panhard AML-60); Row 4 "Medium", Boxes 1-3 (2026-12-04).</summary>
+    public static readonly Spec[] Units =
+    {
+        new Spec
+        {
+            Folder = "Panzerkampfwagen 35t", FbxUuid = "294f31be-5edf-4641-b2e4-79372f76706a", TexturePrefix = "Panzerkampfwagen_35t",
+            AssetName = "Panzerkampfwagen_35t", DisplayName = "Panzerkampfwagen 35(t)", UnitClass = "Light Tanks", UnitId = "pzkpfw35t",
+            Description = "Czechoslovak-built light tank in German service.", MenuBox = 1, WorldLength = 0.6f,
+            TurretBottomH = 0.358f, TurretRearF = -0.175f, TurretBustleRearF = -0.20f, TurretBustleMinH = 0.37f, TurretHalfWidth = 0.152f,
+            GunRearF = 0.19f, GunHalfWidth = 0.09f, GunMinH = 0.358f, RunningGearMinX = 0.135f, RunningGearMaxH = 0.235f,
+            EligibleBaseTypes = PanzerEligibleBaseTypes,
+            ApplySpecification = d =>
+            {
+                // Confirmed table (December 2 specification, restated 2026-12-03) + reload 3 s. Group size 5 (mixed groups).
+                // Firepower vs base was never supplied: unresolved (no base-damage system exists yet either).
+                d.unresolvedSpecs = UnitSpecField.FirepowerVsBase;
+                d.costs = new List<UnitCost>
+                {
+                    new UnitCost(ResourceType.Iron, 300000),
+                    new UnitCost(ResourceType.Aluminium, 15000),
+                    new UnitCost(ResourceType.Military, 12),
+                    new UnitCost(ResourceType.Fuel, 20),
+                };
+                d.productionSeconds = 55f;
+                d.firepower = 450f;
+                d.firepowerVsBase = 0f;
+                d.armour = 100f;
+                d.weaponRangeSC = 8f;
+                d.sightRangeSC = 9f;
+                d.speedSC = 1f;
+                d.reloadSeconds = 3f;
+                d.groupSize = 5;
+                d.dedicatedGroups = false;
+            },
+        },
+        new Spec
+        {
+            Folder = "BT-7", FbxUuid = "d742be5e-41d9-452f-917d-ce7b827de65d", TexturePrefix = "BT7",
+            AssetName = "BT-7", DisplayName = "BT-7", UnitClass = "Light Tanks", UnitId = "bt7",
+            Description = "Soviet fast light tank.", MenuBox = 2, WorldLength = 0.6f,
+            TurretBottomH = 0.29f, TurretRearF = -0.22f, TurretFrontF = 0.30f, TurretBustleRearF = -0.22f, TurretBustleMinH = 0.29f, TurretHalfWidth = 0.19f,
+            GunRearF = 0.20f, GunHalfWidth = 0.035f, GunMinH = 0.30f, RunningGearMinX = 0.15f, RunningGearMaxH = 0.20f,
+            EligibleBaseTypes = LightTankEligibleBaseTypes,
+            ApplySpecification = d => LightTank(d, 325000, 18000, 55f, 500f, 90f, 8f, 10f, 13, 25, 1.5f),
+        },
+        new Spec
+        {
+            Folder = "T-70", FbxUuid = "e5baad09-b05f-460a-9929-32819d29bf0a", TexturePrefix = "T70",
+            AssetName = "T-70", DisplayName = "T-70", UnitClass = "Light Tanks", UnitId = "t70",
+            Description = "Soviet light tank.", MenuBox = 3, WorldLength = 0.53f,
+            TurretBottomH = 0.355f, TurretRearF = -0.135f, TurretFrontF = 0.33f, TurretBustleRearF = -0.135f, TurretBustleMinH = 0.355f, TurretHalfWidth = 0.17f,
+            GunRearF = 0.27f, GunHalfWidth = 0.04f, GunMinH = 0.34f, RunningGearMinX = 0.19f, RunningGearMaxH = 0.24f,
+            EligibleBaseTypes = LightTankEligibleBaseTypes,
+            ApplySpecification = d => LightTank(d, 350000, 18000, 60f, 550f, 115f, 8f, 9f, 14, 22, 1.1f),
+        },
+        new Spec
+        {
+            Folder = "Tetrarch", FbxUuid = "35218a9b-fbeb-4c2e-95bf-91fa2a039e79", TexturePrefix = "Tetrarch",
+            AssetName = "Tetrarch", DisplayName = "Tetrarch", UnitClass = "Light Tanks", UnitId = "tetrarch",
+            Description = "British airborne light tank.", MenuBox = 4, WorldLength = 0.5f,
+            TurretBottomH = 0.365f, TurretRearF = -0.245f, TurretFrontF = 0.20f, TurretBustleRearF = -0.245f, TurretBustleMinH = 0.365f, TurretHalfWidth = 0.17f,
+            GunRearF = 0.16f, GunHalfWidth = 0.04f, GunMinH = 0.36f, RunningGearMinX = 0.19f, RunningGearMaxH = 0.24f,
+            EligibleBaseTypes = LightTankEligibleBaseTypes,
+            ApplySpecification = d => LightTank(d, 250000, 12000, 45f, 400f, 75f, 7f, 11f, 10, 15, 1.6f),
+        },
+        new Spec
+        {
+            Folder = "Breda 501", FbxUuid = "d317b33e-580a-41be-b752-c32631b80f84", TexturePrefix = "Breda_501",
+            AssetName = "Breda_501", DisplayName = "Breda 501", UnitClass = "Light Troops", UnitId = "breda501",
+            Description = "WW2 anti-base fodder: a six-wheeled gun carrier fielded in large groups.", MenuBox = 5, WorldLength = 0.6f,
+            Wheels = 6, // measured: 4 single round wheel shells + the left middle and rear wheels fused into one shell
+            // The "turret" is the shielded pedestal gun mount; the gun is its breech + barrel.
+            TurretBottomH = 0.27f, TurretRearF = -0.03f, TurretFrontF = 0.12f, TurretBustleRearF = -0.03f, TurretBustleMinH = 0.27f, TurretHalfWidth = 0.15f,
+            GunRearF = -0.03f, GunHalfWidth = 0.035f, GunMinH = 0.305f, RunningGearMinX = 0.13f, RunningGearMaxH = 0.17f,
+            EligibleBaseTypes = BredaEligibleBaseTypes,
+            ApplySpecification = d =>
+            {
+                // Confirmed table (2026-12-03), every field supplied. MP and Fuel are extra production costs (the 35(t)
+                // rule). Firepower vs base is recorded: no base-damage system exists yet, so nothing applies it.
+                d.unresolvedSpecs = UnitSpecField.None;
+                d.costs = new List<UnitCost>
+                {
+                    new UnitCost(ResourceType.Iron, 95000),
+                    new UnitCost(ResourceType.Aluminium, 35000),
+                    new UnitCost(ResourceType.Military, 15),
+                    new UnitCost(ResourceType.Fuel, 15),
+                };
+                d.productionSeconds = 35f;
+                d.firepower = 5f;
+                d.firepowerVsBase = 1250f;
+                d.armour = 30f;
+                d.weaponRangeSC = 10f;
+                d.sightRangeSC = 7f;
+                d.speedSC = 1.5f;
+                d.reloadSeconds = 5f;
+                d.groupSize = 27;
+                d.dedicatedGroups = true; // never in the mixed groups
+            },
+        },
+        // ---- Row 4 "Medium": anti-air. One fused Tripo mesh each (no hierarchy); the open round turret is split at
+        // its measured ring (centre / radius / bottom from the vertex distribution), the barrels are the thin geometry
+        // ahead of the turret wall above the breech height. Barrels are modelled elevated; the gun has no elevation joint.
+        new Spec
+        {
+            Folder = "Wirbelwind", FbxUuid = "4231ee85-4953-45d3-b9c9-8ceb4481932d", TexturePrefix = "Wirbelwind",
+            AssetName = "Wirbelwind", DisplayName = "Wirbelwind", UnitClass = "Medium Anti-Air", UnitId = "wirbelwind",
+            Description = "German quadruple 20 mm anti-air tank: the helicopter specialist.", MenuBox = 1,
+            WorldLength = 0.58f, // width 0.297 world: no wider than the 35(t) (0.302), so the formation pitch and preserved slots stay
+            MenuCategory = BaseMenuCategory.Medium, FrontAlongAxis = 1, // barrels measured at +Z (height slices)
+            TurretRadius = 0.23f, TurretCentreF = -0.029f, TurretBottomH = 0.305f, TurretHalfWidth = 0.23f,
+            GunRearF = 0.185f, GunHalfWidth = 0.07f, GunMinH = 0.42f, RunningGearMinX = 0.18f, RunningGearMaxH = 0.24f,
+            EligibleBaseTypes = MediumAntiAirEligibleBaseTypes,
+            ApplySpecification = d => MediumAntiAir(d, 275000, 20000, 55f, 12, 350f, 180f, 85f, 20, 12, 1.5f, 2f, 1f, 0.75f, "Helicopters, especially"),
+        },
+        new Spec
+        {
+            Folder = "Ostwind", FbxUuid = "6eba9202-faca-478b-813c-125dd21773b1", TexturePrefix = "Ostwind",
+            AssetName = "Ostwind", DisplayName = "Ostwind", UnitClass = "Medium Anti-Air", UnitId = "ostwind",
+            Description = "German 37 mm anti-air tank: budget multipurpose anti-air.", MenuBox = 2, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Medium, FrontAlongAxis = 1, // barrels measured at +Z (height slices)
+            TurretRadius = 0.215f, TurretCentreF = -0.056f, TurretBottomH = 0.30f, TurretHalfWidth = 0.215f,
+            GunRearF = 0.14f, GunHalfWidth = 0.045f, GunMinH = 0.42f, RunningGearMinX = 0.18f, RunningGearMaxH = 0.24f,
+            EligibleBaseTypes = MediumAntiAirEligibleBaseTypes,
+            ApplySpecification = d => MediumAntiAir(d, 200000, 15000, 40f, 10, 180f, 180f, 75f, 18, 15, 2f, 1f, 1f, 0.5f, "Helicopters and Aircraft"),
+        },
+        new Spec
+        {
+            Folder = "Type 98 AA Tank", FbxUuid = "f78b201a-8e72-4063-8fdc-85abede2bd72", TexturePrefix = "Type_98_AA_Tank",
+            AssetName = "Type_98_AA_Tank", DisplayName = "Type 98 AA Tank", UnitClass = "Medium Anti-Air", UnitId = "type98aa",
+            Description = "Japanese twin 20 mm anti-air tank: the aircraft specialist.", MenuBox = 3,
+            WorldLength = 0.56f, // width 0.299 world: no wider than the 35(t) (0.302), so the formation pitch and preserved slots stay
+            MenuCategory = BaseMenuCategory.Medium, FrontAlongAxis = 1, // barrels measured at +Z (height slices)
+            TurretRadius = 0.208f, TurretCentreF = -0.031f, TurretBottomH = 0.365f, TurretHalfWidth = 0.208f,
+            GunRearF = 0.16f, GunHalfWidth = 0.10f, GunMinH = 0.42f, RunningGearMinX = 0.18f, RunningGearMaxH = 0.24f,
+            EligibleBaseTypes = MediumAntiAirEligibleBaseTypes,
+            ApplySpecification = d => MediumAntiAir(d, 250000, 18000, 50f, 11, 140f, 380f, 65f, 18, 12, 1.5f, 1f, 2f, 0.75f, "Aircraft, especially"),
+        },
+    };
+
+    public static Spec Find(string unitId) => Array.Find(Units, u => u.UnitId == unitId);
+
+    private enum Part { Hull, RunningGear, Turret, Gun, Wheel }
+
+    /// <summary>One wheel found in the running gear: its triangles and bounds in the vehicle frame (model-length units).</summary>
+    private sealed class WheelShell
+    {
+        public readonly List<int> tris = new List<int>();
+        public Bounds bounds;
+        public Vector3 Centre => bounds.center;
+        public float Radius => bounds.size.y * 0.5f;
+    }
+
+    /// <summary>
+    /// Wheels of a wheeled vehicle: the running-gear triangles grouped into connected shells (vertices welded by
+    /// position); a shell as tall as the largest one with a round side profile is one wheel; one about twice as long as
+    /// tall is two touching wheels and is split at its middle. Everything else (mudguards, brackets) stays running gear.
+    /// Throws when the count is not the expected one: the split must never silently half-work.
+    /// </summary>
+    private static List<WheelShell> FindWheels(Spec spec, Vector3[] v, int[] tris, Part[] parts, Frame frame)
+    {
+        var weldKey = new Dictionary<Vector3Int, int>();
+        var weld = new int[v.Length];
+        for (int i = 0; i < v.Length; i++) weld[i] = -1;
+        var gear = new List<int>();
+        for (int t = 0; t < parts.Length; t++) if (parts[t] == Part.RunningGear) gear.Add(t);
+        foreach (int t in gear)
+            for (int k = 0; k < 3; k++)
+            {
+                int i = tris[t * 3 + k];
+                if (weld[i] >= 0) continue;
+                Vector3 c = frame.Coords(v[i]);
+                var key = new Vector3Int(Mathf.RoundToInt(c.x * 20000f), Mathf.RoundToInt(c.y * 20000f), Mathf.RoundToInt(c.z * 20000f));
+                if (!weldKey.TryGetValue(key, out int id)) { id = weldKey.Count; weldKey.Add(key, id); }
+                weld[i] = id;
+            }
+
+        var parent = new int[weldKey.Count];
+        for (int i = 0; i < parent.Length; i++) parent[i] = i;
+        int Find(int a) { while (parent[a] != a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; }
+        foreach (int t in gear)
+        {
+            int a = Find(weld[tris[t * 3]]);
+            parent[Find(weld[tris[t * 3 + 1]])] = a;
+            parent[Find(weld[tris[t * 3 + 2]])] = a;
+        }
+
+        var shells = new Dictionary<int, WheelShell>();
+        foreach (int t in gear)
+        {
+            int root = Find(weld[tris[t * 3]]);
+            Vector3 c = frame.Coords((v[tris[t * 3]] + v[tris[t * 3 + 1]] + v[tris[t * 3 + 2]]) / 3f);
+            if (!shells.TryGetValue(root, out WheelShell s)) { s = new WheelShell { bounds = new Bounds(c, Vector3.zero) }; shells.Add(root, s); }
+            s.tris.Add(t);
+            for (int k = 0; k < 3; k++) s.bounds.Encapsulate(frame.Coords(v[tris[t * 3 + k]]));
+        }
+
+        float maxH = 0f;
+        foreach (WheelShell s in shells.Values) if (s.tris.Count >= 50) maxH = Mathf.Max(maxH, s.bounds.size.y);
+        var wheels = new List<WheelShell>();
+        foreach (WheelShell s in shells.Values)
+        {
+            Vector3 size = s.bounds.size;
+            if (s.tris.Count < 50 || size.y < 0.75f * maxH) continue;
+            float lengthRatio = size.z / Mathf.Max(1e-6f, size.y);
+            if (lengthRatio >= 0.8f && lengthRatio <= 1.25f) wheels.Add(s);
+            else if (lengthRatio >= 1.7f && lengthRatio <= 2.3f)
+            {
+                // Two touching wheels: split at the middle, by triangle centroid.
+                var front = new WheelShell();
+                var rear = new WheelShell();
+                float mid = s.bounds.center.z;
+                foreach (int t in s.tris)
+                {
+                    Vector3 c = frame.Coords((v[tris[t * 3]] + v[tris[t * 3 + 1]] + v[tris[t * 3 + 2]]) / 3f);
+                    WheelShell half = c.z >= mid ? front : rear;
+                    if (half.tris.Count == 0) half.bounds = new Bounds(c, Vector3.zero);
+                    half.tris.Add(t);
+                    for (int k = 0; k < 3; k++) half.bounds.Encapsulate(frame.Coords(v[tris[t * 3 + k]]));
+                }
+
+                wheels.Add(front);
+                wheels.Add(rear);
+            }
+        }
+
+        if (wheels.Count != spec.Wheels)
+            throw new InvalidOperationException($"{spec.DisplayName}: expected {spec.Wheels} wheels in the running gear, found {wheels.Count}; the wheel split must be revisited.");
+        // Left side first, then front to back on each side.
+        wheels.Sort((a, b) =>
+        {
+            int side = Math.Sign(a.Centre.x).CompareTo(Math.Sign(b.Centre.x));
+            return side != 0 ? side : b.Centre.z.CompareTo(a.Centre.z);
+        });
+        foreach (WheelShell w in wheels) foreach (int t in w.tris) parts[t] = Part.Wheel;
+        return wheels;
+    }
+
+    [MenuItem("IRONVEIL/Units/Build Row 3 Troops")]
+    public static void BuildMenu() => BuildAll(true);
+
+    /// <summary>
+    /// Builds only the units of one menu row (re-running the whole builder would also regenerate the reviewed Row 3
+    /// assets). Batch: -executeMethod TankModelBuilder.BuildMediumBatch
+    /// </summary>
+    public static void BuildMediumBatch()
+    {
+        try
+        {
+            BuildRow(BaseMenuCategory.Medium, true);
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    public static void BuildRow(BaseMenuCategory row, bool renderArtwork)
+    {
+        Material selection = UnlitMaterial(SelectionMaterialPath, new Color(0.35f, 1f, 0.35f, 1f));
+        Material tracer = UnlitMaterial(TracerMaterialPath, new Color(1f, 0.82f, 0.35f, 1f));
+        var report = new System.Text.StringBuilder();
+        foreach (Spec spec in Units) if (spec.MenuCategory == row) report.AppendLine(Build(spec, renderArtwork, selection, tracer));
+        BuildSettings();
+        AssetDatabase.SaveAssets();
+        UnitCatalog catalog = AssetDatabase.LoadAssetAtPath<UnitCatalog>(CatalogPath);
+        if (!catalog.Validate(out string catalogError)) throw new InvalidOperationException("Catalog invalid: " + catalogError);
+        Debug.Log($"[TankModelBuilder] Built the {row} row.\n" + report);
+    }
+
+    public static void BuildBatch()
+    {
+        try
+        {
+            BuildAll(true);
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    public static void BuildAll(bool renderArtwork)
+    {
+        Material selection = UnlitMaterial(SelectionMaterialPath, new Color(0.35f, 1f, 0.35f, 1f));
+        Material tracer = UnlitMaterial(TracerMaterialPath, new Color(1f, 0.82f, 0.35f, 1f));
+        var report = new System.Text.StringBuilder();
+        foreach (Spec spec in Units) report.AppendLine(Build(spec, renderArtwork, selection, tracer));
+        BuildSettings();
+        AssetDatabase.SaveAssets();
+        UnitCatalog catalog = AssetDatabase.LoadAssetAtPath<UnitCatalog>(CatalogPath);
+        if (!catalog.Validate(out string catalogError)) throw new InvalidOperationException("Catalog invalid: " + catalogError);
+        Debug.Log("[TankModelBuilder] Built the Row 3 troops.\n" + report);
+    }
+
+    private static string Build(Spec spec, bool renderArtwork, Material selection, Material tracer)
+    {
+        ConfigureImports(spec);
+        Material material = BuildMaterial(spec);
+        Material ringMaterial = BuildRingMaterial(spec);
+        UnitDefinition definition = BuildDefinition(spec);
+        GameObject prefab = BuildPrefab(spec, material, ringMaterial, selection, tracer, out string report);
+        definition.prefab = prefab;
+        if (renderArtwork) definition.artwork = RenderArtwork(spec, prefab);
+        else if (definition.artwork == null) definition.artwork = AssetDatabase.LoadAssetAtPath<Sprite>(spec.ArtworkPath);
+        EditorUtility.SetDirty(definition);
+        BuildCatalog(definition);
+        BuildEligibility(spec, definition);
+        if (!definition.Validate(out string error)) throw new InvalidOperationException(spec.DisplayName + " definition invalid: " + error);
+        return $"{spec.DisplayName}: {report}";
+    }
+
+    // ------------------------------------------------------------------ imports
+
+    private static void ConfigureImports(Spec spec)
+    {
+        EnsureFolder(spec.ModelDir + "/Materials");
+        EnsureFolder(spec.MeshDir);
+        AssetDatabase.ImportAsset(spec.TextureDir, ImportAssetOptions.ImportRecursive);
+
+        SetTexture(spec.Texture("basecolor.jpg"), TextureImporterType.Default, true);
+        SetTexture(spec.Texture("normal.jpg"), TextureImporterType.NormalMap, false);
+        SetTexture(spec.Texture("metallic_Smoothness.png"), TextureImporterType.Default, false);
+
+        var model = (ModelImporter)AssetImporter.GetAtPath(spec.FbxPath);
+        if (model == null) throw new FileNotFoundException("Tank FBX is not imported: " + spec.FbxPath);
+        bool dirty = false;
+        if (!model.isReadable) { model.isReadable = true; dirty = true; }
+        if (model.materialImportMode != ModelImporterMaterialImportMode.None) { model.materialImportMode = ModelImporterMaterialImportMode.None; dirty = true; }
+        if (model.animationType != ModelImporterAnimationType.None) { model.animationType = ModelImporterAnimationType.None; dirty = true; }
+        if (model.importAnimation) { model.importAnimation = false; dirty = true; }
+        if (model.addCollider) { model.addCollider = false; dirty = true; }
+        if (dirty) model.SaveAndReimport();
+    }
+
+    private static void SetTexture(string path, TextureImporterType type, bool srgb)
+    {
+        var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+        if (ti == null) throw new FileNotFoundException("Texture is not imported: " + path);
+        if (ti.textureType == type && ti.sRGBTexture == srgb && ti.maxTextureSize == 2048) return;
+        ti.textureType = type;
+        ti.sRGBTexture = srgb;
+        ti.maxTextureSize = 2048;
+        ti.SaveAndReimport();
+    }
+
+    private static Material BuildMaterial(Spec spec)
+    {
+        var template = AssetDatabase.LoadAssetAtPath<Material>(TemplateMaterialPath);
+        if (template == null) throw new FileNotFoundException("Template material missing: " + TemplateMaterialPath);
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(spec.MaterialPath);
+        if (mat == null)
+        {
+            mat = new Material(template) { name = spec.AssetName };
+            AssetDatabase.CreateAsset(mat, spec.MaterialPath);
+        }
+        else
+        {
+            mat.shader = template.shader;
+            mat.CopyPropertiesFromMaterial(template);
+        }
+
+        mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(spec.Texture("basecolor.jpg")));
+        mat.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(spec.Texture("basecolor.jpg")));
+        mat.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(spec.Texture("normal.jpg")));
+        mat.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>(spec.Texture("metallic_Smoothness.png")));
+        mat.SetColor("_BaseColor", Color.white);
+        mat.EnableKeyword("_NORMALMAP");
+        mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    private static Material BuildRingMaterial(Spec spec)
+    {
+        var template = AssetDatabase.LoadAssetAtPath<Material>(TemplateMaterialPath);
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(spec.RingMaterialPath);
+        if (mat == null)
+        {
+            mat = new Material(template.shader) { name = spec.AssetName + "_TurretRing" };
+            AssetDatabase.CreateAsset(mat, spec.RingMaterialPath);
+        }
+
+        mat.SetColor("_BaseColor", new Color(0.13f, 0.13f, 0.12f, 1f));
+        mat.SetFloat("_Metallic", 0.3f);
+        mat.SetFloat("_Smoothness", 0.25f);
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    private static Material UnlitMaterial(string path, Color color)
+    {
+        EnsureFolder(Path.GetDirectoryName(path).Replace('\\', '/'));
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (shader == null) throw new InvalidOperationException("URP Unlit shader not found.");
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(shader) { name = Path.GetFileNameWithoutExtension(path) };
+            AssetDatabase.CreateAsset(mat, path);
+        }
+
+        mat.shader = shader;
+        mat.SetColor("_BaseColor", color);
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    // ------------------------------------------------------------------ mesh split + prefab
+
+    private struct Frame
+    {
+        public Vector3 origin;   // ground centre (model space)
+        public Vector3 forward, right;
+        public float length;     // model length (model units)
+        public Quaternion toVehicle;
+
+        public Vector3 Coords(Vector3 p)
+        {
+            Vector3 d = p - origin;
+            return new Vector3(Vector3.Dot(d, right), d.y, Vector3.Dot(d, forward)) / length; // (x, h, f)
+        }
+    }
+
+    private static GameObject BuildPrefab(Spec spec, Material material, Material ringMaterial, Material selection, Material tracer, out string report)
+    {
+        var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(spec.FbxPath);
+        if (fbx == null) throw new FileNotFoundException(spec.FbxPath);
+        GameObject source = Object.Instantiate(fbx);
+        try
+        {
+            source.transform.position = Vector3.zero; // keep the importer's root rotation (Z-up -> Y-up axis conversion)
+            MeshFilter[] filters = source.GetComponentsInChildren<MeshFilter>();
+            if (filters.Length != 1)
+                throw new InvalidOperationException($"Expected the Tripo model to be ONE mesh, found {filters.Length}; the part split must be revisited.");
+            MeshFilter mf = filters[0];
+            Mesh mesh = mf.sharedMesh;
+            Matrix4x4 m = mf.transform.localToWorldMatrix;
+            Matrix4x4 n = m.inverse.transpose;
+
+            Vector3[] v = mesh.vertices;
+            Vector3[] nr = mesh.normals;
+            Vector4[] tg = mesh.tangents;
+            Vector2[] uv = mesh.uv;
+            for (int i = 0; i < v.Length; i++) v[i] = m.MultiplyPoint3x4(v[i]);
+            if (nr.Length == v.Length) for (int i = 0; i < nr.Length; i++) nr[i] = n.MultiplyVector(nr[i]).normalized;
+            if (tg.Length == v.Length)
+                for (int i = 0; i < tg.Length; i++)
+                {
+                    Vector3 t = m.MultiplyVector(tg[i]).normalized;
+                    tg[i] = new Vector4(t.x, t.y, t.z, tg[i].w);
+                }
+
+            Frame frame = MeasureFrame(v, spec.FrontAlongAxis);
+            int[] tris = mesh.triangles;
+            var parts = new Part[tris.Length / 3];
+            var counts = new int[5];
+            for (int t = 0; t < parts.Length; t++)
+            {
+                Vector3 c = frame.Coords((v[tris[t * 3]] + v[tris[t * 3 + 1]] + v[tris[t * 3 + 2]]) / 3f);
+                parts[t] = Classify(spec, c.x, c.y, c.z);
+                counts[(int)parts[t]]++;
+            }
+
+            // Pivots (vehicle frame, model units relative to the ground centre).
+            Bounds turretBounds = PartBounds(v, tris, parts, Part.Turret, frame);
+            Bounds gunBounds = PartBounds(v, tris, parts, Part.Gun, frame);
+            Bounds barrelTip = TipBounds(v, tris, parts, frame, gunBounds.max.z - 0.03f);
+            Vector3 turretPivot = spec.TurretRadius > 0f
+                ? new Vector3(0f, spec.TurretBottomH, spec.TurretCentreF) // the measured turret ring centre
+                : new Vector3(turretBounds.center.x, spec.TurretBottomH, turretBounds.center.z);
+            Vector3 gunPivot = new Vector3(barrelTip.center.x, barrelTip.center.y, Mathf.Max(spec.GunRearF, gunBounds.min.z));
+            Vector3 muzzle = new Vector3(barrelTip.center.x, barrelTip.center.y, gunBounds.max.z);
+
+            List<WheelShell> wheelShells = spec.Wheels > 0 ? FindWheels(spec, v, tris, parts, frame) : new List<WheelShell>();
+            foreach (WheelShell w in wheelShells) { counts[(int)Part.RunningGear] -= w.tris.Count; counts[(int)Part.Wheel] += w.tris.Count; }
+
+            string n0 = spec.AssetName;
+            Mesh hullMesh = Extract(n0 + "_Hull", v, nr, tg, uv, tris, parts, Part.Hull, frame, Vector3.zero);
+            Mesh gearMesh = Extract(n0 + "_RunningGear", v, nr, tg, uv, tris, parts, Part.RunningGear, frame, Vector3.zero);
+            Mesh turretMesh = Extract(n0 + "_Turret", v, nr, tg, uv, tris, parts, Part.Turret, frame, turretPivot);
+            Mesh gunMesh = Extract(n0 + "_Gun", v, nr, tg, uv, tris, parts, Part.Gun, frame, gunPivot);
+            Mesh ringMesh = spec.TurretRadius > 0f
+                ? RingDisc(n0 + "_TurretRing", spec.TurretRadius * 0.9f, spec.TurretRadius * 0.9f, 40)
+                : RingDisc(n0 + "_TurretRing", turretBounds.extents.x * 0.9f, turretBounds.extents.z * 0.85f, 40);
+            hullMesh = SaveMesh(spec, hullMesh);
+            gearMesh = SaveMesh(spec, gearMesh);
+            turretMesh = SaveMesh(spec, turretMesh);
+            gunMesh = SaveMesh(spec, gunMesh);
+            ringMesh = SaveMesh(spec, ringMesh);
+            var wheelMeshes = new List<Mesh>();
+            for (int w = 0; w < wheelShells.Count; w++)
+            {
+                var own = new HashSet<int>(wheelShells[w].tris);
+                wheelMeshes.Add(SaveMesh(spec, Extract($"{n0}_Wheel{w + 1}", v, nr, tg, uv, tris, t => own.Contains(t), frame, wheelShells[w].Centre)));
+            }
+
+            float scale = spec.WorldLength; // vehicle-frame meshes are in model-length units (length 1)
+            var root = new GameObject(spec.DisplayName);
+            try
+            {
+                Transform model = Child(root.transform, "Model", Vector3.zero);
+                model.localScale = Vector3.one * scale;
+                Transform hull = MeshChild(model, "Hull", Vector3.zero, hullMesh, material);
+                Transform gear = MeshChild(hull, "Running Gear", Vector3.zero, gearMesh, material);
+                var wheelTs = new Transform[wheelShells.Count];
+                var wheelRadii = new float[wheelShells.Count];
+                float halfTrack = 0f;
+                for (int w = 0; w < wheelShells.Count; w++)
+                {
+                    WheelShell ws = wheelShells[w];
+                    int sideIndex = 0;
+                    for (int o = 0; o < w; o++) if (Math.Sign(wheelShells[o].Centre.x) == Math.Sign(ws.Centre.x)) sideIndex++;
+                    wheelTs[w] = MeshChild(gear, $"Wheel {(ws.Centre.x < 0f ? "L" : "R")}{sideIndex + 1}", ws.Centre, wheelMeshes[w], material);
+                    wheelRadii[w] = ws.Radius * scale;
+                    halfTrack += Mathf.Abs(ws.Centre.x) * scale / wheelShells.Count;
+                }
+                MeshChild(hull, "Turret Ring", new Vector3(turretPivot.x, spec.TurretBottomH - 0.002f, turretPivot.z), ringMesh, ringMaterial);
+                Transform turret = MeshChild(hull, "Turret", turretPivot, turretMesh, material);
+                Transform gun = MeshChild(turret, "Gun", gunPivot - turretPivot, gunMesh, material);
+                Transform muzzleT = Child(gun, "Muzzle", muzzle - gunPivot);
+
+                Bounds all = PartBounds(v, tris, null, Part.Hull, frame);
+                var box = root.AddComponent<BoxCollider>();
+                box.isTrigger = true;
+                box.center = new Vector3(all.center.x, all.center.y, all.center.z) * scale;
+                box.size = all.size * scale;
+                var body = root.AddComponent<Rigidbody>();
+                body.isKinematic = true;
+                body.useGravity = false;
+                body.interpolation = RigidbodyInterpolation.None;
+
+                var unit = root.AddComponent<GroundUnit>();
+                var mover = root.AddComponent<GroundMover>();
+                var aimer = root.AddComponent<TurretAimer>();
+                var weapon = root.AddComponent<UnitWeapon>();
+                var health = root.AddComponent<UnitHealth>();
+                var animator = root.AddComponent<VehicleAnimator>();
+                aimer.Bind(turret, gun, muzzleT);
+                if (wheelShells.Count == 0) halfTrack = spec.RunningGearMinX * scale;
+                animator.Bind(hull, gear, gun, wheelTs, wheelRadii, halfTrack, wheelShells.Count == 0);
+                weapon.TracerMaterial = tracer;
+                unit.SelectionMaterial = selection;
+                var so = new SerializedObject(unit);
+                so.FindProperty("mover").objectReferenceValue = mover;
+                so.FindProperty("turret").objectReferenceValue = aimer;
+                so.FindProperty("weapon").objectReferenceValue = weapon;
+                so.FindProperty("health").objectReferenceValue = health;
+                so.FindProperty("animator").objectReferenceValue = animator;
+                so.FindProperty("aimHeight").floatValue = all.center.y * scale;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                var mso = new SerializedObject(mover);
+                mso.FindProperty("tiltRoot").objectReferenceValue = model;
+                mso.ApplyModifiedPropertiesWithoutUndo();
+
+                EnsureFolder(Path.GetDirectoryName(spec.PrefabPath).Replace('\\', '/'));
+                GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, spec.PrefabPath, out bool ok);
+                if (!ok || saved == null) throw new InvalidOperationException("Prefab save failed: " + spec.PrefabPath);
+
+                report =
+                    $"Model length {frame.length:0.###} model units, forward {frame.forward}, scale {scale:0.###} (world length {spec.WorldLength}).\n" +
+                    $"Triangles hull {counts[0]}, running gear {counts[1]}, turret {counts[2]}, gun {counts[3]}, wheels {counts[4]} in {wheelShells.Count} wheels.\n" +
+                    $"Turret pivot {turretPivot}, gun pivot {gunPivot}, muzzle {muzzle} (model-length units).\n" +
+                    $"Bounds {all.size * scale} world.";
+                return saved;
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+        finally
+        {
+            Object.DestroyImmediate(source);
+        }
+    }
+
+    private static Part Classify(Spec u, float x, float h, float f)
+    {
+        float ax = Mathf.Abs(x);
+        if (h > u.GunMinH && f > u.GunRearF && ax < u.GunHalfWidth) return Part.Gun;
+        if (u.TurretRadius > 0f)
+        {
+            float df = f - u.TurretCentreF;
+            if (h > u.TurretBottomH && df * df + x * x < u.TurretRadius * u.TurretRadius) return Part.Turret;
+        }
+        else if (ax < u.TurretHalfWidth && f < u.TurretFrontF &&
+            ((h > u.TurretBottomH && f > u.TurretRearF) || (h > u.TurretBustleMinH && f > u.TurretBustleRearF))) return Part.Turret;
+        if (ax > u.RunningGearMinX && h < u.RunningGearMaxH) return Part.RunningGear;
+        return Part.Hull;
+    }
+
+    /// <summary>
+    /// Vehicle frame of the model: up = +Y; the length axis is the longer horizontal extent; the FRONT is the end the
+    /// gun barrel reaches (the farthest high, thin geometry: the barrel overhangs the hull at the front).
+    /// </summary>
+    private static Frame MeasureFrame(Vector3[] v, int frontAlongAxis = 0)
+    {
+        Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
+        foreach (Vector3 p in v) { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+        Vector3 size = max - min;
+        bool alongZ = size.z >= size.x;
+        Vector3 axis = alongZ ? Vector3.forward : Vector3.right;
+        float length = alongZ ? size.z : size.x;
+        Vector3 centre = new Vector3((min.x + max.x) * 0.5f, min.y, (min.z + max.z) * 0.5f);
+        float highY = min.y + 0.65f * length;
+        float lo = 0f, hi = 0f;
+        foreach (Vector3 p in v)
+        {
+            if (p.y < highY) continue;
+            float s = Vector3.Dot(p - centre, axis);
+            lo = Mathf.Min(lo, s);
+            hi = Mathf.Max(hi, s);
+        }
+
+        // A measured front (Spec.FrontAlongAxis) wins: the low open anti-air turrets have nothing that high, and their
+        // highest single vertex is not reliably the barrel tip.
+        Vector3 forward = frontAlongAxis > 0 ? axis : frontAlongAxis < 0 ? -axis : hi >= -lo ? axis : -axis;
+        var frame = new Frame
+        {
+            origin = centre,
+            forward = forward,
+            right = Vector3.Cross(Vector3.up, forward),
+            length = length,
+            toVehicle = Quaternion.Inverse(Quaternion.LookRotation(forward, Vector3.up)),
+        };
+        return frame;
+    }
+
+    private static Bounds PartBounds(Vector3[] v, int[] tris, Part[] parts, Part part, Frame frame)
+    {
+        bool any = false;
+        var b = new Bounds();
+        for (int t = 0; t < tris.Length / 3; t++)
+        {
+            if (parts != null && parts[t] != part) continue;
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 c = frame.Coords(v[tris[t * 3 + k]]);
+                Vector3 p = new Vector3(c.x, c.y, c.z);
+                if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                else b.Encapsulate(p);
+            }
+        }
+
+        if (!any) throw new InvalidOperationException($"No {part} geometry found: the part split does not match this model.");
+        return b;
+    }
+
+    private static Bounds TipBounds(Vector3[] v, int[] tris, Part[] parts, Frame frame, float minF)
+    {
+        bool any = false;
+        var b = new Bounds();
+        for (int t = 0; t < tris.Length / 3; t++)
+        {
+            if (parts[t] != Part.Gun) continue;
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 c = frame.Coords(v[tris[t * 3 + k]]);
+                if (c.z < minF) continue;
+                if (!any) { b = new Bounds(c, Vector3.zero); any = true; }
+                else b.Encapsulate(c);
+            }
+        }
+
+        if (!any) throw new InvalidOperationException("Gun barrel tip not found.");
+        return b;
+    }
+
+    private static Mesh Extract(string name, Vector3[] v, Vector3[] nr, Vector4[] tg, Vector2[] uv, int[] tris, Part[] parts, Part part,
+        Frame frame, Vector3 pivot) =>
+        Extract(name, v, nr, tg, uv, tris, t => parts[t] == part, frame, pivot);
+
+    private static Mesh Extract(string name, Vector3[] v, Vector3[] nr, Vector4[] tg, Vector2[] uv, int[] tris, Func<int, bool> include,
+        Frame frame, Vector3 pivot)
+    {
+        var map = new Dictionary<int, int>();
+        var pos = new List<Vector3>();
+        var nor = new List<Vector3>();
+        var tan = new List<Vector4>();
+        var uvs = new List<Vector2>();
+        var idx = new List<int>();
+        bool hasN = nr.Length == v.Length, hasT = tg.Length == v.Length, hasUv = uv.Length == v.Length;
+        for (int t = 0; t < tris.Length / 3; t++)
+        {
+            if (!include(t)) continue;
+            for (int k = 0; k < 3; k++)
+            {
+                int i = tris[t * 3 + k];
+                if (!map.TryGetValue(i, out int j))
+                {
+                    j = pos.Count;
+                    map[i] = j;
+                    pos.Add(frame.Coords(v[i]) - pivot);
+                    if (hasN) nor.Add(frame.toVehicle * nr[i]);
+                    if (hasT)
+                    {
+                        Vector3 r = frame.toVehicle * new Vector3(tg[i].x, tg[i].y, tg[i].z);
+                        tan.Add(new Vector4(r.x, r.y, r.z, tg[i].w));
+                    }
+
+                    if (hasUv) uvs.Add(uv[i]);
+                }
+
+                idx.Add(j);
+            }
+        }
+
+        var mesh = new Mesh { name = name };
+        if (pos.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
+        mesh.SetVertices(pos);
+        if (hasN) mesh.SetNormals(nor);
+        if (hasT) mesh.SetTangents(tan);
+        if (hasUv) mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(idx, 0);
+        if (!hasN) mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    /// <summary>Flat elliptical plate (the turret ring deck seen when the turret traverses).</summary>
+    private static Mesh RingDisc(string name, float rx, float rz, int segments)
+    {
+        var verts = new Vector3[segments + 1];
+        var normals = new Vector3[segments + 1];
+        var tris = new int[segments * 3];
+        verts[0] = Vector3.zero;
+        normals[0] = Vector3.up;
+        for (int i = 0; i < segments; i++)
+        {
+            float a = i * Mathf.PI * 2f / segments;
+            verts[i + 1] = new Vector3(Mathf.Sin(a) * rx, 0f, Mathf.Cos(a) * rz);
+            normals[i + 1] = Vector3.up;
+            tris[i * 3] = 0;
+            tris[i * 3 + 1] = i + 1;
+            tris[i * 3 + 2] = (i + 1) % segments + 1;
+        }
+
+        var mesh = new Mesh { name = name, vertices = verts, normals = normals, triangles = tris };
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private static Mesh SaveMesh(Spec spec, Mesh mesh)
+    {
+        string path = $"{spec.MeshDir}/{mesh.name}.asset";
+        var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if (existing == null)
+        {
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
+        // Rewrite the data in place (keeps the asset GUID; CopySerialized does not reliably replace mesh buffers).
+        existing.Clear();
+        existing.indexFormat = mesh.indexFormat;
+        existing.vertices = mesh.vertices;
+        existing.normals = mesh.normals;
+        existing.tangents = mesh.tangents;
+        existing.uv = mesh.uv;
+        existing.SetTriangles(mesh.triangles, 0);
+        existing.RecalculateBounds();
+        existing.name = mesh.name;
+        Object.DestroyImmediate(mesh);
+        EditorUtility.SetDirty(existing);
+        return existing;
+    }
+
+    private static Transform Child(Transform parent, string name, Vector3 localPosition)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPosition;
+        return go.transform;
+    }
+
+    private static Transform MeshChild(Transform parent, string name, Vector3 localPosition, Mesh mesh, Material material)
+    {
+        Transform t = Child(parent, name, localPosition);
+        t.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var r = t.gameObject.AddComponent<MeshRenderer>();
+        r.sharedMaterial = material;
+        return t;
+    }
+
+    // ------------------------------------------------------------------ data
+
+    private static UnitDefinition BuildDefinition(Spec spec)
+    {
+        EnsureFolder(Path.GetDirectoryName(spec.DefinitionPath).Replace('\\', '/'));
+        var def = AssetDatabase.LoadAssetAtPath<UnitDefinition>(spec.DefinitionPath);
+        if (def == null)
+        {
+            def = ScriptableObject.CreateInstance<UnitDefinition>();
+            AssetDatabase.CreateAsset(def, spec.DefinitionPath);
+        }
+
+        def.unitId = spec.UnitId;
+        def.displayName = spec.DisplayName;
+        def.era = "WW2";
+        def.branch = "Ground Troops";
+        def.unitClass = spec.UnitClass;
+        def.description = spec.Description;
+        def.menuCategory = spec.MenuCategory;
+        def.menuBox = spec.MenuBox;
+        // Ground-troop defaults for the anti-air fields; the specification overrides them (re-runs stay deterministic).
+        def.domain = UnitDomain.Ground;
+        def.engages = UnitDomainMask.Ground;
+        def.firepowerVsHelicopters = 0f;
+        def.firepowerVsAircraft = 0f;
+        def.weaponRangeMultiplierVsHelicopters = 1f;
+        def.weaponRangeMultiplierVsAircraft = 1f;
+        def.effectiveAgainst = string.Empty;
+        spec.ApplySpecification(def);
+        def.halfLength = spec.WorldLength * 0.5f;
+        def.footprintRadius = 0.34f;
+        def.repairCategory = RepairUnitCategory.GroundTroop;
+        EditorUtility.SetDirty(def);
+        return def;
+    }
+
+    private static void BuildCatalog(UnitDefinition def)
+    {
+        EnsureFolder(Path.GetDirectoryName(CatalogPath).Replace('\\', '/'));
+        var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalog>(CatalogPath);
+        if (catalog == null)
+        {
+            catalog = ScriptableObject.CreateInstance<UnitCatalog>();
+            AssetDatabase.CreateAsset(catalog, CatalogPath);
+        }
+
+        catalog.units.RemoveAll(u => u == null);
+        if (!catalog.units.Contains(def)) catalog.units.Add(def);
+        catalog.units.Sort((a, b) => a.menuCategory != b.menuCategory ? a.menuCategory.CompareTo(b.menuCategory) : a.menuBox.CompareTo(b.menuBox));
+        EditorUtility.SetDirty(catalog);
+    }
+
+    /// <summary>Writes the decided eligibility of a unit, only when it has no entry yet (table edits are kept). Undecided units get none.</summary>
+    private static void BuildEligibility(Spec spec, UnitDefinition def)
+    {
+        var table = AssetDatabase.LoadAssetAtPath<UnitEligibilityTable>(EligibilityPath);
+        if (table == null)
+        {
+            table = ScriptableObject.CreateInstance<UnitEligibilityTable>();
+            AssetDatabase.CreateAsset(table, EligibilityPath);
+        }
+
+        table.entries.RemoveAll(e => e == null || e.unit == null);
+        if (spec.EligibleBaseTypes != null && table.Find(def) == null)
+            table.entries.Add(new UnitEligibilityTable.Entry { unit = def, eligibleBaseTypes = new List<TroopBaseType>(spec.EligibleBaseTypes) });
+        EditorUtility.SetDirty(table);
+    }
+
+    private static void BuildSettings()
+    {
+        if (AssetDatabase.LoadAssetAtPath<UnitDeploymentSettings>(SettingsPath) != null) return; // keep tuned values
+        AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<UnitDeploymentSettings>(), SettingsPath);
+    }
+
+    // ------------------------------------------------------------------ artwork
+
+    public const int ArtWidth = 357, ArtHeight = 281;
+
+    private static Sprite RenderArtwork(Spec spec, GameObject prefab)
+    {
+        string artworkPath = spec.ArtworkPath;
+        EnsureFolder(Path.GetDirectoryName(artworkPath).Replace('\\', '/'));
+        RenderTo(prefab, artworkPath, 0f, 28f, 150f);
+        AssetDatabase.ImportAsset(artworkPath, ImportAssetOptions.ForceUpdate);
+        var importer = (TextureImporter)AssetImporter.GetAtPath(artworkPath);
+        importer.textureType = TextureImporterType.Sprite;
+        importer.spriteImportMode = SpriteImportMode.Single;
+        importer.mipmapEnabled = false;
+        importer.alphaIsTransparency = false;
+        importer.SaveAndReimport();
+        return AssetDatabase.LoadAssetAtPath<Sprite>(artworkPath);
+    }
+
+    /// <summary>
+    /// Verification renders (not assets): every unit's turret traversed 0 / 90 degrees, into the folder named by the
+    /// IRONVEIL_RENDER_DIR environment variable. Batch: -executeMethod TankModelBuilder.RenderTurretCheckBatch
+    /// </summary>
+    public static void RenderTurretCheckBatch()
+    {
+        try
+        {
+            string dir = Environment.GetEnvironmentVariable("IRONVEIL_RENDER_DIR");
+            foreach (Spec spec in Units)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(spec.PrefabPath);
+                foreach (float yaw in new[] { 0f, 90f })
+                    RenderTo(prefab, Path.Combine(dir, $"{spec.UnitId}_turret_{yaw:0}.png"), yaw, 35f, 120f);
+            }
+
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    private static void RenderTo(GameObject prefab, string outputPath, float turretYaw, float pitch, float azimuth)
+    {
+        var stage = EditorSceneManager.NewPreviewScene();
+        var objects = new List<GameObject>();
+        RenderTexture rt = null, small = null;
+        try
+        {
+            GameObject tank = (GameObject)PrefabUtility.InstantiatePrefab(prefab, stage);
+            objects.Add(tank);
+            tank.transform.rotation = Quaternion.identity;
+            tank.GetComponent<TurretAimer>().Turret.localRotation = Quaternion.Euler(0f, turretYaw, 0f);
+            Bounds b = new Bounds(tank.transform.position, Vector3.zero);
+            foreach (Renderer r in tank.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+
+            var lightGo = new GameObject("Key");
+            objects.Add(lightGo);
+            SceneManager_Move(lightGo, stage);
+            var key = lightGo.AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 1.6f;
+            key.color = new Color(1f, 0.97f, 0.92f);
+            lightGo.transform.rotation = Quaternion.Euler(45f, 145f, 0f);
+            var fillGo = new GameObject("Fill");
+            objects.Add(fillGo);
+            SceneManager_Move(fillGo, stage);
+            var fill = fillGo.AddComponent<Light>();
+            fill.type = LightType.Directional;
+            fill.intensity = 0.7f;
+            fillGo.transform.rotation = Quaternion.Euler(25f, -40f, 0f);
+
+            var camGo = new GameObject("Camera");
+            objects.Add(camGo);
+            SceneManager_Move(camGo, stage);
+            var cam = camGo.AddComponent<Camera>();
+            cam.scene = stage;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.white;
+            cam.fieldOfView = 22f;
+            cam.nearClipPlane = 0.01f;
+            cam.farClipPlane = 100f;
+            // Three-quarter front-left view from above, like the Flak artwork.
+            Vector3 dir = Quaternion.Euler(pitch, azimuth, 0f) * Vector3.back;
+            float radius = b.extents.magnitude;
+            float distance = radius / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 0.7f;
+            camGo.transform.position = b.center - dir * -distance;
+            camGo.transform.LookAt(b.center);
+
+            rt = new RenderTexture(ArtWidth * 2, ArtHeight * 2, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
+            small = new RenderTexture(ArtWidth, ArtHeight, 0, RenderTextureFormat.ARGB32);
+            cam.targetTexture = rt;
+            cam.aspect = (float)ArtWidth / ArtHeight;
+            cam.Render();
+            cam.Render(); // the first render can return stale data
+            Graphics.Blit(rt, small);
+            var prev = RenderTexture.active;
+            RenderTexture.active = small;
+            var tex = new Texture2D(ArtWidth, ArtHeight, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, ArtWidth, ArtHeight), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            File.WriteAllBytes(outputPath, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            cam.targetTexture = null;
+        }
+        finally
+        {
+            foreach (GameObject go in objects) if (go != null) Object.DestroyImmediate(go);
+            if (rt != null) rt.Release();
+            if (small != null) small.Release();
+            EditorSceneManager.ClosePreviewScene(stage);
+        }
+    }
+
+    private static void SceneManager_Move(GameObject go, UnityEngine.SceneManagement.Scene scene) =>
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, scene);
+
+    private static void EnsureFolder(string path)
+    {
+        if (AssetDatabase.IsValidFolder(path)) return;
+        string parent = Path.GetDirectoryName(path).Replace('\\', '/');
+        EnsureFolder(parent);
+        AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
+    }
+}

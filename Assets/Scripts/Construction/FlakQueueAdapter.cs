@@ -25,12 +25,14 @@ public sealed class FlakQueueAdapter : IProductionAdapter
         return false;
     }
 
+    public ProductionStartCheck CheckNext(BaseController controller, ProductionOrder order) => CheckNext(controller);
+
     public ProductionStartCheck CheckNext(BaseController controller)
     {
         return FromQuote(BaseConstruction.EvaluateFlakConstruction(controller));
     }
 
-    public bool TryStartNext(BaseController controller, int expectedUnitNumber, out string token, out ProductionStartCheck failure)
+    public bool TryStartNext(BaseController controller, ProductionOrder order, int expectedUnitNumber, out string token, out ProductionStartCheck failure)
     {
         token = null;
         failure = default;
@@ -144,28 +146,107 @@ public sealed class FlakQueueAdapter : IProductionAdapter
 }
 
 /// <summary>
-/// Reserved troop adapter: troop production does not exist in the project yet (no troop definitions, timers,
-/// GroupLimit configuration or spawning), so it is always unavailable and never starts anything.
+/// Universal queue -> troop production line (2026-12-03). A troop order was paid in full when it was added
+/// (ProductionQueueManager.AddTroopOrder), so starting one hands ONE already-paid troop (its per-unit snapshot) to the
+/// base's BaseUnitProduction, which builds and deploys it exactly as before, and reserves its capacity slot at once.
+/// A troop is handed over only while the Group Limit has room for it (TroopGroups.AvailableFor); otherwise it stays
+/// pending in the universal queue (GroupCapacity, never charged again) and later items may proceed. The tracking token
+/// is the line order's unique serial.
 /// </summary>
 public sealed class TroopQueueAdapter : IProductionAdapter
 {
-    public const string ComingSoon = "TROOP PRODUCTION - COMING SOON";
+    public const string TokenPrefix = "troop#";
+    private static readonly Dictionary<string, BaseUnitProduction.Order> started = new Dictionary<string, BaseUnitProduction.Order>();
 
     public ProductionType Type => ProductionType.Troop;
-    public bool IsAvailable => false;
-    public string UnavailableText => ComingSoon;
-    public bool IsBusyWithOtherWork(BaseController controller, string activeToken) => false;
+    public bool IsAvailable => true;
+    public string UnavailableText => string.Empty;
 
-    public ProductionStartCheck CheckNext(BaseController controller) =>
-        new ProductionStartCheck { reason = ProductionPauseReason.TypeUnavailable, reasonText = ComingSoon, permanent = true };
-
-    public bool TryStartNext(BaseController controller, int expectedUnitNumber, out string token, out ProductionStartCheck failure)
+    /// <summary>True while the troop line holds an order the universal queue did not hand over (direct TryStart calls).</summary>
+    public bool IsBusyWithOtherWork(BaseController controller, string activeToken)
     {
-        token = null;
-        failure = CheckNext(controller);
+        BaseUnitProduction line = UnitProductionRules.GetQueue(controller);
+        if (line == null || line.Count == 0) return false;
+        for (int i = 0; i < line.Count; i++)
+            if (activeToken == null || TokenPrefix + line.Queue[i].Serial != activeToken) return true;
         return false;
     }
 
-    public bool IsInProduction(BaseController controller, string token) => false;
-    public bool WasProduced(BaseController controller, string token) => false;
+    public ProductionStartCheck CheckNext(BaseController controller, ProductionOrder order)
+    {
+        var check = new ProductionStartCheck();
+        UnitDefinition def = order != null ? order.unit : null;
+        BaseUnitProduction line = UnitProductionRules.GetQueue(controller);
+        check.unitNumber = line != null ? line.ProducedCount + line.Count + 1 : 1;
+        UnitProductionQuote q = UnitProductionRules.Evaluate(controller, def, null);
+        switch (q.status)
+        {
+            // Already paid: resources are not checked again. NoResourceSystem is what Evaluate reports for a null
+            // ResourceManager after every other rule passed.
+            case UnitProductionResult.Available:
+            case UnitProductionResult.NoResourceSystem:
+            case UnitProductionResult.InsufficientResources:
+            case UnitProductionResult.StorageInsufficient:
+                break;
+            case UnitProductionResult.NotOwned:
+                check.reason = ProductionPauseReason.NotOwned; check.reasonText = "NOT YOUR BASE"; return check;
+            case UnitProductionResult.BaseDestroyed:
+                check.reason = ProductionPauseReason.BaseDestroyed; check.reasonText = "BASE DESTROYED: it has no surviving turrets"; return check;
+            default:
+                check.reason = ProductionPauseReason.RequirementUnavailable;
+                check.reasonText = (def != null ? def.displayName.ToUpperInvariant() : "TROOP") + " CANNOT BE PRODUCED HERE (" + q.status + ")";
+                check.permanent = true;
+                return check;
+        }
+
+        if (!TroopGroups.GroupLimit.HasValue || TroopGroups.AvailableFor(def) <= 0)
+        {
+            check.reason = ProductionPauseReason.GroupCapacity;
+            check.reasonText = TroopGroups.GroupLimit.HasValue
+                ? "WAITING FOR GROUP CAPACITY: " + def.displayName + " starts when the Group Limit has room"
+                : "NO GROUP LIMIT ON THIS MAP: " + def.displayName + " waits until a Home Base defines one";
+            return check;
+        }
+
+        check.canStart = true;
+        return check;
+    }
+
+    public bool TryStartNext(BaseController controller, ProductionOrder order, int expectedUnitNumber, out string token, out ProductionStartCheck failure)
+    {
+        token = null;
+        failure = CheckNext(controller, order);
+        if (!failure.canStart) return false;
+        BaseUnitProduction line = UnitProductionRules.GetQueue(controller);
+        if (line == null) line = controller.gameObject.AddComponent<BaseUnitProduction>();
+        BaseUnitProduction.Order o = line.Enqueue(order.unit, new List<UnitCost>(order.paidPerUnit));
+        line.ReserveHead();
+        token = TokenPrefix + o.Serial;
+        started[token] = o;
+        failure = default;
+        return true;
+    }
+
+    /// <summary>The line order behind a token (null once reconciled or unknown).</summary>
+    public static BaseUnitProduction.Order OrderOf(string token) =>
+        token != null && started.TryGetValue(token, out BaseUnitProduction.Order o) ? o : null;
+
+    public bool IsInProduction(BaseController controller, string token)
+    {
+        BaseUnitProduction.Order o = OrderOf(token);
+        return o != null && o.Outcome == BaseUnitProduction.OrderOutcome.Pending && o.IsLive;
+    }
+
+    public bool WasProduced(BaseController controller, string token)
+    {
+        BaseUnitProduction.Order o = OrderOf(token);
+        if (token != null) started.Remove(token); // asked once, when the queue reconciles the finished troop
+        return o != null && o.Outcome == BaseUnitProduction.OrderOutcome.Produced;
+    }
+
+    /// <summary>Drops a token after its troop was cancelled (the queue already accounted for it).</summary>
+    public static void Forget(string token) { if (token != null) started.Remove(token); }
+
+    [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetForPlaySession() => started.Clear();
 }

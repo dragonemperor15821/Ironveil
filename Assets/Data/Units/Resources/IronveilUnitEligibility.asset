@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d93750b625be36499b3f07216907ea0, type: 3}
+  m_Name: IronveilUnitEligibility
+  m_EditorClassIdentifier: Assembly-CSharp::UnitEligibilityTable
+  entries:
+  - unit: {fileID: 11400000, guid: 7f5af925200f3c94eb5cab1827fe3f53, type: 2}
+    eligibleBaseTypes: 000000000200000003000000040000000700000008000000i
+  - unit: {fileID: 11400000, guid: 1f085c04159b21e4ab914ba38bfba3d6, type: 2}
+    eligibleBaseTypes: 00000000i
+  - unit: {fileID: 11400000, guid: f380ff1c3dab81b46ae9a1a345e6538f, type: 2}
+    eligibleBaseTypes: 000000000200000003000000040000000700000008000000i
+  - unit: {fileID: 11400000, guid: bd15267c77c7dc3418364aca71876e4c, type: 2}
+    eligibleBaseTypes: 000000000200000003000000040000000700000008000000i
+  - unit: {fileID: 11400000, guid: bc111b8ad9e9dee4bbc10aa90bdbe824, type: 2}
+    eligibleBaseTypes: 000000000200000003000000040000000700000008000000i
+  - unit: {fileID: 11400000, guid: 8d466c914e6f4a04ca342da86dba0271, type: 2}
+    eligibleBaseTypes: 000000000200000003000000040000000700000008000000i
+  - unit: {fileID: 11400000, guid: da397a6ed34e3f3429c59228d3666ea1, type: 2}
+    eligibleBaseTypes: 000000000200000003000000040000000700000008000000i
+  - unit: {fileID: 11400000, guid: 31f4b89a27ca39d4e8ffbccff2d6cfa8, type: 2}
+    eligibleBaseTypes: 000000000200000003000000040000000700000008000000i

@@ -25,8 +25,31 @@ namespace Ironveil.Economy
             ResourceType.GroupLimit,
         };
 
+        /// <summary>
+        /// Display order of the nine HUD items (refinement phase 2): the eight ledger values in <see cref="DisplayOrder"/>,
+        /// then the player's BASE LIMIT.
+        /// </summary>
+        public static readonly ResourceHudEntry[] DisplayEntries =
+        {
+            ResourceHudEntry.Concrete,
+            ResourceHudEntry.Iron,
+            ResourceHudEntry.Aluminium,
+            ResourceHudEntry.Fuel,
+            ResourceHudEntry.Economy,
+            ResourceHudEntry.Military,
+            ResourceHudEntry.Gold,
+            ResourceHudEntry.GroupLimit,
+            ResourceHudEntry.BaseLimit,
+        };
+
         /// <summary>Concrete, Iron, Aluminium and Fuel form the primary group; the rest are strategic statistics.</summary>
         public static bool IsPrimary(ResourceType resource) => ResourceTypeRules.SupportsReplenishment(resource);
+
+        public static bool IsPrimary(ResourceHudEntry entry) =>
+            (int)entry < ResourceTypeRules.Count && IsPrimary((ResourceType)(int)entry);
+
+        public static string DisplayName(ResourceHudEntry entry) =>
+            entry == ResourceHudEntry.BaseLimit ? "BASE LIMIT" : DisplayName((ResourceType)(int)entry);
 
         public static string DisplayName(ResourceType resource)
         {
@@ -44,11 +67,11 @@ namespace Ironveil.Economy
             }
         }
 
+        /// <summary>Military / Economy HUD value: "12 / 1,000" (in use / total earned = balance + in use).</summary>
+        public static string UsedOfTotal(long used, long total) => Amount(used) + " / " + Amount(total);
+
         /// <summary>Full number with comma group separators, never abbreviated: 1500000 -> "1,500,000".</summary>
         public static string Amount(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
-
-        /// <summary>"/ 1,500,000".</summary>
-        public static string Capacity(long capacity) => "/ " + Amount(capacity);
 
         /// <summary>"+30,000 / 5s". Whole seconds print without decimals; other intervals with one decimal.</summary>
         public static string Replenishment(long amount, TimeSpan interval) => "+" + Amount(amount) + " / " + Interval(interval);
@@ -71,9 +94,9 @@ namespace Ironveil.Economy
             return tenths > int.MaxValue ? int.MaxValue : (int)tenths;
         }
 
-        /// <summary>"NEXT 3.2s".</summary>
+        /// <summary>"in 3.2s" (refinement phase 2: shorter than "NEXT 3.2s" so nine items fit a 960-pixel canvas).</summary>
         public static string Countdown(int tenths) =>
-            "NEXT " + (tenths / 10).ToString(CultureInfo.InvariantCulture) + "." + (tenths % 10).ToString(CultureInfo.InvariantCulture) + "s";
+            "in " + (tenths / 10).ToString(CultureInfo.InvariantCulture) + "." + (tenths % 10).ToString(CultureInfo.InvariantCulture) + "s";
 
         /// <summary>Active cycle badge, "×2". Empty when no cycle is running.</summary>
         public static string Cycles(int count) => count > 0 ? "×" + count.ToString(CultureInfo.InvariantCulture) : string.Empty;

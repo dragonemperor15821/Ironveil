@@ -23,6 +23,6 @@ MonoBehaviour:
     prefab: {fileID: 4400089035437431956, guid: 1397b6468ebb9514890d19cf7ea46762, type: 3}
     facingYawOffset: 0
     visualScale: 0
-  instanceScale: 0.09
+  instanceScale: 0.1125
   maxCount: 3
-  missingLevelsNote: 'Repair Crane (Row 2 Box 7): 2 per base (perimeter, one each side of the entrance), 3 on Naval / Rail bases (+ the dock / track crane; RepairCraneLayout). Models present for building levels 1, 2. L2 is the approved maximum level (RepairCraneRules). Instance scale = the slot''s (perimeter 0.09, service 0.11).'
+  missingLevelsNote: 'Repair Crane (Row 2 Box 7): 2 per base (perimeter, tangent to the wall beside the base, behind the Flak arcs), 3 on Naval / Rail bases (+ the dock / track crane; RepairCraneLayout). Models present for building levels 1, 2. L2 is the approved maximum level (RepairCraneRules). Instance scale = the slot''s (perimeter 0.1125, service 0.1375).'

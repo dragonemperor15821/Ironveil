@@ -239,7 +239,7 @@ namespace Ironveil.Construction.Tests
             UseProjectResources();
             BaseController mine = NewBase("BASE_TANK_001");
             Assert.AreEqual(ProductionQueueResult.TypeUnavailable, ProductionQueueManager.AddOrder(mine, ProductionType.Troop, 10, _resources).result);
-            Assert.IsFalse(ProductionQueueManager.Adapter(ProductionType.Troop).IsAvailable);
+            Assert.IsTrue(ProductionQueueManager.Adapter(ProductionType.Troop).IsAvailable, "troops: AddTroopOrder (universal queue)");
             foreach (string owner in new[] { BaseController.NeutralOwnerId, "ENEMY_1" })
             {
                 BaseController b = NewBase("BASE_" + owner, owner);
@@ -258,9 +258,9 @@ namespace Ironveil.Construction.Tests
             UsePlentifulMaterials();
             BaseController b = NewBase("BASE_TANK_001");
             Assert.AreEqual(ProductionQueueResult.Accepted, Add(b, 3).result);
+            long c0 = Bal(C), i0 = Bal(I), a0 = Bal(A);
             for (int n = 3; n <= 5; n++)
             {
-                long c0 = Bal(C), i0 = Bal(I), a0 = Bal(A);
                 Assert.AreEqual(ProductionQueueState.Running, ProductionQueueManager.Process(b), "#" + n);
                 Assert.AreEqual(ProductionQueueState.Running, ProductionQueueManager.Process(b), "a second step never starts another Flak");
                 Assert.AreEqual(1, Construction(b).Count, "exactly one Flak queued in the existing system");
@@ -273,7 +273,8 @@ namespace Ironveil.Construction.Tests
                 Assert.AreEqual(cost.durationSeconds, order.DurationSeconds, "existing construction time");
                 Assert.AreEqual(1, Defence(b).ReservedCount, "position reserved by the existing system");
                 Assert.AreEqual(3 - (n - 3), Q(b).UsedUnits, "the active unit still counts");
-                FinishCurrentConstruction(b);
+                c0 = Bal(C); i0 = Bal(I); a0 = Bal(A);
+                FinishCurrentConstruction(b); // the completion starts the next Flak at once (universal queue feed)
             }
 
             ProductionQueueManager.Process(b);
@@ -361,6 +362,10 @@ namespace Ironveil.Construction.Tests
             UseProjectResources();
             BaseController b = NewBase("BASE_TANK_001");
             Assert.IsTrue(_resources.TrySetCapacity(C, 10_000, out _), "below Flak #3's 20,000 Concrete");
+            // The ledger keeps a balance above a lowered limit, and a price already held is never refused for storage
+            // (2026-12-02): drain Concrete so passive production would have to collect the price, which storage forbids.
+            Assert.IsTrue(_resources.TryGetBalance(C, out long concrete));
+            Assert.IsTrue(_resources.TrySpend(C, concrete - 5_000));
             Add(b, 1);
             Assert.AreEqual(ProductionQueueState.AutomaticallyPaused, ProductionQueueManager.Process(b));
             Assert.AreEqual(ProductionPauseReason.StorageInsufficient, Q(b).PauseReason);

@@ -18,11 +18,15 @@ using UnityEngine;
 /// Idempotent. ModularFoundationBuilder.BuildFoundation calls AddCraneSlots too, so a full rebuild reproduces the slots.
 ///
 /// Approved geometry (base-root units, +Z = entrance; model long axis = slot +X, open service bay = slot +Z):
-///   Perimeter (2 per base, mirrored): between the boundary wall and the Flak arcs, one each side of the entrance; the crane
-///     points radially outward with its bay facing the entrance axis. Ground / Heli: 21 deg from the front axis, centre
-///     radius 0.53 (inner end on the apron at r 0.485, between the entrance corridor |x| >= 0.145 and the first Flak).
-///     Air: the Air wall and its first Flak row leave no radial gap, so the pair stands just outside the first Flak row at
-///     22.5 deg, radius 0.645, along the arc with the bay facing outward (>= 0.012 from every Flak). Scale 0.09.
+///   Perimeter (2 per base, mirrored) - refinement phase 2 (2026-12-02), replacing the pair beside the entrance:
+///     around the base perimeter, outside each SIDE wall just behind the last Flak positions (Flak #7 of both rows),
+///     TANGENT to the circular wall: yaw = the crane centre's angle about the wall / Flak arc centre (Ground / Heli
+///     82.875 deg about (0, 0); Air 77.40 deg, the mean of both sides about (-0.01, 0.041)), open bay facing straight out
+///     from the wall, healing zone a curved band hugging the wall toward the back of the base.
+///     Ground / Heli: (+/-0.56, 0.07): inner edge 0.026 outside the wall face (x 0.508), 0.015 behind the outer Flak #7.
+///     Air: (+/-0.555, 0.165): the Air wall is at x 0.49 (right) / -0.51 (left) and its Flak #7 rows end at z 0.225, so
+///     the tangent pair keeps >= 0.009 from the wall and >= 0.01 from every Flak on both sides. Scale 0.09. Seat Terrain (off the
+///     foundation). Never in the entrance approach (|x| >= 0.52 everywhere).
 ///   Naval dock crane: in the water beside the Naval Hangar (+X side), long axis parallel to the hangar, bay facing it;
 ///     floats on the water surface. Naval / Heli Naval (0.13, 0.85); Air Naval (0.12, 0.92). Scale 0.11.
 ///   Rail track crane: beside the tracks on the base side, next to the Rail Hangar (-X end; the track bends toward the base
@@ -30,6 +34,13 @@ using UnityEngine;
 ///     (-0.15, 1.111). Scale 0.11.
 /// The service positions were verified on the generated MainBuild world (all 42 Naval-family bases: the footprint stays
 /// >= 0.03 inside the river; all 28 Rail-family bases: >= 0.0129 outside the rail corridor).
+/// Refinement phase 2 final adjustment (2026-12-02, user request): cranes 1.25x larger (perimeter 0.1125, service 0.1375)
+/// and the perimeter pair closer to the wall: inner edge 0.008 outside the snow apron (measured with the validator's
+/// surface sampler: Ground / Heli apron outer r 0.495, Air 0.515 right side), slid back 1.0 deg (Ground / Heli) / 1.5 deg
+/// (Air) along the wall so the larger crane keeps >= 0.0179 from the last outer-row Flak; still tangent to the wall.
+/// Service cranes moved by the size growth only, so every margin of the Box 7 world check is kept (42 Naval-family
+/// bases: >= 0.025 inside the river, ~0.015 clear of the hangar; 28 Rail-family bases: >= 0.0134 outside the rail
+/// corridor, ~0.015 clear of the hangar): dock (0.138, 0.85) / Air (0.128, 0.92); track (-0.154, 1.029) / Air (-0.164, 1.103).
 /// </summary>
 public static class RepairCraneBuilder
 {
@@ -47,13 +58,20 @@ public static class RepairCraneBuilder
 
     public static string PrefabPath(int level) => $"Assets/Prefabs/Buildings/Level {level}/Level {level} {DisplayName}.prefab";
 
-    public const float PerimeterScale = 0.09f;
-    public const float ServiceScale = 0.11f;
+    /// <summary>
+    /// Instance scales (refinement phase 2, 2026-12-02: 1.25x the Box 7 values 0.09 / 0.11, uniform, the same for L1 and L2).
+    /// </summary>
+    public const float PerimeterScale = 0.1125f;
+    public const float ServiceScale = 0.1375f;
 
     public struct Spot
     {
         public float x, y, z, yaw;
         public RepairCraneSeat seat;
+        /// <summary>Healing zone direction along slot X for this (right / service) crane; the mirrored left crane gets the opposite.</summary>
+        public float zone;
+        /// <summary>The healing zone is a curved band following the circular base wall (perimeter cranes).</summary>
+        public bool follow;
     }
 
     public struct EntrySpec
@@ -65,15 +83,20 @@ public static class RepairCraneBuilder
         public Spot serviceCrane;
     }
 
-    private static readonly Spot GroundPerimeter = new Spot { x = 0.19f, z = 0.495f, yaw = -69f, seat = RepairCraneSeat.TerrainOrFoundation };
-    // Air: 22.5 deg, radius 0.645, along the arc (bay facing outward): the closest spot that clears every Flak / wall slot by
-    // >= 0.012 on BOTH sides (the Air layout is not exactly symmetric) and keeps the entrance corridor free (numeric search
-    // over the real slot footprints of the Air foundations).
-    private static readonly Spot AirPerimeter = new Spot { x = 0.24683f, z = 0.5959f, yaw = 22.5f, seat = RepairCraneSeat.Terrain };
-    private static readonly Spot GroundDock = new Spot { x = 0.13f, z = 0.85f, yaw = -90f, seat = RepairCraneSeat.Water };
-    private static readonly Spot AirDock = new Spot { x = 0.12f, z = 0.92f, yaw = -90f, seat = RepairCraneSeat.Water };
-    private static readonly Spot GroundTrack = new Spot { x = -0.14f, z = 1.037f, yaw = 0f, seat = RepairCraneSeat.Terrain };
-    private static readonly Spot AirTrack = new Spot { x = -0.15f, z = 1.111f, yaw = 0f, seat = RepairCraneSeat.Terrain };
+    // Right crane: yaw = its angle about the wall centre puts the long axis (slot X) along the wall's tangent, pointing
+    // toward the back, and the bay (slot +Z) radially outward; zone +1 = toward the back. The left crane mirrors it
+    // (yaw -angle, zone -1), so both curved zones run toward the back of the base.
+    public const float GroundPerimeterYaw = 83.8750f;
+    public const float AirPerimeterYaw = 78.9181f;
+    private static readonly Spot GroundPerimeter = new Spot { x = 0.5323f, z = 0.0571f, yaw = GroundPerimeterYaw, seat = RepairCraneSeat.Terrain, zone = 1f, follow = true };
+    private static readonly Spot AirPerimeter = new Spot { x = 0.5354f, z = 0.1458f, yaw = AirPerimeterYaw, seat = RepairCraneSeat.Terrain, zone = 1f, follow = true };
+    // Service cranes keep their approved, restriction-checked positions (water / beside the track). Zones: the dock crane's
+    // runs away from the base along the hangar (slot +X = +Z), the track crane's along the straight track away from the
+    // bend (slot -X).
+    private static readonly Spot GroundDock = new Spot { x = 0.138f, z = 0.85f, yaw = -90f, seat = RepairCraneSeat.Water, zone = 1f };
+    private static readonly Spot AirDock = new Spot { x = 0.128f, z = 0.92f, yaw = -90f, seat = RepairCraneSeat.Water, zone = 1f };
+    private static readonly Spot GroundTrack = new Spot { x = -0.154f, z = 1.029f, yaw = 0f, seat = RepairCraneSeat.Terrain, zone = -1f };
+    private static readonly Spot AirTrack = new Spot { x = -0.164f, z = 1.103f, yaw = 0f, seat = RepairCraneSeat.Terrain, zone = -1f };
 
     public static readonly EntrySpec[] Approved =
     {
@@ -190,6 +213,8 @@ public static class RepairCraneBuilder
             localRotation = TransformRotation(yaw),
             reservedFootprint = new Vector2((float)Math.Round(envelope.x * scale, 5), (float)Math.Round(envelope.y * scale, 5)),
             seat = s.seat,
+            zoneDirection = mirror ? -(s.zone < 0f ? -1f : 1f) : (s.zone < 0f ? -1f : 1f),
+            zoneFollowsWall = s.follow,
         };
     }
 
@@ -234,11 +259,12 @@ public static class RepairCraneBuilder
         if (settings == null)
         {
             settings = ScriptableObject.CreateInstance<RepairCraneSettings>();
-            settings.EditorInitialize(RepairCraneSettings.DefaultRepairFractionPerSecond, RepairCraneSettings.DefaultServiceRadius);
+            settings.EditorInitialize(RepairCraneSettings.DefaultRepairFractionPerMinute, RepairCraneSettings.DefaultZoneLengthTiles,
+                RepairCraneSettings.DefaultZoneBreadthTiles, RepairCraneSettings.DefaultTileSizeWorldUnits);
             AssetDatabase.CreateAsset(settings, SettingsPath);
             log.AppendLine($"  settings created {SettingsPath} (approved defaults)");
         }
-        else log.AppendLine($"  settings kept {SettingsPath}: {settings.RepairFractionPerSecond}/s, radius {settings.ServiceRadius}");
+        else log.AppendLine($"  settings kept {SettingsPath}: {settings.RepairFractionPerMinute}/min, zone {settings.ZoneLengthTiles}x{settings.ZoneBreadthTiles} tiles, tile {settings.TileSizeWorldUnits} m");
 
         return settings;
     }
@@ -259,9 +285,9 @@ public static class RepairCraneBuilder
             AssetDatabase.CreateAsset(def, DefinitionPath);
         }
 
-        string note = "Repair Crane (Row 2 Box 7): 2 per base (perimeter, one each side of the entrance), 3 on Naval / Rail bases " +
+        string note = "Repair Crane (Row 2 Box 7): 2 per base (perimeter, tangent to the wall beside the base, behind the Flak arcs), 3 on Naval / Rail bases " +
                       "(+ the dock / track crane; RepairCraneLayout). Models present for building levels 1, 2. L2 is the approved maximum " +
-                      "level (RepairCraneRules). Instance scale = the slot's (perimeter 0.09, service 0.11).";
+                      $"level (RepairCraneRules). Instance scale = the slot's (perimeter {PerimeterScale}, service {ServiceScale}).";
         def.EditorInitialize(BuildingType.RepairCrane, DisplayName, PerimeterScale, 3, levels, note);
         EditorUtility.SetDirty(def);
 

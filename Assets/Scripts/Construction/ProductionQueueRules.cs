@@ -13,8 +13,11 @@ using Ironveil.Economy;
 ///              with cumulative floor rounding and the exact remainder on the final removal (see FeeTranche).
 ///              A unit handed to the construction system has consumed its fee; nothing of it is ever refunded.
 ///
-/// Phase 1 produces Flaks only (through the existing Flak construction system). Troop production does not exist
-/// yet: ProductionType.Troop is reserved and always unavailable.
+/// UNIVERSAL QUEUE (2026-12-03): one ordered queue per base for Flaks AND troops. Flak orders keep the limit and fee
+/// above (Box 2 adds single Flaks without a fee). Troop orders have NO limit and NO fee (user rule: unlimited troop
+/// queue): each troop is paid in full when it is added (a per-unit snapshot, <see cref="ProductionOrder.paidPerUnit"/>)
+/// and is handed to the troop production line (BaseUnitProduction) when its turn comes. The 300-unit capacity counts
+/// Flak units only.
 /// </summary>
 public static class ProductionQueueRules
 {
@@ -65,7 +68,7 @@ public static class ProductionQueueRules
 public enum ProductionType
 {
     Flak = 0,
-    /// <summary>Reserved: troop production does not exist yet (always unavailable).</summary>
+    /// <summary>A troop (ProductionOrder.unit): paid in full when added, no queue limit, no queue fee.</summary>
     Troop = 1,
 }
 
@@ -94,6 +97,10 @@ public enum ProductionQueueResult
     SpendFailed,
     /// <summary>The order's only remaining unit is the one under construction; it cannot be removed.</summary>
     NothingToRemove,
+    /// <summary>A troop order was refused by the unit rules (see ProductionQueueOperation.troopStatus).</summary>
+    TroopRefused,
+    /// <summary>Cancel: nothing is in production (or the shown item is no longer the one in production).</summary>
+    NothingInProduction,
 }
 
 /// <summary>Display state of a base's Box 10 queue.</summary>
@@ -120,6 +127,8 @@ public enum ProductionPauseReason
     TypeUnavailable,
     /// <summary>Any other existing requirement (model missing, no resource system, rebuild rule, ...).</summary>
     RequirementUnavailable,
+    /// <summary>A troop waits for group capacity (Group Limit): it stays pending, paid once, and later items proceed.</summary>
+    GroupCapacity,
 }
 
 /// <summary>
@@ -175,12 +184,17 @@ public sealed class FeeTranche
     }
 }
 
-/// <summary>One Box 10 order on one base.</summary>
+/// <summary>One order of a base's universal production queue (a Flak or a troop type, with a quantity).</summary>
 [Serializable]
 public sealed class ProductionOrder
 {
     public int id;
     public ProductionType type;
+    /// <summary>The troop type of a Troop order (null for Flaks).</summary>
+    public UnitDefinition unit;
+    /// <summary>What ONE troop of this order was charged when it was added (refunds use exactly this, never today's price).</summary>
+    public List<UnitCost> paidPerUnit = new List<UnitCost>();
+    public bool IsTroop => type == ProductionType.Troop;
     /// <summary>Total quantity ever accepted for this order (all tranches).</summary>
     public int requested;
     /// <summary>Units not started yet (the active unit is not included).</summary>
@@ -191,6 +205,8 @@ public sealed class ProductionOrder
     public int completed;
     /// <summary>Units whose construction failed after starting (the construction system refunded their materials).</summary>
     public int failed;
+    /// <summary>Units cancelled while in production (90% of what they paid was refunded).</summary>
+    public int cancelled;
     public List<FeeTranche> tranches = new List<FeeTranche>();
 
     public long FeePaid { get { long s = 0; foreach (FeeTranche t in tranches) s += t.fee; return s; } }
@@ -210,6 +226,12 @@ public struct ProductionQueueOperation
     public long refundCredited;
     /// <summary>Owed but not credited because the Gold storage was full.</summary>
     public long RefundUncredited => refundOwed - refundCredited;
+    /// <summary>Troop orders: the unit rules' verdict (Started when accepted).</summary>
+    public UnitProductionResult troopStatus;
+    /// <summary>Cancel: what was refunded per resource (90% of what the cancelled item actually paid).</summary>
+    public List<KeyValuePair<ResourceType, long>> refunded;
+    /// <summary>Cancel: label of the cancelled item ("Flak #5", "Panzerkampfwagen 35(t) #3").</summary>
+    public string itemLabel;
     public bool Succeeded => result == ProductionQueueResult.Accepted || result == ProductionQueueResult.Updated ||
                              result == ProductionQueueResult.Removed || result == ProductionQueueResult.Paused ||
                              result == ProductionQueueResult.Resumed;
@@ -240,10 +262,10 @@ public interface IProductionAdapter
     string UnavailableText { get; }
     /// <summary>True while the underlying system is busy with work that Box 10 did not start (Box 2 orders).</summary>
     bool IsBusyWithOtherWork(BaseController controller, string activeToken);
-    /// <summary>Read-only: can the next unit start now?</summary>
-    ProductionStartCheck CheckNext(BaseController controller);
-    /// <summary>Starts exactly one unit; returns its tracking token (or false with the blocking check).</summary>
-    bool TryStartNext(BaseController controller, int expectedUnitNumber, out string token, out ProductionStartCheck failure);
+    /// <summary>Read-only: can the next unit of <paramref name="order"/> start now?</summary>
+    ProductionStartCheck CheckNext(BaseController controller, ProductionOrder order);
+    /// <summary>Starts exactly one unit of <paramref name="order"/>; returns its tracking token (or false with the blocking check).</summary>
+    bool TryStartNext(BaseController controller, ProductionOrder order, int expectedUnitNumber, out string token, out ProductionStartCheck failure);
     /// <summary>True while the unit identified by <paramref name="token"/> is still in production.</summary>
     bool IsInProduction(BaseController controller, string token);
     /// <summary>After it left production: true when it was produced, false when the existing system reported a failure.</summary>

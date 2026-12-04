@@ -492,7 +492,7 @@ public sealed class BaseMenuFlakUpgradeOption : MonoBehaviour
     /// <summary>Hover panel width for a menu panel of the given height (same proportions as the other menu options).</summary>
     public static float InfoWidth(float menuHeight)
     {
-        return Mathf.Clamp(Mathf.Round(menuHeight * 0.62f), 300f, 520f);
+        return BaseMenuView.InfoPanelWidth(menuHeight);
     }
 
     /// <summary>The target cell's rectangle in screen pixels (bottom-left origin).</summary>

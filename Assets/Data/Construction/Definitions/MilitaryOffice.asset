@@ -24,7 +24,7 @@ MonoBehaviour:
     facingYawOffset: 0
     visualScale: 0
   - level: 3
-    prefab: {fileID: 919132149155446097, guid: 0dd64448a81391c469fbce0a47d95b04, type: 3}
+    prefab: {fileID: 919132149155446097, guid: 411638ee1f1d40ba857928bcc8ae8451, type: 3}
     facingYawOffset: 0
     visualScale: 0
   instanceScale: 0.2

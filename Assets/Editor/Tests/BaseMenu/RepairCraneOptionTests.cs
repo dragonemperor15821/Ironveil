@@ -98,7 +98,7 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual("Not built (max L2)", Row(build, "Current level"));
             Assert.AreEqual("L1", Row(build, "Next level"));
             Assert.AreEqual("100 Gold", Row(build, "Cost"));
-            Assert.AreEqual("3 (entrance + dock, one purchase)", Row(build, "Cranes"));
+            Assert.AreEqual("3 (sides + dock, one purchase)", Row(build, "Cranes"));
             Assert.AreEqual("None (not built)", Row(build, "Repairs now"));
             Assert.AreEqual("Repairs your ground troops, helicopters, aircraft, boats", Row(build, "Repairs at L1"));
             Assert.AreEqual("Click to build (100 Gold)", Row(build, "Availability"));
@@ -111,14 +111,14 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual("UPGRADE REPAIR CRANE TO L2", up.title);
             Assert.AreEqual("L1 of 2", Row(up, "Current level"));
             Assert.AreEqual("200 Gold", Row(up, "Cost"));
-            Assert.AreEqual("3 (entrance + track, one purchase)", Row(up, "Cranes"));
+            Assert.AreEqual("3 (sides + track, one purchase)", Row(up, "Cranes"));
             Assert.AreEqual("Repairs your ground troops, helicopters, aircraft, trains", Row(up, "Repairs now"));
             Assert.AreEqual("Repairs your ground troops, helicopters, aircraft, trains + allied units", Row(up, "Repairs at L2"));
             StringAssert.Contains("allied units", up.description);
             Assert.AreSame(c.ArtworkForLevel(2), up.preview);
 
             BaseMenuInfoPanel.Content std = BaseMenuBuildingUpgradeOption.BuildContent(c, Quote(0, BuildingUpgradeResult.Available, 500, RepairServiceKind.None), null, "B", false, null, rows);
-            Assert.AreEqual("2 (both sides of the entrance, one purchase)", Row(std, "Cranes"));
+            Assert.AreEqual("2 (both sides of the base, one purchase)", Row(std, "Cranes"));
             Assert.AreEqual("Repairs your ground troops, helicopters, aircraft", Row(std, "Repairs at L1"));
             StringAssert.Contains("Boats are repaired only at Naval bases, trains only at Rail bases.", std.description);
 

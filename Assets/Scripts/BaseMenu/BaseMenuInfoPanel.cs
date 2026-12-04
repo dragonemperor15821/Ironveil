@@ -34,7 +34,9 @@ public sealed class BaseMenuInfoPanel
     public static readonly Color MutedText = new Color(0.62f, 0.66f, 0.70f, 1f);
 
     private const float FramePixels = 2f;
-    private const float GapPixels = 10f;
+    private const float GapPixels = BaseMenuView.InfoPanelGapPixels;
+    /// <summary>Largest preview artwork height as a share of the screen height.</summary>
+    public const float PreviewMaxScreenFraction = 0.26f;
     private const float MarginPixels = 12f;
 
     private readonly RectTransform root;
@@ -165,7 +167,8 @@ public sealed class BaseMenuInfoPanel
             preview.sprite = content.preview;
             Rect r = content.preview.rect;
             float inner = width - 2f * pad;
-            float height = Mathf.Round(Mathf.Min(inner * (r.height / Mathf.Max(1f, r.width)), inner * 0.85f) + 8f);
+            // Capped to a share of the screen height so a large preview never pushes the text off screen.
+            float height = Mathf.Round(Mathf.Min(inner * (r.height / Mathf.Max(1f, r.width)), inner * 0.85f, screen.y * PreviewMaxScreenFraction) + 8f);
             previewElement.minHeight = height;
             previewElement.preferredHeight = height;
         }

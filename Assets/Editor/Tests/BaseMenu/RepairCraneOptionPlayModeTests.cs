@@ -122,7 +122,7 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual("BUILD REPAIR CRANE (L1, 100 GOLD)", crane.Info.Title.text);
             Assert.AreSame(crane.Config.ArtworkForLevel(1), crane.Info.Preview.sprite);
             Assert.AreEqual("100 Gold", Row(crane, "Cost"));
-            Assert.AreEqual("3 (entrance + dock, one purchase)", Row(crane, "Cranes"));
+            Assert.AreEqual("3 (sides + dock, one purchase)", Row(crane, "Cranes"));
 
             gold = Gold();
             crane.Cell.Click();

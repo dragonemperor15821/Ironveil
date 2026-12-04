@@ -212,10 +212,13 @@ namespace Ironveil.BaseMenu.Tests
                 return ResourceHudFormat.Amount(price - cap);
             }
 
-            Assert.AreEqual("Storage too small: this turret costs more than you can store. Expand storage with additional bases: " +
-                            $"Concrete (+{Over(ResourceType.Concrete, 1_350_000)}), Iron (+{Over(ResourceType.Iron, 931_500)}), Aluminium (+{Over(ResourceType.Aluminium, 418_500)}).",
+            // Task 2 fix (2026-12-03): why it is refused (which resources, by how much, production stops at the limit) and how
+            // to expand storage (the HUD shows amounts only).
+            Assert.AreEqual("Storage too small: this turret's price is above your storage limit for " +
+                            $"Concrete (+{Over(ResourceType.Concrete, 1_350_000)}), Iron (+{Over(ResourceType.Iron, 931_500)}) and Aluminium (+{Over(ResourceType.Aluminium, 418_500)}). " +
+                            "Production stops filling storage at the limit, so this price cannot be collected. " + StorageRefusalText.HowToExpand,
                 BaseMenuFlakBuildOption.StatusText(q));
-            StringAssert.Contains("Expand storage with additional bases", content.description);
+            StringAssert.Contains("Capture more bases and upgrade their Factory / Refinery", content.description);
         }
 
         [Test]

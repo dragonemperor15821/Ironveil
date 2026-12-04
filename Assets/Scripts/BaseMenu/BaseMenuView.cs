@@ -402,9 +402,7 @@ public sealed class BaseMenuView : MonoBehaviour, IBaseMenuRegion
         }
 
         Vector2 screen = ScreenSize;
-        Vector2 size = ComputePanelSize(screen, layout.Aspect, skin.screenHeightFraction,
-            skin.maxScreenFraction, skin.minHeightPixels);
-        Rect rect = PlacePanel(screen, controller.Anchor.screenPosition, size, skin.screenMarginPixels);
+        Rect rect = ComputeNaturalPanel(screen, controller.Anchor.screenPosition, skin, layout.Aspect);
         naturalRect = rect;
         if (ReservedLeftPixels > 0f && rect.x < ReservedLeftPixels)
         {
@@ -436,6 +434,64 @@ public sealed class BaseMenuView : MonoBehaviour, IBaseMenuRegion
     }
 
     // ------------------------------------------------------------- geometry
+
+    /// <summary>Gap between the menu panel and the hover information panel (BaseMenuInfoPanel), in pixels.</summary>
+    public const float InfoPanelGapPixels = 10f;
+
+    /// <summary>
+    /// UI refinement phase 1 (2026-12-02): the hover information panel's width for a menu panel of
+    /// <paramref name="menuHeight"/> pixels. Shared by every menu option (BaseMenuFlakUpgradeOption.InfoWidth), so the
+    /// menu can keep room for it beside the panel. Its text sizes are proportional to this width.
+    /// </summary>
+    public static float InfoPanelWidth(float menuHeight) => Mathf.Clamp(Mathf.Round(menuHeight * 0.64f), 320f, 680f);
+
+    /// <summary>
+    /// Menu panel size for <paramref name="screen"/>: the skin's (enlarged) height fraction, reduced only as far as
+    /// needed so the panel plus the hover information panel beside it fit the screen width, and never below the
+    /// skin's readable minimum (the pre-refinement size) - on screens too narrow even for that, the information panel
+    /// falls back to its old overlapping placement. Aspect kept; whole pixels.
+    /// </summary>
+    public static Vector2 ComputeMenuSize(Vector2 screen, BaseMenuSkin skin, float aspect)
+    {
+        float fraction = skin.screenHeightFraction;
+        float floorFraction = Mathf.Min(fraction, skin.minimumHeightFraction);
+        Vector2 size = ComputePanelSize(screen, aspect, fraction, skin.maxScreenFraction, skin.minHeightPixels);
+        Vector2 floor = ComputePanelSize(screen, aspect, floorFraction, skin.maxScreenFraction, skin.minHeightPixels);
+        while (size.y > floor.y && size.x + SideRoom(size.y) + 2f * skin.screenMarginPixels > screen.x)
+        {
+            fraction = Mathf.Max(floorFraction, fraction - 0.005f);
+            size = ComputePanelSize(screen, aspect, fraction, skin.maxScreenFraction, skin.minHeightPixels);
+            if (fraction <= floorFraction) break;
+        }
+
+        return size.y < floor.y ? floor : size;
+    }
+
+    /// <summary>Horizontal room the hover information panel needs beside a menu of <paramref name="menuHeight"/>.</summary>
+    public static float SideRoom(float menuHeight) => InfoPanelGapPixels + InfoPanelWidth(menuHeight);
+
+    /// <summary>
+    /// The panel rectangle before any <see cref="ReservedLeftPixels"/> shift: <see cref="ComputeMenuSize"/>, centred on
+    /// the base's screen anchor and clamped inside the margins (<see cref="PlacePanel"/>), then moved sideways - only
+    /// when neither side has room - just far enough that the hover information panel fits beside it (on the right for
+    /// a base in the left half of the screen, on the left otherwise). Pure; used by the view and the layout tests.
+    /// </summary>
+    public static Rect ComputeNaturalPanel(Vector2 screen, Vector2 anchor, BaseMenuSkin skin, float aspect)
+    {
+        Vector2 size = ComputeMenuSize(screen, skin, aspect);
+        float margin = skin.screenMarginPixels;
+        Rect rect = PlacePanel(screen, anchor, size, margin);
+        float need = SideRoom(size.y);
+        bool rightFits = screen.x - margin - rect.xMax >= need;
+        bool leftFits = rect.xMin - margin >= need;
+        if (!rightFits && !leftFits && size.x + need + 2f * margin <= screen.x)
+        {
+            rect.x = anchor.x <= screen.x * 0.5f ? screen.x - margin - need - size.x : margin + need;
+            rect.x = Mathf.Round(Mathf.Clamp(rect.x, margin, screen.x - margin - size.x));
+        }
+
+        return rect;
+    }
 
     /// <summary>
     /// Panel size in whole pixels: <paramref name="heightFraction"/> of the screen

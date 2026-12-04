@@ -135,7 +135,17 @@ namespace Ironveil.Construction.Tests
         }
 
         private static FakeUnit UnitAt(BaseController b, RepairUnitCategory c, string owner = BaseController.PlayerOwnerId) =>
-            new FakeUnit { Category = c, OwnerId = owner, Position = b.transform.TransformPoint(new Vector3(0f, 0f, 0.6f)) };
+            new FakeUnit { Category = c, OwnerId = owner, Position = ZonePoint(b) };
+
+        /// <summary>Centre of the right perimeter crane's healing zone (computed from the slot, built or not).</summary>
+        internal static Vector3 ZonePoint(BaseController b)
+        {
+            RepairCraneLayout layout = ConstructionSettings.Load().RepairCraneLayout;
+            RepairCraneLayout.Entry entry = layout.ForBaseType(b.GetComponent<BaseFoundation>().BaseType);
+            BuildingSlot slot = BuildingUpgrades.FindSlots(b, BuildingType.RepairCrane).First(s => s.SlotId == RepairCraneLayout.RightSlotId);
+            Assert.IsTrue(entry.TryGet(slot.SlotId, out RepairCraneLayout.Position p));
+            return RepairCraneZones.ComputeFor(b, slot, p, ConstructionSettings.Load().RepairCraneSettings).centre;
+        }
 
         // ------------------------------------------------------------ rules
 
@@ -208,14 +218,17 @@ namespace Ironveil.Construction.Tests
         [Test]
         public void Settings_ApprovedDefaults_Referenced()
         {
-            Assert.AreEqual(0.01f, RepairCraneSettings.DefaultRepairFractionPerSecond, 0f, "approved 1% of max HP per second");
-            Assert.AreEqual(100f, 1f / RepairCraneSettings.DefaultRepairFractionPerSecond, 1e-3f, "full recovery takes 100 s");
-            Assert.AreEqual(1.25f, RepairCraneSettings.DefaultServiceRadius, 0f, "approved 1.25 base widths");
+            // Refinement phase 2: 2% of max HP per MINUTE (full repair in 50 minutes) and an 8 x 4 tile rectangle.
+            Assert.AreEqual(0.02f, RepairCraneSettings.DefaultRepairFractionPerMinute, 0f, "approved 2% of max HP per minute");
+            Assert.AreEqual(3000f, RepairCraneSettings.SecondsForFullRepair(null), 0.5f, "full recovery takes 50 minutes");
+            Assert.AreEqual(8f, RepairCraneSettings.DefaultZoneLengthTiles, 0f);
+            Assert.AreEqual(4f, RepairCraneSettings.DefaultZoneBreadthTiles, 0f);
             Assert.IsNotNull(_settings.RepairCraneSettings, "ConstructionSettings references the repair settings");
-            Assert.AreEqual(RepairCraneSettings.DefaultRepairFractionPerSecond, _settings.RepairCraneSettings.RepairFractionPerSecond, 0f);
-            Assert.AreEqual(RepairCraneSettings.DefaultServiceRadius, _settings.RepairCraneSettings.ServiceRadius, 0f);
-            Assert.AreEqual(1.25f, RepairCraneSettings.Radius(null), 0f, "radius fallback without an asset");
-            Assert.AreEqual(0.01f, RepairCraneSettings.FractionPerSecond(null), 0f, "fallback without an asset");
+            Assert.AreEqual(0.02f, _settings.RepairCraneSettings.RepairFractionPerMinute, 0f);
+            Assert.AreEqual(0.02f / 60f, _settings.RepairCraneSettings.RepairFractionPerSecond, 1e-9f);
+            Assert.AreEqual(8f, _settings.RepairCraneSettings.ZoneLengthTiles, 0f);
+            Assert.AreEqual(4f, _settings.RepairCraneSettings.ZoneBreadthTiles, 0f);
+            Assert.AreEqual(0.02f / 60f, RepairCraneSettings.FractionPerSecond(null), 1e-9f, "fallback without an asset");
         }
 
         // ------------------------------------------------------------ layout and slots
@@ -234,10 +247,15 @@ namespace Ironveil.Construction.Tests
                 Assert.AreEqual(service, e.service, type);
                 Assert.AreEqual(cranes, e.CraneCount, type);
                 Assert.AreEqual(service, layout.ServiceFor(type));
-                Assert.AreEqual(0.09f, e.perimeterScale, 1e-6f);
-                if (service != RepairServiceKind.None) Assert.AreEqual(0.11f, e.serviceScale, 1e-6f);
+                Assert.AreEqual(0.1125f, e.perimeterScale, 1e-6f, "1.25x the Box 7 perimeter scale (0.09)");
+                if (service != RepairServiceKind.None) Assert.AreEqual(0.1375f, e.serviceScale, 1e-6f, "1.25x the Box 7 service scale (0.11)");
                 Assert.AreEqual(e.right.localPosition.x, -e.left.localPosition.x, 1e-6f, "mirrored about the entrance axis");
-                Assert.Greater(e.right.localPosition.z, 0.4f, "in front, beside the entrance");
+                // Refinement phase 2: beside the base (outside the side walls), not in front of the entrance.
+                Assert.Greater(Mathf.Abs(e.right.localPosition.x), 0.52f, "outside the side wall, clear of the entrance approach");
+                Assert.Less(e.right.localPosition.z, 0.3f, "alongside the base, not in front of it");
+                Assert.IsTrue(e.right.zoneFollowsWall && e.left.zoneFollowsWall, "perimeter zones follow the curved wall");
+                Assert.That(Mathf.Abs(e.right.yawDegrees), Is.InRange(70f, 90f), "tangent to the wall beside the base");
+                if (service != RepairServiceKind.None) Assert.IsFalse(e.serviceCrane.zoneFollowsWall, "service cranes keep a straight zone");
                 if (service == RepairServiceKind.Naval)
                 {
                     Assert.AreEqual(RepairCraneLayout.NavalSlotId, e.serviceCrane.slotId);
@@ -445,10 +463,10 @@ namespace Ironveil.Construction.Tests
                 Assert.AreEqual(RepairEligibility.AlreadyRepairing, RepairCraneService.TryBeginRepair(a, unit), "no duplicate session");
                 unit.Position = b.transform.position;
                 Assert.AreEqual(RepairEligibility.AlreadyRepairing, RepairCraneService.TryBeginRepair(b, unit), "one base at a time");
-                unit.Position = a.transform.TransformPoint(new Vector3(0f, 0f, 0.6f));
-                RepairCraneService.Tick(1f);
-                Assert.AreEqual(0.9f + RepairCraneSettings.DefaultRepairFractionPerSecond, unit.HealthFraction, 1e-5f, "repaired at the configured rate");
-                RepairCraneService.Tick(10f);
+                unit.Position = ZonePoint(a);
+                RepairCraneService.Tick(60f);
+                Assert.AreEqual(0.9f + RepairCraneSettings.DefaultRepairFractionPerMinute, unit.HealthFraction, 1e-5f, "2% per minute");
+                RepairCraneService.Tick(600f);
                 Assert.AreEqual(1f, unit.HealthFraction, 1e-6f);
                 Assert.IsFalse(RepairCraneService.IsRepairing(unit));
                 CollectionAssert.AreEqual(new[] { RepairCraneService.EndReason.Completed }, ended);

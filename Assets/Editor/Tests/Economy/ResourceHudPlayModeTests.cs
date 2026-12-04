@@ -44,7 +44,7 @@ namespace Ironveil.Economy.Tests
                 manager.TrySpend(ResourceType.Concrete, 250_000);
                 Assert.AreEqual("1,050,000", hud.Items[(int)ResourceType.Concrete].Value.text);
                 yield return null;
-                Assert.AreEqual("NEXT 5.0s", hud.Items[(int)ResourceType.Concrete].Status.text, "Paused: countdown holds.");
+                Assert.AreEqual("in 5.0s", hud.Items[(int)ResourceType.Concrete].Status.text, "Paused: countdown holds.");
 
                 // Pointer: an EventSystem exists, and the HUD blocks the world only inside the bar.
                 Assert.IsNotNull(EventSystem.current ?? Object.FindAnyObjectByType<EventSystem>(), "EventSystem required for pointer-over-UI checks.");
@@ -103,21 +103,92 @@ namespace Ironveil.Economy.Tests
                 Canvas explorerCanvas = explorer.PanelRect.GetComponentInParent<Canvas>().rootCanvas;
                 Assert.AreEqual(100, explorerCanvas.sortingOrder);
                 Assert.Less(hud.Canvas.sortingOrder, explorerCanvas.sortingOrder);
-                Assert.AreNotEqual(ResourceHudPlacementMode.FullWidthTop, hud.Placement.mode, "Explorer layout must adapt.");
+                Assert.AreEqual(ResourceHudPlacementMode.ExplorerTopLeft, hud.Placement.mode, "Explorer layout without the panel.");
 
+                // Refinement phase 2: the information panel and the controls card are hidden, the HUD starts at the left.
+                Assert.IsFalse(explorer.InformationPanelsVisible);
+                Assert.IsFalse(explorer.PanelRect.gameObject.activeInHierarchy, "IRONVEIL WORLD EXPLORER panel hidden");
+                Assert.IsFalse(explorer.ControlsRect.gameObject.activeInHierarchy, "Controls panel hidden");
                 Rect bar = BarScreenRect(hud);
-                Rect panel = ScreenRect(explorer.PanelRect);
-                Assert.IsFalse(bar.Overlaps(panel), $"HUD {bar} overlaps the Explorer panel {panel}.");
-                Transform indicator = explorer.PanelRect.parent.Find(ResourceHud.ExplorerIndicatorName);
-                Assert.IsNotNull(indicator, "Explorer indicator found by name.");
-                Rect ind = ScreenRect((RectTransform)indicator);
-                Assert.IsFalse(bar.Overlaps(ind), $"HUD {bar} overlaps the Explorer indicator {ind}.");
-                Transform controls = explorer.PanelRect.parent.Find("Controls Card");
-                if (controls != null)
+                Assert.LessOrEqual(bar.xMin, 40f, $"HUD {bar} starts close to the left edge");
+                Assert.GreaterOrEqual(bar.xMin, 0f);
+                Assert.LessOrEqual(bar.xMax, Screen.width + 0.5f);
+
+                // Task 2 fix (2026-12-03): New World and Share World stay reachable in gameplay, in the World Actions bar
+                // just below the HUD (the same buttons and listeners as in the information panel). The Explorer regenerates
+                // a random seed after start-up, so wait until its world is ready (buttons disabled while generating).
+                ExplorerWorldManager world = explorer.GetComponent<ExplorerWorldManager>();
+                float readyDeadline = Time.realtimeSinceStartup + 180f;
+                while (!world.IsReady && Time.realtimeSinceStartup < readyDeadline) yield return null;
+                Assert.IsTrue(world.IsReady, "World Explorer ready");
+                yield return null;
+                Assert.IsTrue(explorer.ActionsRect.gameObject.activeInHierarchy, "World Actions bar shown");
+                Assert.IsTrue(explorer.NewWorldButton.gameObject.activeInHierarchy, "New World visible");
+                Assert.IsTrue(explorer.ShareButton.gameObject.activeInHierarchy, "Share World visible");
+                Assert.IsTrue(explorer.NewWorldButton.transform.IsChildOf(explorer.ActionsRect));
+                Assert.IsTrue(explorer.ShareButton.transform.IsChildOf(explorer.ActionsRect));
+                Rect actions = ScreenRect(explorer.ActionsRect);
+                Assert.IsFalse(bar.Overlaps(actions), $"HUD {bar} overlaps the World Actions bar {actions}");
+                Assert.Less(actions.yMax, bar.yMin + 0.5f, "World Actions below the HUD");
+                Assert.GreaterOrEqual(actions.xMin, 0f);
+                Assert.LessOrEqual(actions.xMax, Screen.width + 0.5f);
+                Assert.GreaterOrEqual(actions.yMin, 0f, "inside the screen");
+                foreach (UnityEngine.UI.Button button in new[] { explorer.NewWorldButton, explorer.ShareButton })
                 {
-                    Rect c = ScreenRect((RectTransform)controls);
-                    Assert.IsFalse(bar.Overlaps(c), $"HUD {bar} overlaps the Explorer controls {c}.");
+                    Rect r = ScreenRect((RectTransform)button.transform);
+                    Assert.IsTrue(actions.Contains(r.center), $"{button.name} inside the bar");
+                    Assert.IsTrue(button.interactable, $"{button.name} clickable once the world is ready");
                 }
+
+                // Share World works through its button: a copy result (or the fallback) is reported in the bar's status line.
+                explorer.ShareButton.onClick.Invoke();
+                float shareDeadline = Time.realtimeSinceStartup + 5f;
+                while (world.LastShareOutcome == ExplorerWorldManager.ShareOutcome.None && Time.realtimeSinceStartup < shareDeadline) yield return null;
+                Assert.AreNotEqual(ExplorerWorldManager.ShareOutcome.None, world.LastShareOutcome, "Share World ran");
+                StringAssert.IsMatch("Link copied|Clipboard unavailable|Copy failed", explorer.StatusText.text);
+                Assert.IsTrue(explorer.StatusText.transform.IsChildOf(explorer.ActionsRect), "share feedback shown in the bar");
+
+                // The New World indicator appears below the HUD, never over it.
+                typeof(ExplorerWorldUI).GetMethod("ShowIndicator", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    .Invoke(explorer, new object[] { "Generating a new base arrangement...", true, -1f });
+                yield return null;
+                Rect ind = ScreenRect(explorer.IndicatorRect);
+                Assert.IsFalse(bar.Overlaps(ind), $"HUD {bar} overlaps the Explorer indicator {ind}.");
+                Assert.Less(ind.yMax, bar.yMin + 0.5f, "indicator below the HUD");
+                explorer.IndicatorRect.gameObject.SetActive(false);
+
+                // Final adjustment (2026-12-03): the World Actions bar at 1920x1080, 2560x1440 and 1366x768 (96 dpi). Both
+                // overlay canvases are laid out for that screen; rectangles are measured from the top-left corner, where
+                // the HUD and the bar are anchored, so they are the positions that screen would show. The indicator is
+                // anchored at the TOP CENTRE: the batch screen is narrower than the size laid out for, so its measured
+                // rectangle is moved by half the width difference to where that screen would centre it.
+                foreach (Vector2 size in new[] { new Vector2(1920f, 1080f), new Vector2(2560f, 1440f), new Vector2(1366f, 768f) })
+                {
+                    hud.ViewportOverride = size; hud.DpiOverride = 96f; hud.UpdateLayout(true);
+                    explorer.ScreenSizeOverride = size; explorer.DpiOverride = 96f;
+                    for (int i = 0; i < 3; i++) yield return null;
+                    typeof(ExplorerWorldUI).GetMethod("ShowIndicator", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                        .Invoke(explorer, new object[] { "Generating a new base arrangement...", true, -1f });
+                    for (int i = 0; i < 2; i++) yield return null;
+                    Rect hudTL = TopLeft(BarScreenRect(hud)), act = TopLeft(ScreenRect(explorer.ActionsRect)), indTL = TopLeft(ScreenRect(explorer.IndicatorRect));
+                    indTL.x += (size.x - Screen.width) * 0.5f;
+                    string at = $"at {size.x}x{size.y}: HUD {hudTL}, World Actions {act}, indicator {indTL}";
+                    Assert.IsFalse(hudTL.Overlaps(act), "World Actions overlaps the HUD " + at);
+                    Assert.GreaterOrEqual(act.yMin, hudTL.yMax + 4f, "World Actions below the HUD with a gap " + at);
+                    Assert.IsFalse(indTL.Overlaps(act), "World Actions overlaps the New World indicator " + at);
+                    Assert.IsFalse(hudTL.Overlaps(indTL), "indicator overlaps the HUD " + at);
+                    Assert.GreaterOrEqual(act.xMin, 4f, "left margin " + at);
+                    Assert.LessOrEqual(act.xMax, size.x - 4f, "inside the screen " + at);
+                    Assert.LessOrEqual(act.yMax, size.y * 0.5f, "near the top, clear of the rest of the screen " + at);
+                    foreach (UnityEngine.UI.Button button in new[] { explorer.NewWorldButton, explorer.ShareButton })
+                        Assert.IsTrue(act.Contains(TopLeft(ScreenRect((RectTransform)button.transform)).center), $"{button.name} inside the bar " + at);
+                    Debug.Log("World Actions layout " + at);
+                    explorer.IndicatorRect.gameObject.SetActive(false);
+                }
+
+                hud.ViewportOverride = null; hud.DpiOverride = null; hud.UpdateLayout(true);
+                explorer.ScreenSizeOverride = null; explorer.DpiOverride = null;
+                yield return null;
 
                 manager.TrySpend(ResourceType.Fuel, 10_000);
                 Assert.AreEqual("90,000", hud.Items[(int)ResourceType.Fuel].Value.text, "Live in World Explorer.");
@@ -155,7 +226,17 @@ namespace Ironveil.Economy.Tests
                 ResourceHud hud = AssertSingleHud();
                 ResourceManager manager = ResourceManager.Instance;
                 Assert.AreEqual("10,000", hud.Items[(int)ResourceType.Gold].Value.text);
-                Assert.AreEqual("—", hud.Items[(int)ResourceType.GroupLimit].Value.text);
+
+                // Refinement phase 2: a map with a Home Base starts at Group Limit 9 and Base Limit 10.
+                float waitStart = Time.realtimeSinceStartup;
+                while (!PlayerHomeBase.HasHomeBase)
+                {
+                    Assert.Less(Time.realtimeSinceStartup - waitStart, SceneLoadTimeoutSeconds, "World Explorer never spawned its Home Base.");
+                    yield return null;
+                }
+                yield return null;
+                Assert.AreEqual("9", hud.Items[(int)ResourceType.GroupLimit].Value.text, "Group Limit on a Home Base map");
+                Assert.AreEqual("10", hud.Item(ResourceHudEntry.BaseLimit).Value.text, "Base Limit on a Home Base map");
 
                 // Real-time replenishment through Update -> ledger -> event -> HUD.
                 manager.TrySpend(ResourceType.Aluminium, 50_000);
@@ -168,7 +249,7 @@ namespace Ironveil.Economy.Tests
                 yield return null;
                 Assert.AreEqual(ResourceHudFormat.Amount(manager.Ledger.GetBalance(ResourceType.Aluminium)),
                     hud.Items[(int)ResourceType.Aluminium].Value.text);
-                StringAssert.StartsWith("NEXT ", hud.Items[(int)ResourceType.Aluminium].Status.text);
+                StringAssert.StartsWith("in ", hud.Items[(int)ResourceType.Aluminium].Status.text);
 
                 // Destroy: subscriptions removed; the next scene load creates exactly one new HUD.
                 Object.Destroy(hud.gameObject);
@@ -215,6 +296,9 @@ namespace Ironveil.Economy.Tests
         }
 
         private static Rect BarScreenRect(ResourceHud hud) => ScreenRect(hud.Bar);
+
+        /// <summary>A screen-pixel rect (bottom-left origin) measured from the screen's top-left corner instead.</summary>
+        private static Rect TopLeft(Rect r) => Rect.MinMaxRect(r.xMin, Screen.height - r.yMax, r.xMax, Screen.height - r.yMin);
 
         private static bool HudHit(Vector2 screenPoint)
         {

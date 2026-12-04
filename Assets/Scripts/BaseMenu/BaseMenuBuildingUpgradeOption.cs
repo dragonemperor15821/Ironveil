@@ -329,8 +329,8 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         root.layer = 5;
         maxBadge = (RectTransform)root.transform;
         maxBadge.SetParent(cell.Content, false);
-        maxBadge.anchorMin = new Vector2(0.04f, 0.04f);
-        maxBadge.anchorMax = new Vector2(0.96f, 0.30f);
+        maxBadge.anchorMin = new Vector2(0.02f, 0.03f); // UI refinement: wider, taller badge (larger best-fit text)
+        maxBadge.anchorMax = new Vector2(0.98f, 0.34f);
         maxBadge.offsetMin = Vector2.zero;
         maxBadge.offsetMax = Vector2.zero;
         Image back = root.AddComponent<Image>();
@@ -586,11 +586,14 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         return IsMaxLevelState(q) ? maxLabel : null;
     }
 
-    /// <summary>Row 2 Box 7: where this base's cranes stand ("one on each side of the entrance" + the service crane). Pure.</summary>
+    /// <summary>
+    /// Row 2 Box 7: where this base's cranes stand (refinement phase 2: along both sides of the base, behind the Flak
+    /// defences, + the service crane). Pure.
+    /// </summary>
     public static string CranePlacementText(RepairServiceKind service) =>
-        service == RepairServiceKind.Naval ? "one on each side of the entrance and a dock crane in the water beside the Naval Hangar"
-        : service == RepairServiceKind.Rail ? "one on each side of the entrance and a track crane beside the railway next to the Rail Hangar"
-        : "one on each side of the entrance";
+        service == RepairServiceKind.Naval ? "one along each side of the base and a dock crane in the water beside the Naval Hangar"
+        : service == RepairServiceKind.Rail ? "one along each side of the base and a track crane beside the railway next to the Rail Hangar"
+        : "one along each side of the base";
 
     /// <summary>
     /// Row 2 Box 7: what the base's Repair Cranes repair at <paramref name="level"/> (RepairCraneRules); "None (not built)"
@@ -729,7 +732,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
             case BuildingUpgradeResult.InsufficientEconomy:
                 return $"INSUFFICIENT ECONOMY: {N(q.cost.economy)} needed, {N(q.economyBalance)} available ({N(q.cost.economy - q.economyBalance)} short).";
             case BuildingUpgradeResult.StorageInsufficient:
-                return $"Storage too small: the price exceeds your storage limit by {AmountsText(q.exceedsStorage)}. Capture more bases to expand storage.";
+                return StorageRefusalText.Explain("this upgrade", q.exceedsStorage);
             case BuildingUpgradeResult.InvalidBase: return "Base destroyed: it no longer exists.";
             case BuildingUpgradeResult.BaseDestroyed: return "Base destroyed: it has no surviving Flak turrets.";
             case BuildingUpgradeResult.NotOwned: return "Unavailable: you do not control this base. Capture it to upgrade its buildings.";
@@ -896,7 +899,7 @@ public sealed class BaseMenuBuildingUpgradeOption : MonoBehaviour
         if (hasBase && BuildingUpgradeRules.IsPairedInstallation(q.type))
             rowBuffer.Add(new KeyValuePair<string, string>("Installations", $"{BuildingUpgradeRules.SlotsPerBase(q.type)} (both sides of the entrance, one purchase)"));
         if (hasBase && q.type == BuildingType.RepairCrane)
-            rowBuffer.Add(new KeyValuePair<string, string>("Cranes", $"{q.installationCount} ({(q.repairService == RepairServiceKind.None ? "both sides of the entrance" : "entrance + " + (q.repairService == RepairServiceKind.Naval ? "dock" : "track"))}, one purchase)"));
+            rowBuffer.Add(new KeyValuePair<string, string>("Cranes", $"{q.installationCount} ({(q.repairService == RepairServiceKind.None ? "both sides of the base" : "sides + " + (q.repairService == RepairServiceKind.Naval ? "dock" : "track"))}, one purchase)"));
         if (q.isMax)
         {
             AddMaxRows(q, hasBase, rowBuffer);

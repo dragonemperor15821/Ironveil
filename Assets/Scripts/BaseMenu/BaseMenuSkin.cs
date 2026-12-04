@@ -18,8 +18,11 @@ public sealed class BaseMenuSkin : ScriptableObject
     public BaseMenuGridLayout layout = BaseMenuGridLayout.CreateDefault();
 
     [Header("Size on screen")]
-    [Tooltip("Panel height as a fraction of the screen height.")]
-    [Range(0.2f, 1f)] public float screenHeightFraction = 0.5f;
+    [Tooltip("Panel height as a fraction of the screen height (UI refinement phase 1: 0.66, was 0.5). Reduced only as far as needed to keep the hover information panel beside the menu.")]
+    [Range(0.2f, 1f)] public float screenHeightFraction = 0.66f;
+
+    [Tooltip("Readable minimum: the panel is never made smaller than this fraction of the screen height to make room for the hover information panel (0.5 = the size before the refinement).")]
+    [Range(0.2f, 1f)] public float minimumHeightFraction = 0.5f;
 
     [Tooltip("The panel never exceeds this fraction of the screen width or height (aspect kept, never cropped).")]
     [Range(0.2f, 1f)] public float maxScreenFraction = 0.94f;

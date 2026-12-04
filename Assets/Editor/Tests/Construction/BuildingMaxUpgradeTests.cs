@@ -164,7 +164,8 @@ namespace Ironveil.Construction.Tests
                 Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgradeToMax(b, type, start), "L" + start);
                 Assert.AreEqual(10, BuildingUpgrades.CurrentLevel(b, type), "straight to the maximum");
                 Assert.AreEqual(before[4] - 50, Bal(G), "exactly 50 Gold from L" + start);
-                Assert.AreEqual(before[5], Bal(E), "no Economy");
+                // Refinement phase 2: MAX spends no Economy; a Power Plant is CREDITED +100 Economy per level gained.
+                Assert.AreEqual(before[5] + (type == BuildingType.PowerPlant ? BuildingStatGrants.AmountFor(type, start, 10) : 0), Bal(E), "no Economy spent (Power Plant: +100 per level gained)");
                 Assert.AreEqual(before[0], Bal(C), "no materials");
 
                 // MAXED OUT: nothing more.
