@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: King Tiger
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: kingtiger
+  displayName: King Tiger
+  era: WW2
+  branch: Ground Troops
+  unitClass: Heavy Tanks
+  description: 'German heavy tank (Tiger II): long 88 mm gun and thick sloped armour.'
+  artwork: {fileID: 21300000, guid: 49998fd9b3bcbc64292eb1b0b1c10aa4, type: 3}
+  prefab: {fileID: 3366193283222627911, guid: e3876e0a57688d849a07a1ef54fc32af, type: 3}
+  menuCategory: 2
+  menuBox: 1
+  unresolvedSpecs: 8
+  costs:
+  - resource: 1
+    amount: 9500000
+  - resource: 2
+    amount: 5500000
+  - resource: 5
+    amount: 175
+  - resource: 3
+    amount: 100
+  productionSeconds: 1400
+  firepower: 1800
+  firepowerMax: 2500
+  firepowerVsBase: 0
+  armour: 4166
+  weaponRangeSC: 10
+  sightRangeSC: 17
+  reloadSeconds: 4
+  weaponMount: 0
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 1
+  firepowerVsHelicopters: 0
+  firepowerVsAircraft: 0
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Heavy Tanks, Medium Tanks, Ground Troops
+  groupSize: 5
+  dedicatedGroups: 1
+  speedSC: 1
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0

@@ -19,6 +19,12 @@ using UnityEngine;
 ///     formation slot, which moves with the group's leader. <see cref="FollowTo"/> replaces the single target every
 ///     tick without route planning (the leader's route was planned once for the whole block); the hull still turns
 ///     at its own rate, pivots before driving off at an angle, follows the terrain and stops at water.
+///   - HULL AIM (2026-12-07, fixed casemate guns: T28): <see cref="SetAimYaw"/> asks the whole vehicle to face a target.
+///     Priority is fixed, so the two never fight or oscillate: while the mover is DRIVING a leg, movement owns the hull
+///     and the aim request waits; whenever it is not driving (idle, stopped in range, standing in its formation slot,
+///     or only turning to a final facing) the aim owns the hull and the pending final facing waits until the aim is
+///     cleared. The hull turns at the normal hull turn rate (smooth, never snapped), stops exactly on the aim yaw, and
+///     the root's position is never changed by aiming.
 /// Ticked by GroundUnit; does nothing while idle.
 /// </summary>
 [DisallowMultipleComponent]
@@ -54,6 +60,8 @@ public sealed class GroundMover : MonoBehaviour
     private float radius = 0.3f;
     private float speedLimit = float.PositiveInfinity;
     private Vector3 groundNormal = Vector3.up;
+    private bool hasAimYaw;
+    private float aimYaw;
 
     /// <summary>Raised when the mover finished its path (and final facing).</summary>
     public event Action<GroundMover> Arrived;
@@ -66,6 +74,13 @@ public sealed class GroundMover : MonoBehaviour
     public float SpeedLimit => speedLimit;
     public float TurnDegreesPerSecond => turnDegreesPerSecond;
     public bool IsMoving => moving || facing;
+    /// <summary>True while driving a leg (movement owns the hull; a hull aim waits).</summary>
+    public bool IsDriving => moving;
+    /// <summary>True while a hull aim is requested (fixed casemate gun).</summary>
+    public bool HasAimYaw => hasAimYaw;
+    public float AimYaw => aimYaw;
+    /// <summary>True while the hull aim currently owns the hull (requested and not driving).</summary>
+    public bool IsAimingHull => hasAimYaw && !moving;
     /// <summary>True while the current order is driven in reverse (rear first).</summary>
     public bool IsReversing => moving && reversing;
     /// <summary>True while the unit is steered by a group formation (<see cref="FollowTo"/>).</summary>
@@ -187,6 +202,16 @@ public sealed class GroundMover : MonoBehaviour
         if (!moving && !facing) Arrived?.Invoke(this);
     }
 
+    /// <summary>Fixed casemate gun: turn the whole vehicle to <paramref name="yaw"/> whenever it is not driving a leg.</summary>
+    public void SetAimYaw(float yaw)
+    {
+        hasAimYaw = true;
+        aimYaw = Mathf.DeltaAngle(0f, yaw);
+    }
+
+    /// <summary>No target: the hull is free again (a pending final facing resumes).</summary>
+    public void ClearAimYaw() => hasAimYaw = false;
+
     public void Stop()
     {
         moving = false;
@@ -213,6 +238,18 @@ public sealed class GroundMover : MonoBehaviour
 
     public void Tick(float deltaSeconds)
     {
+        if (!moving && hasAimYaw)
+        {
+            // Hull aim owns the hull while not driving; the final facing (if any) waits.
+            float adt = Mathf.Max(0f, deltaSeconds);
+            Transform at = transform;
+            float current = at.eulerAngles.y;
+            if (Mathf.Abs(Mathf.DeltaAngle(current, aimYaw)) > 1e-3f)
+                at.rotation = Quaternion.Euler(0f, Mathf.MoveTowardsAngle(current, aimYaw, turnDegreesPerSecond * adt), 0f);
+            ApplyTilt(Mathf.Clamp01(adt * 8f));
+            return;
+        }
+
         if (!moving && !facing) return;
         float dt = Mathf.Max(0f, deltaSeconds);
         Transform t = transform;

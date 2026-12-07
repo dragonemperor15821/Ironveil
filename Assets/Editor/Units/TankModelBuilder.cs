@@ -27,6 +27,10 @@ using Object = UnityEngine.Object;
 /// wheels split into separate re-pivoted meshes under Running Gear.
 /// Row 4 (2026-12-04): the Medium anti-air troops (Wirbelwind, Ostwind, Type 98 AA Tank), round open turrets split at the
 /// measured ring (Spec.TurretRadius). Build them alone with -executeMethod TankModelBuilder.BuildMediumBatch.
+/// Row 5 (2026-12-07): the heavy tanks (King Tiger, Tiger I, Churchill IV, Panzer VIII Maus) with box turrets measured
+/// from filled side / top projections, and the T28 with a FIXED casemate gun (Spec.FixedGun: no turret part, the gun is a
+/// child of the hull and TurretAimer is bound in fixed mode, so the whole vehicle turns to aim). Build them alone with
+/// -executeMethod TankModelBuilder.BuildHeavyBatch.
 /// Menu: IRONVEIL / Units / Build Row 3 Troops. Batch: -executeMethod TankModelBuilder.BuildBatch
 /// </summary>
 public static class TankModelBuilder
@@ -76,6 +80,11 @@ public static class TankModelBuilder
         /// so VehicleAnimator can spin them. 0 = tracked (track and road wheels are one fused shell per side: not split).
         /// </summary>
         public int Wheels;
+        /// <summary>
+        /// Casemate gun fixed in the hull (T28): no turret part, no turret ring; the gun (barrel + mantlet) is split from
+        /// the hull only so it can recoil, is a child of the hull and never rotates on it.
+        /// </summary>
+        public bool FixedGun;
 
         public string ModelDir => "Assets/TripoModels/" + Folder;
         public string FbxPath => $"{ModelDir}/tripo_convert_{FbxUuid}.fbx";
@@ -183,7 +192,47 @@ public static class TankModelBuilder
         d.dedicatedGroups = true;
     }
 
-    /// <summary>Row 3 "Light", Boxes 1-5 (user order 2026-12-03; no Panhard AML-60); Row 4 "Medium", Boxes 1-3 (2026-12-04).</summary>
+    /// <summary>Base types for the Row 5 heavy tanks: no decision was supplied (2026-12-07); they follow the established
+    /// light-tank rule (every base type except the Heli types), like Row 4. Reported to the user for confirmation.</summary>
+    public static readonly TroopBaseType[] HeavyTankEligibleBaseTypes = PanzerEligibleBaseTypes;
+
+    /// <summary>
+    /// The Row 5 heavy tank specification (user, 2026-12-07; exact): Iron, Aluminium, production time, MP (an extra
+    /// production cost, the 35(t) rule), firepower per shot against Ground as a minimum / maximum (each shot rolls
+    /// between them), armour, weapon range, sight range, speed, Fuel per piece (an extra production cost), reload
+    /// (seconds after each shot) and pieces per group (DEDICATED groups of that size, the Row 4 rule). Firepower vs base
+    /// was not supplied (unresolved, 0; no base-damage system exists either). They engage Ground only.
+    /// </summary>
+    private static void HeavyTank(UnitDefinition d, long iron, long aluminium, float seconds, long mp, float firepowerMin,
+                                  float firepowerMax, float armour, float rangeSC, float sightSC, float speedSC, long fuel,
+                                  float reloadSeconds, int piecesPerGroup, string effectiveAgainst, WeaponMount mount)
+    {
+        d.unresolvedSpecs = UnitSpecField.FirepowerVsBase;
+        d.costs = new List<UnitCost>
+        {
+            new UnitCost(ResourceType.Iron, iron),
+            new UnitCost(ResourceType.Aluminium, aluminium),
+            new UnitCost(ResourceType.Military, mp),
+            new UnitCost(ResourceType.Fuel, fuel),
+        };
+        d.productionSeconds = seconds;
+        d.firepower = firepowerMin;
+        d.firepowerMax = firepowerMax;
+        d.firepowerVsBase = 0f;
+        d.domain = UnitDomain.Ground;
+        d.engages = UnitDomainMask.Ground;
+        d.effectiveAgainst = effectiveAgainst;
+        d.armour = armour;
+        d.weaponRangeSC = rangeSC;
+        d.sightRangeSC = sightSC;
+        d.speedSC = speedSC;
+        d.reloadSeconds = reloadSeconds;
+        d.groupSize = piecesPerGroup;
+        d.dedicatedGroups = true;
+        d.weaponMount = mount;
+    }
+
+    /// <summary>Row 3 "Light", Boxes 1-5 (user order 2026-12-03; no Panhard AML-60); Row 4 "Medium", Boxes 1-3 (2026-12-04); Row 5 "Heavy", Boxes 1-5 (2026-12-07).</summary>
     public static readonly Spec[] Units =
     {
         new Spec
@@ -320,6 +369,68 @@ public static class TankModelBuilder
             EligibleBaseTypes = MediumAntiAirEligibleBaseTypes,
             ApplySpecification = d => MediumAntiAir(d, 250000, 18000, 50f, 11, 140f, 380f, 65f, 18, 12, 1.5f, 1f, 2f, 0.75f, "Aircraft, especially"),
         },
+        // ---- Row 5 "Heavy" (2026-12-07). One fused Tripo mesh each; part boundaries measured from filled side / top
+        // projections of the triangles (model-length units). World length 0.6 = the 35(t)'s, and every model is narrower
+        // than the 35(t) at that length, so the formation pitch and the preserved slots do not move.
+        new Spec
+        {
+            Folder = "King Tiger", FbxUuid = "35edc6ef-3437-4504-ac77-f935ed3b7245", TexturePrefix = "King_Tiger",
+            AssetName = "King_Tiger", DisplayName = "King Tiger", UnitClass = "Heavy Tanks", UnitId = "kingtiger",
+            Description = "German heavy tank (Tiger II): long 88 mm gun and thick sloped armour.", MenuBox = 1, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Heavy, FrontAlongAxis = 1, // barrel measured at +Z
+            TurretBottomH = 0.245f, TurretRearF = -0.335f, TurretFrontF = 0.06f, TurretBustleRearF = -0.335f, TurretBustleMinH = 0.245f, TurretHalfWidth = 0.15f,
+            GunRearF = 0.06f, GunHalfWidth = 0.04f, GunMinH = 0.25f, RunningGearMinX = 0.15f, RunningGearMaxH = 0.165f,
+            EligibleBaseTypes = HeavyTankEligibleBaseTypes,
+            ApplySpecification = d => HeavyTank(d, 9500000, 5500000, 1400f, 175, 1800f, 2500f, 4166f, 10f, 17f, 1.0f, 100, 4f, 5,
+                "Heavy Tanks, Medium Tanks, Ground Troops", WeaponMount.RotatingTurret),
+        },
+        new Spec
+        {
+            Folder = "Tiger I", FbxUuid = "446410fd-fe57-41d7-b62d-736e82ce01a0", TexturePrefix = "Tiger_1",
+            AssetName = "Tiger_I", DisplayName = "Tiger I", UnitClass = "Heavy Tanks", UnitId = "tiger1",
+            Description = "German heavy tank with the 88 mm KwK 36.", MenuBox = 2, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Heavy, FrontAlongAxis = 1,
+            TurretBottomH = 0.262f, TurretRearF = -0.335f, TurretFrontF = 0.08f, TurretBustleRearF = -0.335f, TurretBustleMinH = 0.262f, TurretHalfWidth = 0.18f,
+            GunRearF = 0.08f, GunHalfWidth = 0.04f, GunMinH = 0.265f, RunningGearMinX = 0.17f, RunningGearMaxH = 0.18f,
+            EligibleBaseTypes = HeavyTankEligibleBaseTypes,
+            ApplySpecification = d => HeavyTank(d, 5500000, 2500000, 960f, 130, 1200f, 1800f, 2500f, 10f, 14f, 1.1f, 85, 3f, 6,
+                "Medium Tanks, Heavy Tanks, Ground Troops", WeaponMount.RotatingTurret),
+        },
+        new Spec
+        {
+            Folder = "Churchill IV", FbxUuid = "e562f115-7c19-4f1a-82ca-e32a3e0fb324", TexturePrefix = "Churchill_IV",
+            AssetName = "Churchill_IV", DisplayName = "Churchill IV", UnitClass = "Heavy Tanks", UnitId = "churchill4",
+            Description = "British infantry tank: slow, heavily armoured.", MenuBox = 3, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Heavy, FrontAlongAxis = 1,
+            TurretBottomH = 0.258f, TurretRearF = -0.26f, TurretFrontF = 0.135f, TurretBustleRearF = -0.26f, TurretBustleMinH = 0.258f, TurretHalfWidth = 0.145f,
+            GunRearF = 0.135f, GunHalfWidth = 0.035f, GunMinH = 0.27f, RunningGearMinX = 0.17f, RunningGearMaxH = 0.18f,
+            EligibleBaseTypes = HeavyTankEligibleBaseTypes,
+            ApplySpecification = d => HeavyTank(d, 4000000, 2000000, 840f, 110, 800f, 1200f, 2800f, 8f, 12f, 0.9f, 75, 3f, 7,
+                "Infantry, Light Tanks, Medium Tanks", WeaponMount.RotatingTurret),
+        },
+        new Spec
+        {
+            Folder = "Panzer VIII Maus", FbxUuid = "7395dfe0-53a8-4a22-b60e-738ba7d84a36", TexturePrefix = "Panzer_VIII_Maus",
+            AssetName = "Panzer_VIII_Maus", DisplayName = "Panzer VIII Maus", UnitClass = "Super Heavy Tanks", UnitId = "maus",
+            Description = "German super-heavy tank: 128 mm gun, the heaviest tank ever built.", MenuBox = 4, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Heavy, FrontAlongAxis = 1,
+            TurretBottomH = 0.21f, TurretRearF = -0.41f, TurretFrontF = 0.03f, TurretBustleRearF = -0.41f, TurretBustleMinH = 0.21f, TurretHalfWidth = 0.16f,
+            GunRearF = 0.03f, GunHalfWidth = 0.035f, GunMinH = 0.235f, RunningGearMinX = 0.13f, RunningGearMaxH = 0.13f,
+            EligibleBaseTypes = HeavyTankEligibleBaseTypes,
+            ApplySpecification = d => HeavyTank(d, 11000000, 3000000, 2400f, 250, 3000f, 7500f, 5000f, 9f, 17f, 0.5f, 125, 5f, 3,
+                "Heavy Tanks, Fortified Ground Units, Ground Troops", WeaponMount.RotatingTurret),
+        },
+        new Spec
+        {
+            Folder = "T28", FbxUuid = "865bdbdb-0f45-4a60-a332-b6c56ea84c20", TexturePrefix = "T28_Super_Heavy_Tank",
+            AssetName = "T28", DisplayName = "T28", UnitClass = "Super Heavy Tank Destroyers", UnitId = "t28",
+            Description = "American super-heavy tank destroyer: a 105 mm gun fixed in the hull, aimed by turning the whole vehicle.", MenuBox = 5, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Heavy, FrontAlongAxis = 1, FixedGun = true,
+            GunRearF = 0.15f, GunHalfWidth = 0.04f, GunMinH = 0.10f, RunningGearMinX = 0.10f, RunningGearMaxH = 0.12f,
+            EligibleBaseTypes = HeavyTankEligibleBaseTypes,
+            ApplySpecification = d => HeavyTank(d, 9500000, 4500000, 1800f, 750, 2000f, 5000f, 7500f, 10f, 15f, 0.5f, 100, 5f, 3,
+                "Heavy Tanks, Fortified Positions, Ground Troops", WeaponMount.FixedCasemate),
+        },
     };
 
     public static Spec Find(string unitId) => Array.Find(Units, u => u.UnitId == unitId);
@@ -441,6 +552,21 @@ public static class TankModelBuilder
         }
     }
 
+    /// <summary>Builds only Row 5 "Heavy". Batch: -executeMethod TankModelBuilder.BuildHeavyBatch</summary>
+    public static void BuildHeavyBatch()
+    {
+        try
+        {
+            BuildRow(BaseMenuCategory.Heavy, true);
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
     public static void BuildRow(BaseMenuCategory row, bool renderArtwork)
     {
         Material selection = UnlitMaterial(SelectionMaterialPath, new Color(0.35f, 1f, 0.35f, 1f));
@@ -485,7 +611,7 @@ public static class TankModelBuilder
     {
         ConfigureImports(spec);
         Material material = BuildMaterial(spec);
-        Material ringMaterial = BuildRingMaterial(spec);
+        Material ringMaterial = spec.FixedGun ? null : BuildRingMaterial(spec); // no turret: no turret ring
         UnitDefinition definition = BuildDefinition(spec);
         GameObject prefab = BuildPrefab(spec, material, ringMaterial, selection, tracer, out string report);
         definition.prefab = prefab;
@@ -650,8 +776,8 @@ public static class TankModelBuilder
                 counts[(int)parts[t]]++;
             }
 
-            // Pivots (vehicle frame, model units relative to the ground centre).
-            Bounds turretBounds = PartBounds(v, tris, parts, Part.Turret, frame);
+            // Pivots (vehicle frame, model units relative to the ground centre). A fixed gun has no turret part.
+            Bounds turretBounds = spec.FixedGun ? new Bounds() : PartBounds(v, tris, parts, Part.Turret, frame);
             Bounds gunBounds = PartBounds(v, tris, parts, Part.Gun, frame);
             Bounds barrelTip = TipBounds(v, tris, parts, frame, gunBounds.max.z - 0.03f);
             Vector3 turretPivot = spec.TurretRadius > 0f
@@ -666,16 +792,17 @@ public static class TankModelBuilder
             string n0 = spec.AssetName;
             Mesh hullMesh = Extract(n0 + "_Hull", v, nr, tg, uv, tris, parts, Part.Hull, frame, Vector3.zero);
             Mesh gearMesh = Extract(n0 + "_RunningGear", v, nr, tg, uv, tris, parts, Part.RunningGear, frame, Vector3.zero);
-            Mesh turretMesh = Extract(n0 + "_Turret", v, nr, tg, uv, tris, parts, Part.Turret, frame, turretPivot);
+            Mesh turretMesh = spec.FixedGun ? null : Extract(n0 + "_Turret", v, nr, tg, uv, tris, parts, Part.Turret, frame, turretPivot);
             Mesh gunMesh = Extract(n0 + "_Gun", v, nr, tg, uv, tris, parts, Part.Gun, frame, gunPivot);
-            Mesh ringMesh = spec.TurretRadius > 0f
+            Mesh ringMesh = spec.FixedGun ? null
+                : spec.TurretRadius > 0f
                 ? RingDisc(n0 + "_TurretRing", spec.TurretRadius * 0.9f, spec.TurretRadius * 0.9f, 40)
                 : RingDisc(n0 + "_TurretRing", turretBounds.extents.x * 0.9f, turretBounds.extents.z * 0.85f, 40);
             hullMesh = SaveMesh(spec, hullMesh);
             gearMesh = SaveMesh(spec, gearMesh);
-            turretMesh = SaveMesh(spec, turretMesh);
+            if (turretMesh != null) turretMesh = SaveMesh(spec, turretMesh);
             gunMesh = SaveMesh(spec, gunMesh);
-            ringMesh = SaveMesh(spec, ringMesh);
+            if (ringMesh != null) ringMesh = SaveMesh(spec, ringMesh);
             var wheelMeshes = new List<Mesh>();
             for (int w = 0; w < wheelShells.Count; w++)
             {
@@ -703,9 +830,19 @@ public static class TankModelBuilder
                     wheelRadii[w] = ws.Radius * scale;
                     halfTrack += Mathf.Abs(ws.Centre.x) * scale / wheelShells.Count;
                 }
-                MeshChild(hull, "Turret Ring", new Vector3(turretPivot.x, spec.TurretBottomH - 0.002f, turretPivot.z), ringMesh, ringMaterial);
-                Transform turret = MeshChild(hull, "Turret", turretPivot, turretMesh, material);
-                Transform gun = MeshChild(turret, "Gun", gunPivot - turretPivot, gunMesh, material);
+                Transform turret = null, gun;
+                if (spec.FixedGun)
+                {
+                    // Casemate: the gun is mounted in the hull (no turret, no ring). The whole vehicle aims.
+                    gun = MeshChild(hull, "Gun", gunPivot, gunMesh, material);
+                }
+                else
+                {
+                    MeshChild(hull, "Turret Ring", new Vector3(turretPivot.x, spec.TurretBottomH - 0.002f, turretPivot.z), ringMesh, ringMaterial);
+                    turret = MeshChild(hull, "Turret", turretPivot, turretMesh, material);
+                    gun = MeshChild(turret, "Gun", gunPivot - turretPivot, gunMesh, material);
+                }
+
                 Transform muzzleT = Child(gun, "Muzzle", muzzle - gunPivot);
 
                 Bounds all = PartBounds(v, tris, null, Part.Hull, frame);
@@ -724,7 +861,8 @@ public static class TankModelBuilder
                 var weapon = root.AddComponent<UnitWeapon>();
                 var health = root.AddComponent<UnitHealth>();
                 var animator = root.AddComponent<VehicleAnimator>();
-                aimer.Bind(turret, gun, muzzleT);
+                if (spec.FixedGun) aimer.BindFixed(gun, muzzleT);
+                else aimer.Bind(turret, gun, muzzleT);
                 if (wheelShells.Count == 0) halfTrack = spec.RunningGearMinX * scale;
                 animator.Bind(hull, gear, gun, wheelTs, wheelRadii, halfTrack, wheelShells.Count == 0);
                 weapon.TracerMaterial = tracer;
@@ -748,7 +886,7 @@ public static class TankModelBuilder
                 report =
                     $"Model length {frame.length:0.###} model units, forward {frame.forward}, scale {scale:0.###} (world length {spec.WorldLength}).\n" +
                     $"Triangles hull {counts[0]}, running gear {counts[1]}, turret {counts[2]}, gun {counts[3]}, wheels {counts[4]} in {wheelShells.Count} wheels.\n" +
-                    $"Turret pivot {turretPivot}, gun pivot {gunPivot}, muzzle {muzzle} (model-length units).\n" +
+                    (spec.FixedGun ? "Fixed casemate gun (no turret). " : $"Turret pivot {turretPivot}, ") + $"gun pivot {gunPivot}, muzzle {muzzle} (model-length units).\n" +
                     $"Bounds {all.size * scale} world.";
                 return saved;
             }
@@ -767,7 +905,8 @@ public static class TankModelBuilder
     {
         float ax = Mathf.Abs(x);
         if (h > u.GunMinH && f > u.GunRearF && ax < u.GunHalfWidth) return Part.Gun;
-        if (u.TurretRadius > 0f)
+        if (u.FixedGun) { } // no turret part
+        else if (u.TurretRadius > 0f)
         {
             float df = f - u.TurretCentreF;
             if (h > u.TurretBottomH && df * df + x * x < u.TurretRadius * u.TurretRadius) return Part.Turret;
@@ -999,6 +1138,8 @@ public static class TankModelBuilder
         def.weaponRangeMultiplierVsHelicopters = 1f;
         def.weaponRangeMultiplierVsAircraft = 1f;
         def.effectiveAgainst = string.Empty;
+        def.firepowerMax = 0f;
+        def.weaponMount = WeaponMount.RotatingTurret;
         spec.ApplySpecification(def);
         def.halfLength = spec.WorldLength * 0.5f;
         def.footprintRadius = 0.34f;
@@ -1073,8 +1214,10 @@ public static class TankModelBuilder
         try
         {
             string dir = Environment.GetEnvironmentVariable("IRONVEIL_RENDER_DIR");
+            string only = Environment.GetEnvironmentVariable("IRONVEIL_RENDER_UNITS"); // optional comma list of unit ids
             foreach (Spec spec in Units)
             {
+                if (!string.IsNullOrEmpty(only) && Array.IndexOf(only.Split(','), spec.UnitId) < 0) continue;
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(spec.PrefabPath);
                 foreach (float yaw in new[] { 0f, 90f })
                     RenderTo(prefab, Path.Combine(dir, $"{spec.UnitId}_turret_{yaw:0}.png"), yaw, 35f, 120f);
@@ -1099,7 +1242,9 @@ public static class TankModelBuilder
             GameObject tank = (GameObject)PrefabUtility.InstantiatePrefab(prefab, stage);
             objects.Add(tank);
             tank.transform.rotation = Quaternion.identity;
-            tank.GetComponent<TurretAimer>().Turret.localRotation = Quaternion.Euler(0f, turretYaw, 0f);
+            TurretAimer aimer = tank.GetComponent<TurretAimer>();
+            if (aimer.Turret != null) aimer.Turret.localRotation = Quaternion.Euler(0f, turretYaw, 0f);
+            else tank.transform.rotation = Quaternion.Euler(0f, turretYaw, 0f); // fixed gun: the whole vehicle turns
             Bounds b = new Bounds(tank.transform.position, Vector3.zero);
             foreach (Renderer r in tank.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
 

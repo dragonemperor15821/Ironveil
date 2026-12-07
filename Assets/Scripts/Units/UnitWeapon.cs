@@ -26,6 +26,15 @@ using UnityEngine;
 /// against the target's domain, then the definition's reload interval before the next.
 /// Shots always leave from the muzzle and need the turret aimed within the aim tolerance, so the firing direction is
 /// the turret's actual heading.
+///
+/// Row 5 (2026-12-07):
+///   - a FIREPOWER RANGE (UnitDefinition.firepowerMax above firepower) rolls each shot's damage uniformly between the
+///     minimum and the maximum (UnitCombatRules.RollFirepower), from a per-unit random stream seeded by the unit's serial
+///     (reproducible); a fixed firepower is applied unchanged, so earlier troops are untouched;
+///   - a FIXED CASEMATE gun (T28): there is no turret; TurretAimer measures the aim error against the hull's heading and
+///     GroundUnit turns the whole vehicle (GroundMover hull aim). The same "aimed within tolerance" test gates firing.
+/// The reload timer belongs to each weapon, counts down every step and is set only by a shot: moving, turning,
+/// changing or losing targets never resets it.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class UnitWeapon : MonoBehaviour
@@ -46,6 +55,7 @@ public sealed class UnitWeapon : MonoBehaviour
     private GroundUnit forcedTarget;
     private LineRenderer tracer;
     private float tracerTimer;
+    private System.Random damageRng;
 
     /// <summary>Raised for every shot: (weapon, target, damage applied).</summary>
     public event Action<UnitWeapon, GroundUnit, float> Fired;
@@ -53,6 +63,8 @@ public sealed class UnitWeapon : MonoBehaviour
     public GroundUnit Target => target;
     public GroundUnit ForcedTarget => forcedTarget;
     public int ShotsFired { get; private set; }
+    /// <summary>Damage rolled for the last shot (before the target's health clamps it).</summary>
+    public float LastShotFirepower { get; private set; }
     public float ReloadRemaining => reloadTimer;
     public Material TracerMaterial { get => tracerMaterial; set => tracerMaterial = value; }
     public LineRenderer Tracer => tracer;
@@ -73,7 +85,12 @@ public sealed class UnitWeapon : MonoBehaviour
         reloadTimer = 0f;
         target = null;
         forcedTarget = null;
+        // Per-unit damage stream (firepower ranges only): reproducible for a given serial, independent between units.
+        damageRng = new System.Random(unchecked((owner != null ? owner.Serial : 0) * 486187739 + 17));
     }
+
+    /// <summary>Tests: reseeds this weapon's damage stream.</summary>
+    public void SeedDamage(int seed) => damageRng = new System.Random(seed);
 
     /// <summary>Attack order: engage this unit (if hostile) until it dies, closing to weapon range.</summary>
     public bool SetForcedTarget(GroundUnit enemy)
@@ -179,7 +196,10 @@ public sealed class UnitWeapon : MonoBehaviour
         Vector3 to = victim.AimPoint;
         RecordShot(from);
         ShowTracer(from, to);
-        float applied = victim.Health != null ? victim.Health.TakeDamage(UnitCombatRules.DamagePerHit(definition.FirepowerAgainst(DomainOf(victim))), unit) : 0f;
+        UnitDomain domain = DomainOf(victim);
+        float firepower = UnitCombatRules.RollFirepower(definition.FirepowerAgainst(domain), definition.FirepowerMaxAgainst(domain), damageRng);
+        LastShotFirepower = UnitCombatRules.DamagePerHit(firepower);
+        float applied = victim.Health != null ? victim.Health.TakeDamage(LastShotFirepower, unit) : 0f;
         Fired?.Invoke(this, victim, applied);
     }
 

@@ -643,9 +643,24 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         "MP", "Iron", "Aluminium", "Production time", "Effective against", "Damage", "Armour", "Fuel per piece",
     };
 
-    /// <summary>"350–180": damage against the effective target – against the less effective ones; "UNRESOLVED" without a confirmed value. Pure.</summary>
+    /// <summary>
+    /// Row 5 "Heavy" cards (user specification 2026-12-07) also show these, after the eight shared statistics: the heavy
+    /// tank specification lists weapon range, sight range, speed and reload on every card. Rows 3 and 4 keep exactly the
+    /// eight (their simplified card is unchanged).
+    /// </summary>
+    public static readonly string[] HeavyCardExtraLabels = { "Weapon range", "Sight range", "Speed", "Reload" };
+
+    /// <summary>True when the card shows <see cref="HeavyCardExtraLabels"/> (Row 5 "Heavy").</summary>
+    public static bool ShowsHeavyCardExtras(UnitDefinition def) => def != null && def.menuCategory == BaseMenuCategory.Heavy;
+
+    /// <summary>
+    /// "350–180": damage against the effective target – against the less effective ones; a per-shot firepower range (Row 5)
+    /// shows its minimum–maximum ("1,800–2,500"); "UNRESOLVED" without a confirmed value. Pure.
+    /// </summary>
     public static string DamageText(UnitDefinition def)
     {
+        if (def != null && def.HasFirepowerRange && def.IsResolved(UnitSpecField.FirepowerVsTroops) && (def.engages & UnitDomainMask.Ground) != 0)
+            return $"{ResourceHudFormat.Amount((long)Mathf.Round(def.firepower))}–{ResourceHudFormat.Amount((long)Mathf.Round(def.firepowerMax))}";
         if (def == null || !def.TryGetDamageBounds(out float upper, out float lower)) return "UNRESOLVED";
         return $"{ResourceHudFormat.Amount((long)Mathf.Round(upper))}–{ResourceHudFormat.Amount((long)Mathf.Round(lower))}";
     }
@@ -664,7 +679,7 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         return $"{ResourceHudFormat.Amount(def.CostOf(r))} / {ResourceHudFormat.Amount(Balance(res, r))}";
     }
 
-    /// <summary>The eight card statistics (label, value) in <see cref="CardStatLabels"/> order. Pure apart from reading balances.</summary>
+    /// <summary>The eight card statistics (label, value) in <see cref="CardStatLabels"/> order, then <see cref="HeavyCardExtraLabels"/> on a Row 5 card. Pure apart from reading balances.</summary>
     public static void AppendCardStats(UnitDefinition def, ResourceManager res, List<KeyValuePair<string, string>> rowBuffer)
     {
         rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[0], CostValue(def, res, ResourceType.Military)));
@@ -677,6 +692,11 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[6], Spec(def, UnitSpecField.Armour, def.armour.ToString("0.##"))));
         rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[7],
             def.IsResolved(UnitSpecField.Costs) ? $"{ResourceHudFormat.Amount(def.CostOf(ResourceType.Fuel))} / {ResourceHudFormat.Amount(Balance(res, ResourceType.Fuel))}" : "UNRESOLVED"));
+        if (!ShowsHeavyCardExtras(def)) return;
+        rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[0], Spec(def, UnitSpecField.WeaponRange, def.weaponRangeSC.ToString("0.#"))));
+        rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[1], Spec(def, UnitSpecField.SightRange, def.sightRangeSC.ToString("0.#"))));
+        rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[2], Spec(def, UnitSpecField.Speed, def.speedSC.ToString("0.0#"))));
+        rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[3], Spec(def, UnitSpecField.Reload, def.reloadSeconds.ToString("0.##") + " s")));
     }
 
     /// <summary>

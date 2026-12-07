@@ -274,7 +274,10 @@ public static class GroupMovement
                 Vector3 final = f.finals[i];
                 float settle = Avoid(f, i, ref final) * (u.Mover != null ? u.Mover.Speed : 1f);
                 u.FollowFormation(final, settle, f.finalYaw);
-                if (u.Mover.IsMoving) allArrived = false;
+                // A fixed-gun vehicle (T28) standing in its slot while its hull aims at a target has arrived: its final
+                // facing waits for the aim (GroundMover hull aim) and resumes when the target is gone, so the formation
+                // must not stay open for as long as the fight lasts. Every other unit: unchanged.
+                if (u.Mover.IsDriving || (u.Mover.IsMoving && !u.Mover.IsAimingHull)) allArrived = false;
                 continue;
             }
 

@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Churchill IV
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: churchill4
+  displayName: Churchill IV
+  era: WW2
+  branch: Ground Troops
+  unitClass: Heavy Tanks
+  description: 'British infantry tank: slow, heavily armoured.'
+  artwork: {fileID: 21300000, guid: a01053a6a188e7a419395ebbdbbdecea, type: 3}
+  prefab: {fileID: 5408622103324380518, guid: 6bba355a0d84f8148ab69447ad48650d, type: 3}
+  menuCategory: 2
+  menuBox: 3
+  unresolvedSpecs: 8
+  costs:
+  - resource: 1
+    amount: 4000000
+  - resource: 2
+    amount: 2000000
+  - resource: 5
+    amount: 110
+  - resource: 3
+    amount: 75
+  productionSeconds: 840
+  firepower: 800
+  firepowerMax: 1200
+  firepowerVsBase: 0
+  armour: 2800
+  weaponRangeSC: 8
+  sightRangeSC: 12
+  reloadSeconds: 3
+  weaponMount: 0
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 1
+  firepowerVsHelicopters: 0
+  firepowerVsAircraft: 0
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Infantry, Light Tanks, Medium Tanks
+  groupSize: 7
+  dedicatedGroups: 1
+  speedSC: 0.9
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0

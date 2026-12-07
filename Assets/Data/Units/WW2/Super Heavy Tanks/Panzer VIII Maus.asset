@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Panzer VIII Maus
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: maus
+  displayName: Panzer VIII Maus
+  era: WW2
+  branch: Ground Troops
+  unitClass: Super Heavy Tanks
+  description: 'German super-heavy tank: 128 mm gun, the heaviest tank ever built.'
+  artwork: {fileID: 21300000, guid: 17a1e2ab3138a8f40a483351652d4131, type: 3}
+  prefab: {fileID: 8657302472791054857, guid: 076b07a155b840042bc0c2d8121f3c61, type: 3}
+  menuCategory: 2
+  menuBox: 4
+  unresolvedSpecs: 8
+  costs:
+  - resource: 1
+    amount: 11000000
+  - resource: 2
+    amount: 3000000
+  - resource: 5
+    amount: 250
+  - resource: 3
+    amount: 125
+  productionSeconds: 2400
+  firepower: 3000
+  firepowerMax: 7500
+  firepowerVsBase: 0
+  armour: 5000
+  weaponRangeSC: 9
+  sightRangeSC: 17
+  reloadSeconds: 5
+  weaponMount: 0
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 1
+  firepowerVsHelicopters: 0
+  firepowerVsAircraft: 0
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Heavy Tanks, Fortified Ground Units, Ground Troops
+  groupSize: 3
+  dedicatedGroups: 1
+  speedSC: 0.5
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0

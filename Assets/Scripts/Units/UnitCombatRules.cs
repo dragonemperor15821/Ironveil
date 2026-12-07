@@ -21,6 +21,18 @@ public static class UnitCombatRules
     /// <summary>Damage dealt by one attack of <paramref name="firepower"/> on a target (armour = hit points: no reduction).</summary>
     public static float DamagePerHit(float firepower) => firepower > 0f ? firepower : 0f;
 
+    /// <summary>
+    /// Firepower of one shot for a per-shot range (Row 5 heavy tanks, 2026-12-07): uniformly between
+    /// <paramref name="min"/> and <paramref name="max"/> (both inclusive in practice), drawn from <paramref name="rng"/>.
+    /// A fixed firepower (max not above min) is returned unchanged, without drawing, so every existing troop deals
+    /// exactly what it did before.
+    /// </summary>
+    public static float RollFirepower(float min, float max, System.Random rng)
+    {
+        if (!(max > min) || rng == null) return min;
+        return min + (float)rng.NextDouble() * (max - min);
+    }
+
     /// <summary>SC units to Unity units, with the same provisional factor as the Flak ranges.</summary>
     public static float ScToUnity(float sc) => sc * FlakRangeTable.ProvisionalScToUnity;
 }

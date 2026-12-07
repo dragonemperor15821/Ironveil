@@ -115,8 +115,20 @@ public sealed class GroundUnit : MonoBehaviour
         if (chaseCooldown > 0f) chaseCooldown -= deltaSeconds;
         mover.Tick(deltaSeconds);
         if (weapon.enabled) weapon.Tick(deltaSeconds); // a disabled weapon holds fire (and leaves the turret alone)
+        if (turret.IsFixedMount) UpdateHullAim();
         turret.Tick(deltaSeconds);
         if (animator != null) animator.Tick(deltaSeconds); // after movement, aim and fire: animates what happened this step
+    }
+
+    /// <summary>
+    /// Fixed casemate gun (T28): the WHOLE vehicle aims. While the unit is ready, its weapon is active and it has a target,
+    /// the mover is asked to face the yaw that points the fixed gun at it (the mover applies it only when not driving a
+    /// leg, so movement and aiming never alternate); otherwise the request is cleared.
+    /// </summary>
+    private void UpdateHullAim()
+    {
+        if (State == UnitState.Ready && weapon.enabled && turret.HasTarget) mover.SetAimYaw(turret.DesiredWorldYaw);
+        else mover.ClearAimYaw();
     }
 
     // ------------------------------------------------------------------ orders (player)

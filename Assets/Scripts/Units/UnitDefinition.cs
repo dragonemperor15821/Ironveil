@@ -57,6 +57,17 @@ public enum UnitDomain
     Aircraft = 2,
 }
 
+/// <summary>
+/// How the main gun is aimed (Row 5, 2026-12-07). RotatingTurret: the turret traverses on the hull (TurretAimer), the hull
+/// keeps its own heading. FixedCasemate: the gun is fixed in the hull (T28): there is NO turret, the WHOLE vehicle turns
+/// to point its frontal gun at the target (GroundMover hull aim), and it fires only once aligned. Append only.
+/// </summary>
+public enum WeaponMount
+{
+    RotatingTurret = 0,
+    FixedCasemate = 1,
+}
+
 /// <summary>Set of target domains a weapon engages (or a unit is effective against).</summary>
 [Flags]
 public enum UnitDomainMask
@@ -113,8 +124,13 @@ public sealed class UnitDefinition : ScriptableObject
     [Min(0f)] public float productionSeconds = 55f;
 
     [Header("Combat")]
-    [Tooltip("Firepower vs troops: damage of one successful attack on a unit.")]
+    [Tooltip("Firepower vs troops: damage of one successful attack on a unit. With a firepower range (firepowerMax above " +
+             "it) this is the MINIMUM damage of one shot.")]
     [Min(0f)] public float firepower = 450f;
+    [Tooltip("Maximum firepower vs troops per shot (Row 5 heavy tanks: \"Firepower per shot against Ground: minimum / " +
+             "maximum\"). 0 = a single fixed value (firepower). Above firepower: every shot deals a uniformly rolled damage " +
+             "between firepower and this, once per reload interval.")]
+    [Min(0f)] public float firepowerMax;
     [Tooltip("Firepower vs base: damage of one attack on a base. Recorded only: no base-damage system exists yet.")]
     [Min(0f)] public float firepowerVsBase;
     [Tooltip("Armour. In IRONVEIL (user decision 2026-12-03) armour IS the unit's hit points.")]
@@ -125,6 +141,8 @@ public sealed class UnitDefinition : ScriptableObject
     [Min(0f)] public float sightRangeSC = 9f;
     [Tooltip("Seconds between shots. 0 while Reload is unresolved: the unit then holds fire.")]
     [Min(0f)] public float reloadSeconds;
+    [Tooltip("How the gun is aimed: a rotating turret, or a fixed casemate gun aimed by turning the whole vehicle (T28).")]
+    public WeaponMount weaponMount = WeaponMount.RotatingTurret;
     [Tooltip("The gun fires only when the turret points within this many degrees of the target.")]
     [Range(0.1f, 20f)] public float aimToleranceDegrees = 2f;
     [Tooltip("Seconds between target scans (staggered per unit).")]
@@ -195,6 +213,19 @@ public sealed class UnitDefinition : ScriptableObject
         return d == UnitDomain.Helicopter ? firepowerVsHelicopters : d == UnitDomain.Aircraft ? firepowerVsAircraft : firepower;
     }
 
+    /// <summary>True when the ground firepower is a per-shot range (minimum <see cref="firepower"/>, maximum <see cref="firepowerMax"/>).</summary>
+    public bool HasFirepowerRange => firepowerMax > firepower;
+
+    /// <summary>Highest damage of one firing event against <paramref name="d"/> (the range maximum for ground; otherwise <see cref="FirepowerAgainst"/>).</summary>
+    public float FirepowerMaxAgainst(UnitDomain d)
+    {
+        float min = FirepowerAgainst(d);
+        return d == UnitDomain.Ground && min > 0f && HasFirepowerRange ? firepowerMax : min;
+    }
+
+    /// <summary>True when the gun is fixed in the hull and the whole vehicle turns to aim.</summary>
+    public bool HasFixedGun => weaponMount == WeaponMount.FixedCasemate;
+
     /// <summary>True when the weapon attacks targets of domain <paramref name="d"/> (in the mask, with a confirmed positive firepower).</summary>
     public bool Engages(UnitDomain d) => FirepowerAgainst(d) > 0f;
 
@@ -244,6 +275,7 @@ public sealed class UnitDefinition : ScriptableObject
         bool any = false;
         void Take(bool ok, float v) { if (!ok) return; any = true; hi = Mathf.Max(hi, v); lo = Mathf.Min(lo, v); }
         Take((engages & UnitDomainMask.Ground) != 0 && IsResolved(UnitSpecField.FirepowerVsTroops), firepower);
+        Take((engages & UnitDomainMask.Ground) != 0 && IsResolved(UnitSpecField.FirepowerVsTroops) && HasFirepowerRange, firepowerMax);
         Take(IsResolved(UnitSpecField.FirepowerVsBase), firepowerVsBase);
         Take((engages & UnitDomainMask.Helicopter) != 0 && IsResolved(UnitSpecField.FirepowerVsHelicopters), firepowerVsHelicopters);
         Take((engages & UnitDomainMask.Aircraft) != 0 && IsResolved(UnitSpecField.FirepowerVsAircraft), firepowerVsAircraft);
@@ -262,7 +294,7 @@ public sealed class UnitDefinition : ScriptableObject
         {
             if (!string.IsNullOrWhiteSpace(effectiveAgainst)) return effectiveAgainst;
             if (!TryGetDamageBounds(out float upper, out _)) return string.Empty;
-            if ((engages & UnitDomainMask.Ground) != 0 && IsResolved(UnitSpecField.FirepowerVsTroops) && firepower >= upper &&
+            if ((engages & UnitDomainMask.Ground) != 0 && IsResolved(UnitSpecField.FirepowerVsTroops) && Mathf.Max(firepower, firepowerMax) >= upper &&
                 !(IsResolved(UnitSpecField.FirepowerVsBase) && firepowerVsBase > firepower)) return "Ground troops";
             if (IsResolved(UnitSpecField.FirepowerVsBase) && firepowerVsBase >= upper) return "Bases";
             bool heli = Engages(UnitDomain.Helicopter) && firepowerVsHelicopters >= upper;
@@ -361,6 +393,8 @@ public sealed class UnitDefinition : ScriptableObject
         else if (dedicatedGroups && !IsResolved(UnitSpecField.GroupSize)) error = "dedicated groups need a confirmed group size";
         else if (!IsResolved(UnitSpecField.FirepowerVsBase) && firepowerVsBase != 0f) error = "firepower vs base is unresolved but has a value";
         else if (!IsResolved(UnitSpecField.FirepowerVsTroops) && firepower != 0f && (engages & UnitDomainMask.Ground) == 0) error = "firepower vs troops is unresolved but has a value";
+        else if (firepowerMax != 0f && !IsResolved(UnitSpecField.FirepowerVsTroops)) error = "firepower vs troops is unresolved but has a maximum";
+        else if (firepowerMax != 0f && firepowerMax < firepower) error = "maximum firepower is below the minimum";
         else if (!IsResolved(UnitSpecField.FirepowerVsHelicopters) && firepowerVsHelicopters != 0f) error = "firepower vs helicopters is unresolved but has a value";
         else if (!IsResolved(UnitSpecField.FirepowerVsAircraft) && firepowerVsAircraft != 0f) error = "firepower vs aircraft is unresolved but has a value";
         else if (costs != null)
