@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: M7 Priest
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: m7priest
+  displayName: M7 Priest
+  era: WW2
+  branch: Ground Troops
+  unitClass: Artillery
+  description: American 105 mm self-propelled howitzer.
+  artwork: {fileID: 21300000, guid: 651c61068ab5723498e21863567b3c1a, type: 3}
+  prefab: {fileID: 2154592814140101279, guid: 807a3452bd6a3c04699f33b8cb198b07, type: 3}
+  menuCategory: 3
+  menuBox: 3
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 2000000
+  - resource: 2
+    amount: 750000
+  - resource: 5
+    amount: 65
+  - resource: 3
+    amount: 55
+  productionSeconds: 480
+  firepower: 300
+  firepowerMax: 0
+  firepowerVsBase: 100
+  armour: 150
+  weaponRangeSC: 11
+  sightRangeSC: 12
+  reloadSeconds: 8
+  weaponMount: 1
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 1
+  firepowerVsHelicopters: 0
+  firepowerVsAircraft: 0
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Ground troops and armoured formations
+  ammunitionCapacity: 0
+  ammunitionUnit:
+  groupSize: 27
+  dedicatedGroups: 1
+  speedSC: 1.1
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.265
+  footprintRadius: 0.34
+  repairCategory: 0

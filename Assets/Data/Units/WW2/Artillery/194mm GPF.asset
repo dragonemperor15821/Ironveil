@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: 194mm GPF
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: gpf194
+  displayName: 194 mm GPF
+  era: WW2
+  branch: Ground Troops
+  unitClass: Artillery
+  description: French Canon de 194 mm GPF on its Saint-Chamond tracked carriage.
+  artwork: {fileID: 21300000, guid: e3e671df484fa1d4ba9cd496749a3c2e, type: 3}
+  prefab: {fileID: 1341800215980380796, guid: e2df260ac9580c740bceaedd75c75cce, type: 3}
+  menuCategory: 3
+  menuBox: 4
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 5500000
+  - resource: 2
+    amount: 2500000
+  - resource: 5
+    amount: 70
+  - resource: 3
+    amount: 70
+  productionSeconds: 1080
+  firepower: 900
+  firepowerMax: 0
+  firepowerVsBase: 8000
+  armour: 65
+  weaponRangeSC: 12
+  sightRangeSC: 8
+  reloadSeconds: 18
+  weaponMount: 1
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 1
+  firepowerVsHelicopters: 0
+  firepowerVsAircraft: 0
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Bases, fortifications and heavy ground units
+  ammunitionCapacity: 40
+  ammunitionUnit: shells
+  groupSize: 4
+  dedicatedGroups: 1
+  speedSC: 0.4
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0

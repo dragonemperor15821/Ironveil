@@ -791,7 +791,8 @@ namespace Ironveil.Units.Tests
         [Test]
         public void EarlierTroops_KeepFixedFirepower_TurretMount_AndExactShotDamage()
         {
-            foreach (UnitDefinition d in UnitCatalog.Load().units.Where(u => u.menuCategory != BaseMenuCategory.Heavy))
+            // The rows built before Row 5 (Light, Medium); Row 6 artillery is fixed-gun by design.
+            foreach (UnitDefinition d in UnitCatalog.Load().units.Where(u => u.menuCategory == BaseMenuCategory.Light || u.menuCategory == BaseMenuCategory.Medium))
             {
                 Assert.AreEqual(0f, d.firepowerMax, d.displayName + ": no firepower range");
                 Assert.IsFalse(d.HasFirepowerRange, d.displayName);

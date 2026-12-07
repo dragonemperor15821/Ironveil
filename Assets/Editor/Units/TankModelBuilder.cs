@@ -31,6 +31,8 @@ using Object = UnityEngine.Object;
 /// from filled side / top projections, and the T28 with a FIXED casemate gun (Spec.FixedGun: no turret part, the gun is a
 /// child of the hull and TurretAimer is bound in fixed mode, so the whole vehicle turns to aim). Build them alone with
 /// -executeMethod TankModelBuilder.BuildHeavyBatch.
+/// Row 6 (2026-12-07): the artillery (Karl-Gerät, Katyusha, M7 Priest, 194 mm GPF, Wespe), every one a FIXED gun (the
+/// T28 casemate mode: the whole vehicle aims). Build them alone with -executeMethod TankModelBuilder.BuildArtilleryBatch.
 /// Menu: IRONVEIL / Units / Build Row 3 Troops. Batch: -executeMethod TankModelBuilder.BuildBatch
 /// </summary>
 public static class TankModelBuilder
@@ -85,6 +87,8 @@ public static class TankModelBuilder
         /// the hull only so it can recoil, is a child of the hull and never rotates on it.
         /// </summary>
         public bool FixedGun;
+        /// <summary>Recoil travel (fraction of the gun's length) for VehicleAnimator; below 0 keeps its default. 0 = no recoil (a rocket rack does not slide back).</summary>
+        public float RecoilFraction = -1f;
 
         public string ModelDir => "Assets/TripoModels/" + Folder;
         public string FbxPath => $"{ModelDir}/tripo_convert_{FbxUuid}.fbx";
@@ -232,7 +236,53 @@ public static class TankModelBuilder
         d.weaponMount = mount;
     }
 
-    /// <summary>Row 3 "Light", Boxes 1-5 (user order 2026-12-03; no Panhard AML-60); Row 4 "Medium", Boxes 1-3 (2026-12-04); Row 5 "Heavy", Boxes 1-5 (2026-12-07).</summary>
+    /// <summary>
+    /// Base types for the Row 6 artillery: no decision was supplied (2026-12-07); they follow the established troop rule
+    /// used by every row since the 35(t) (every base type except the Heli types). Reported to the user for confirmation.
+    /// </summary>
+    public static readonly TroopBaseType[] ArtilleryEligibleBaseTypes = PanzerEligibleBaseTypes;
+
+    /// <summary>
+    /// The Row 6 artillery specification (user, 2026-12-07; exact): Iron, Aluminium, production time, MP (an extra
+    /// production cost), ground firepower (one shot per reload), base firepower (recorded: base combat is Phase 2),
+    /// armour, weapon range, sight range, speed, Fuel per piece (an extra production cost), reload, ammunition capacity
+    /// per vehicle (authoritative 2026-12-07: Karl-Gerät 4 shells, Katyusha 20 salvos, GPF 40 shells, M7 Priest and Wespe
+    /// UNLIMITED = 0; recorded only: consumption / replenishment are deferred) and pieces per group (DEDICATED groups).
+    /// Every one is a fixed
+    /// gun: the whole vehicle aims (the T28 casemate mode). Nothing is unresolved.
+    /// </summary>
+    private static void Artillery(UnitDefinition d, long iron, long aluminium, float seconds, long mp, float groundFirepower,
+                                  float baseFirepower, float armour, float rangeSC, float sightSC, float speedSC, long fuel,
+                                  float reloadSeconds, int ammunition, string ammunitionUnit, int piecesPerGroup, string effectiveAgainst)
+    {
+        d.unresolvedSpecs = UnitSpecField.None;
+        d.costs = new List<UnitCost>
+        {
+            new UnitCost(ResourceType.Iron, iron),
+            new UnitCost(ResourceType.Aluminium, aluminium),
+            new UnitCost(ResourceType.Military, mp),
+            new UnitCost(ResourceType.Fuel, fuel),
+        };
+        d.productionSeconds = seconds;
+        d.firepower = groundFirepower;
+        d.firepowerMax = 0f;
+        d.firepowerVsBase = baseFirepower;
+        d.domain = UnitDomain.Ground;
+        d.engages = UnitDomainMask.Ground;
+        d.effectiveAgainst = effectiveAgainst;
+        d.armour = armour;
+        d.weaponRangeSC = rangeSC;
+        d.sightRangeSC = sightSC;
+        d.speedSC = speedSC;
+        d.reloadSeconds = reloadSeconds;
+        d.ammunitionCapacity = ammunition;
+        d.ammunitionUnit = ammunitionUnit;
+        d.groupSize = piecesPerGroup;
+        d.dedicatedGroups = true;
+        d.weaponMount = WeaponMount.FixedCasemate;
+    }
+
+    /// <summary>Row 3 "Light", Boxes 1-5 (user order 2026-12-03; no Panhard AML-60); Row 4 "Medium", Boxes 1-3 (2026-12-04); Row 5 "Heavy", Boxes 1-5 (2026-12-07); Row 6 "Artillery", Boxes 1-5 (2026-12-07).</summary>
     public static readonly Spec[] Units =
     {
         new Spec
@@ -431,6 +481,67 @@ public static class TankModelBuilder
             ApplySpecification = d => HeavyTank(d, 9500000, 4500000, 1800f, 750, 2000f, 5000f, 7500f, 10f, 15f, 0.5f, 100, 5f, 3,
                 "Heavy Tanks, Fortified Positions, Ground Troops", WeaponMount.FixedCasemate),
         },
+        // ---- Row 6 "Artillery" (2026-12-07). Every one a FIXED gun (no turret part; the gun - barrel, mortar or rocket
+        // rack - is split from the hull only for recoil and is a child of the hull). Boundaries measured from filled side /
+        // top projections. World length capped so no vehicle is wider than the 35(t) (formation pitch / preserved slots).
+        new Spec
+        {
+            Folder = "Karl-Gerat", FbxUuid = "571cbef9-4e37-4c0d-95a0-922eed2d2421", TexturePrefix = "Karl-Gerat",
+            AssetName = "Karl-Gerat", DisplayName = "Karl-Gerät", UnitClass = "Artillery", UnitId = "karlgeraet",
+            Description = "German 60 cm self-propelled siege mortar.", MenuBox = 1, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Artillery, FrontAlongAxis = 1, FixedGun = true, // mortar measured at +Z
+            GunRearF = 0.12f, GunHalfWidth = 0.08f, GunMinH = 0.37f, RunningGearMinX = 0.15f, RunningGearMaxH = 0.14f,
+            EligibleBaseTypes = ArtilleryEligibleBaseTypes,
+            ApplySpecification = d => Artillery(d, 11000000, 8000000, 3600f, 1200, 2500f, 18000f, 500f, 13f, 8f, 0.3f, 120, 35f,
+                4, "shells", 1, "Bases and heavily fortified structures"),
+        },
+        new Spec
+        {
+            Folder = "Katyusha", FbxUuid = "9ad67db4-adc7-494a-9ce3-af4c5d48c9d9", TexturePrefix = "Katyusha",
+            AssetName = "Katyusha", DisplayName = "Katyusha", UnitClass = "Artillery", UnitId = "katyusha",
+            Description = "Soviet truck-mounted rocket launcher.", MenuBox = 2, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Artillery, FrontAlongAxis = 1, FixedGun = true, // cab and rail tips measured at +X (the model's length axis)
+            Wheels = 8, RecoilFraction = 0f, // eight round wheel shells measured (dual rear wheels); a rocket rack does not slide back
+            GunRearF = -0.52f, GunHalfWidth = 0.2f, GunMinH = 0.395f, RunningGearMinX = 0.11f, RunningGearMaxH = 0.2f,
+            EligibleBaseTypes = ArtilleryEligibleBaseTypes,
+            ApplySpecification = d => Artillery(d, 1500000, 600000, 360f, 30, 450f, 100f, 40f, 11f, 9f, 1.5f, 35, 15f,
+                20, "salvos", 8, "Ground troops, especially clustered formations"),
+        },
+        new Spec
+        {
+            Folder = "M7 Priest", FbxUuid = "12e5d76d-8272-4f09-ac9a-06c908048ced", TexturePrefix = "M7_Priest",
+            AssetName = "M7_Priest", DisplayName = "M7 Priest", UnitClass = "Artillery", UnitId = "m7priest",
+            Description = "American 105 mm self-propelled howitzer.", MenuBox = 3,
+            WorldLength = 0.53f, // width 0.299 world: no wider than the 35(t) (0.302)
+            MenuCategory = BaseMenuCategory.Artillery, FrontAlongAxis = 1, FixedGun = true,
+            GunRearF = 0.21f, GunHalfWidth = 0.07f, GunMinH = 0.36f, RunningGearMinX = 0.18f, RunningGearMaxH = 0.15f,
+            EligibleBaseTypes = ArtilleryEligibleBaseTypes,
+            ApplySpecification = d => Artillery(d, 2000000, 750000, 480f, 65, 300f, 100f, 150f, 11f, 12f, 1.1f, 55, 8f,
+                0, string.Empty, 27, "Ground troops and armoured formations"),
+        },
+        new Spec
+        {
+            Folder = "GPF Saint Chamond", FbxUuid = "2b216c02-28d1-48b3-bc06-57f179e55179", TexturePrefix = "GPF_Saint_Chamond",
+            AssetName = "194mm_GPF", DisplayName = "194 mm GPF", UnitClass = "Artillery", UnitId = "gpf194",
+            Description = "French Canon de 194 mm GPF on its Saint-Chamond tracked carriage.", MenuBox = 4, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Artillery, FrontAlongAxis = 1, FixedGun = true,
+            GunRearF = 0.16f, GunHalfWidth = 0.045f, GunMinH = 0.315f, RunningGearMinX = 0.15f, RunningGearMaxH = 0.12f,
+            EligibleBaseTypes = ArtilleryEligibleBaseTypes,
+            ApplySpecification = d => Artillery(d, 5500000, 2500000, 1080f, 70, 900f, 8000f, 65f, 12f, 8f, 0.4f, 70, 18f,
+                40, "shells", 4, "Bases, fortifications and heavy ground units"),
+        },
+        new Spec
+        {
+            Folder = "Wespe", FbxUuid = "d65dd6db-ed74-47de-a81c-d77f03f872c7", TexturePrefix = "Wespe",
+            AssetName = "Wespe", DisplayName = "Wespe", UnitClass = "Artillery", UnitId = "wespe",
+            Description = "German 105 mm self-propelled howitzer.", MenuBox = 5,
+            WorldLength = 0.54f, // width 0.297 world: no wider than the 35(t) (0.302)
+            MenuCategory = BaseMenuCategory.Artillery, FrontAlongAxis = 1, FixedGun = true,
+            GunRearF = 0.06f, GunHalfWidth = 0.05f, GunMinH = 0.37f, RunningGearMinX = 0.17f, RunningGearMaxH = 0.17f,
+            EligibleBaseTypes = ArtilleryEligibleBaseTypes,
+            ApplySpecification = d => Artillery(d, 650000, 250000, 240f, 22, 180f, 100f, 90f, 10f, 12f, 1.4f, 35, 5f,
+                0, string.Empty, 27, "Ground troops and light fortifications"),
+        },
     };
 
     public static Spec Find(string unitId) => Array.Find(Units, u => u.UnitId == unitId);
@@ -558,6 +669,21 @@ public static class TankModelBuilder
         try
         {
             BuildRow(BaseMenuCategory.Heavy, true);
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    /// <summary>Builds only Row 6 "Artillery". Batch: -executeMethod TankModelBuilder.BuildArtilleryBatch</summary>
+    public static void BuildArtilleryBatch()
+    {
+        try
+        {
+            BuildRow(BaseMenuCategory.Artillery, true);
             EditorApplication.Exit(0);
         }
         catch (Exception e)
@@ -865,6 +991,12 @@ public static class TankModelBuilder
                 else aimer.Bind(turret, gun, muzzleT);
                 if (wheelShells.Count == 0) halfTrack = spec.RunningGearMinX * scale;
                 animator.Bind(hull, gear, gun, wheelTs, wheelRadii, halfTrack, wheelShells.Count == 0);
+                if (spec.RecoilFraction >= 0f)
+                {
+                    var aso = new SerializedObject(animator);
+                    aso.FindProperty("recoilFraction").floatValue = spec.RecoilFraction;
+                    aso.ApplyModifiedPropertiesWithoutUndo();
+                }
                 weapon.TracerMaterial = tracer;
                 unit.SelectionMaterial = selection;
                 var so = new SerializedObject(unit);
@@ -1140,6 +1272,8 @@ public static class TankModelBuilder
         def.effectiveAgainst = string.Empty;
         def.firepowerMax = 0f;
         def.weaponMount = WeaponMount.RotatingTurret;
+        def.ammunitionCapacity = 0;
+        def.ammunitionUnit = string.Empty;
         spec.ApplySpecification(def);
         def.halfLength = spec.WorldLength * 0.5f;
         def.footprintRadius = 0.34f;

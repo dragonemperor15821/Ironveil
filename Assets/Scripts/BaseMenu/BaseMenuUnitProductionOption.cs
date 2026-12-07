@@ -650,8 +650,18 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
     /// </summary>
     public static readonly string[] HeavyCardExtraLabels = { "Weapon range", "Sight range", "Speed", "Reload" };
 
-    /// <summary>True when the card shows <see cref="HeavyCardExtraLabels"/> (Row 5 "Heavy").</summary>
-    public static bool ShowsHeavyCardExtras(UnitDefinition def) => def != null && def.menuCategory == BaseMenuCategory.Heavy;
+    /// <summary>
+    /// True when the card shows <see cref="HeavyCardExtraLabels"/>: Row 5 "Heavy" and Row 6 "Artillery" (their
+    /// specifications list weapon range, sight range, speed and reload on every card).
+    /// </summary>
+    public static bool ShowsHeavyCardExtras(UnitDefinition def) =>
+        def != null && (def.menuCategory == BaseMenuCategory.Heavy || def.menuCategory == BaseMenuCategory.Artillery);
+
+    /// <summary>Row 6 artillery cards end with the specified ammunition capacity ("3 shells", "8 salvos").</summary>
+    public const string AmmunitionLabel = "Ammunition";
+
+    /// <summary>Ammunition row value of an artillery piece without an ammunition limit.</summary>
+    public const string UnlimitedAmmunitionText = "Unlimited";
 
     /// <summary>
     /// "350–180": damage against the effective target – against the less effective ones; a per-shot firepower range (Row 5)
@@ -659,6 +669,10 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
     /// </summary>
     public static string DamageText(UnitDefinition def)
     {
+        // Row 6 artillery: both supplied firepowers, labelled (ground and base are different weapons' roles).
+        if (def != null && def.menuCategory == BaseMenuCategory.Artillery &&
+            def.IsResolved(UnitSpecField.FirepowerVsTroops) && def.IsResolved(UnitSpecField.FirepowerVsBase))
+            return $"Ground {ResourceHudFormat.Amount((long)Mathf.Round(def.firepower))} · Base {ResourceHudFormat.Amount((long)Mathf.Round(def.firepowerVsBase))}";
         if (def != null && def.HasFirepowerRange && def.IsResolved(UnitSpecField.FirepowerVsTroops) && (def.engages & UnitDomainMask.Ground) != 0)
             return $"{ResourceHudFormat.Amount((long)Mathf.Round(def.firepower))}–{ResourceHudFormat.Amount((long)Mathf.Round(def.firepowerMax))}";
         if (def == null || !def.TryGetDamageBounds(out float upper, out float lower)) return "UNRESOLVED";
@@ -697,6 +711,9 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[1], Spec(def, UnitSpecField.SightRange, def.sightRangeSC.ToString("0.#"))));
         rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[2], Spec(def, UnitSpecField.Speed, def.speedSC.ToString("0.0#"))));
         rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[3], Spec(def, UnitSpecField.Reload, def.reloadSeconds.ToString("0.##") + " s")));
+        // Row 6 artillery always shows its ammunition: the specified capacity, or "Unlimited" (M7 Priest, Wespe).
+        if (def.menuCategory == BaseMenuCategory.Artillery)
+            rowBuffer.Add(new KeyValuePair<string, string>(AmmunitionLabel, def.ammunitionCapacity > 0 ? def.AmmunitionText : UnlimitedAmmunitionText));
     }
 
     /// <summary>

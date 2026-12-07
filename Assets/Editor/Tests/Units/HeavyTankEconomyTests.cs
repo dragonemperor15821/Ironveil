@@ -38,8 +38,10 @@ namespace Ironveil.Units.Tests
         public void Start_EveryHeavyTankIsAboveStorage_ExistingStorageMessage_NothingCharged()
         {
             BaseController b = NewBase("Tank");
-            Assert.AreEqual(900_000, Cap(ResourceType.Iron), "ordinary Home Base Iron storage (unchanged)");
-            Assert.AreEqual(400_000, Cap(ResourceType.Aluminium), "ordinary Aluminium storage (unchanged)");
+            // Ordinary storage: the config's 900,000 / 400,000, plus this base's Factory L1 when storage expansion is
+            // attached (it is once any play-mode test has run in the session). Either way far below every heavy price.
+            Assert.That(Cap(ResourceType.Iron), Is.EqualTo(900_000).Or.EqualTo(900_000 + BaseStorageRules.L1Contribution(ResourceType.Iron)), "ordinary Iron storage (unchanged)");
+            Assert.That(Cap(ResourceType.Aluminium), Is.EqualTo(400_000).Or.EqualTo(400_000 + BaseStorageRules.L1Contribution(ResourceType.Aluminium)), "ordinary Aluminium storage (unchanged)");
             foreach (UnitDefinition d in All)
             {
                 long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mp = Bal(ResourceType.Military);
@@ -60,13 +62,14 @@ namespace Ironveil.Units.Tests
         public void BuyResources_PackageIsCreditedAboveCapacity_AndPaysForKingTigers_ThroughTheNormalChecks()
         {
             BaseController b = NewBase("Tank");
+            long capBefore = Cap(ResourceType.Iron);
             Grant(ResourceType.Gold, ImmediateResourcesRules.GoldPrice);
             long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), gold = Bal(ResourceType.Gold);
             Assert.AreEqual(ImmediateResourcesResult.Purchased, ImmediateResources.TryPurchase(b, resources));
             Assert.AreEqual(iron + 40_000_000, Bal(ResourceType.Iron), "40M Iron credited");
             Assert.AreEqual(al + 40_000_000, Bal(ResourceType.Aluminium), "40M Aluminium credited");
             Assert.AreEqual(gold - 45, Bal(ResourceType.Gold), "45 Gold");
-            Assert.AreEqual(900_000, Cap(ResourceType.Iron), "storage itself is unchanged: the package sits above it");
+            Assert.AreEqual(capBefore, Cap(ResourceType.Iron), "storage itself is unchanged: the package sits above it");
 
             // Above the limit, passive production of the resource pauses (existing policy): no free accumulation.
             long held = Bal(ResourceType.Iron);
@@ -99,6 +102,7 @@ namespace Ironveil.Units.Tests
         public void ResourceBoost_IronAndAluminium_DoubleProduction_RaiseTheLimit_ThePriceIsAccumulated_ThenPaid()
         {
             BaseController b = NewBase("Tank");
+            long normalCap = Cap(ResourceType.Iron);
             Grant(ResourceType.Gold, 500);
             long ironStart = Bal(ResourceType.Iron), alStart = Bal(ResourceType.Aluminium);
             Assert.AreEqual(ResourceBoostResult.Boosted, ResourceBoostPurchase.TryPurchase(b, ResourceType.Iron, 15, resources));
@@ -123,9 +127,9 @@ namespace Ironveil.Units.Tests
 
             // Boost expiry: the limit returns to normal, what is held is kept (no loss, no gain), production pauses above it.
             resources.AdvanceTime(TimeSpan.FromHours(15));
-            Assert.AreEqual(900_000, Cap(ResourceType.Iron), "limit back to normal after the boost");
+            Assert.AreEqual(normalCap, Cap(ResourceType.Iron), "limit back to normal after the boost");
             long kept = Bal(ResourceType.Iron);
-            Assert.Greater(kept, 900_000, "accumulated Iron above the normal limit is kept");
+            Assert.Greater(kept, normalCap, "accumulated Iron above the normal limit is kept");
             resources.AdvanceTime(TimeSpan.FromMinutes(5));
             Assert.AreEqual(kept, Bal(ResourceType.Iron), "and no more is produced while above it");
         }

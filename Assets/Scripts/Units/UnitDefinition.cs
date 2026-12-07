@@ -166,6 +166,14 @@ public sealed class UnitDefinition : ScriptableObject
     [Tooltip("Menu text of what the unit is effective against. Empty: derived from its highest damage value.")]
     public string effectiveAgainst = string.Empty;
 
+    [Header("Ammunition (Row 6 artillery)")]
+    [Tooltip("Ammunition capacity as SPECIFIED (Karl-Gerät 3 shells, Katyusha 8 salvos, ...). 0 = the unit has no " +
+             "ammunition limit (every earlier troop). Recorded and shown on the card only: operational consumption and " +
+             "replenishment are not designed yet (Row 6 Phase 2), so nothing reads this in combat.")]
+    [Min(0)] public int ammunitionCapacity;
+    [Tooltip("Unit of the ammunition capacity as specified: \"shells\" or \"salvos\".")]
+    public string ammunitionUnit = string.Empty;
+
     [Header("Groups")]
     [Tooltip("Troops of this type per group. 0 while GroupSize is unresolved: the global UnitGroupSettings capacity applies.")]
     [Min(0)] public int groupSize;
@@ -222,6 +230,11 @@ public sealed class UnitDefinition : ScriptableObject
         float min = FirepowerAgainst(d);
         return d == UnitDomain.Ground && min > 0f && HasFirepowerRange ? firepowerMax : min;
     }
+
+    /// <summary>"3 shells", "8 salvos"; empty when the unit has no ammunition limit.</summary>
+    public string AmmunitionText => ammunitionCapacity > 0
+        ? (string.IsNullOrWhiteSpace(ammunitionUnit) ? ammunitionCapacity.ToString() : $"{ammunitionCapacity} {ammunitionUnit}")
+        : string.Empty;
 
     /// <summary>True when the gun is fixed in the hull and the whole vehicle turns to aim.</summary>
     public bool HasFixedGun => weaponMount == WeaponMount.FixedCasemate;

@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Katyusha
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: katyusha
+  displayName: Katyusha
+  era: WW2
+  branch: Ground Troops
+  unitClass: Artillery
+  description: Soviet truck-mounted rocket launcher.
+  artwork: {fileID: 21300000, guid: aa1c1eacb43de8443a759ecdfe1c0d38, type: 3}
+  prefab: {fileID: 7188798889932502888, guid: b0457a8d8963e3e4295131db35e77090, type: 3}
+  menuCategory: 3
+  menuBox: 2
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 1500000
+  - resource: 2
+    amount: 600000
+  - resource: 5
+    amount: 30
+  - resource: 3
+    amount: 35
+  productionSeconds: 360
+  firepower: 450
+  firepowerMax: 0
+  firepowerVsBase: 100
+  armour: 40
+  weaponRangeSC: 11
+  sightRangeSC: 9
+  reloadSeconds: 15
+  weaponMount: 1
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 1
+  firepowerVsHelicopters: 0
+  firepowerVsAircraft: 0
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Ground troops, especially clustered formations
+  ammunitionCapacity: 20
+  ammunitionUnit: salvos
+  groupSize: 8
+  dedicatedGroups: 1
+  speedSC: 1.5
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0
