@@ -33,6 +33,9 @@ using UnityEngine;
 ///     (reproducible); a fixed firepower is applied unchanged, so earlier troops are untouched;
 ///   - a FIXED CASEMATE gun (T28): there is no turret; TurretAimer measures the aim error against the hull's heading and
 ///     GroundUnit turns the whole vehicle (GroundMover hull aim). The same "aimed within tolerance" test gates firing.
+/// Row 7 (2026-12-08): a weapon with an EFFECTIVE / OTHER split (UnitDefinition.effectiveAgainstClasses) deals its
+/// effective firepower to a target whose class (UnitTargetClasses) it is effective against, else its "other" firepower;
+/// both are fixed per shot (no roll). Every piece still picks and tracks its own target with its own turret.
 /// The reload timer belongs to each weapon, counts down every step and is set only by a shot: moving, turning,
 /// changing or losing targets never resets it.
 /// </summary>
@@ -196,8 +199,9 @@ public sealed class UnitWeapon : MonoBehaviour
         Vector3 to = victim.AimPoint;
         RecordShot(from);
         ShowTracer(from, to);
-        UnitDomain domain = DomainOf(victim);
-        float firepower = UnitCombatRules.RollFirepower(definition.FirepowerAgainst(domain), definition.FirepowerMaxAgainst(domain), damageRng);
+        // Per target: the firepower against its domain; a Row 7 effective / other split picks by the target's class (fixed).
+        UnitDefinition victimDef = victim.Definition;
+        float firepower = UnitCombatRules.RollFirepower(definition.FirepowerAgainstUnit(victimDef), definition.FirepowerMaxAgainstUnit(victimDef), damageRng);
         LastShotFirepower = UnitCombatRules.DamagePerHit(firepower);
         float applied = victim.Health != null ? victim.Health.TakeDamage(LastShotFirepower, unit) : 0f;
         Fired?.Invoke(this, victim, applied);

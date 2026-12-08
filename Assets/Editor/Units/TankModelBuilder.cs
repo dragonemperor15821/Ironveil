@@ -33,6 +33,10 @@ using Object = UnityEngine.Object;
 /// -executeMethod TankModelBuilder.BuildHeavyBatch.
 /// Row 6 (2026-12-07): the artillery (Karl-Gerät, Katyusha, M7 Priest, 194 mm GPF, Wespe), every one a FIXED gun (the
 /// T28 casemate mode: the whole vehicle aims). Build them alone with -executeMethod TankModelBuilder.BuildArtilleryBatch.
+/// Row 7 (2026-12-08): the tank destroyers (M18 Hellcat, M10 Wolverine, Jagdpanzer IV, Jagdtiger). EVERY piece has an
+/// independently rotating turret (user rule), including the historically casemate Jagdpanzer IV and Jagdtiger: their
+/// casemate superstructure is split as the turret (Spec.RectangularTurretDeck covers its rectangular footprint on the
+/// hull). Build them alone with -executeMethod TankModelBuilder.BuildTankDestroyerBatch.
 /// Menu: IRONVEIL / Units / Build Row 3 Troops. Batch: -executeMethod TankModelBuilder.BuildBatch
 /// </summary>
 public static class TankModelBuilder
@@ -89,6 +93,13 @@ public static class TankModelBuilder
         public bool FixedGun;
         /// <summary>Recoil travel (fraction of the gun's length) for VehicleAnimator; below 0 keeps its default. 0 = no recoil (a rocket rack does not slide back).</summary>
         public float RecoilFraction = -1f;
+        /// <summary>
+        /// The turret is a box casemate as wide as the hull top (Jagdpanzer IV, Jagdtiger): the deck plate under it is a
+        /// rectangle of the casemate's measured BASE (DeckRearF..DeckFrontF, |x| below DeckHalfWidth) instead of the
+        /// elliptical ring: hidden under the casemate at rest, it covers exactly what the traverse uncovers.
+        /// </summary>
+        public bool RectangularTurretDeck;
+        public float DeckRearF, DeckFrontF, DeckHalfWidth;
 
         public string ModelDir => "Assets/TripoModels/" + Folder;
         public string FbxPath => $"{ModelDir}/tripo_convert_{FbxUuid}.fbx";
@@ -282,7 +293,87 @@ public static class TankModelBuilder
         d.weaponMount = WeaponMount.FixedCasemate;
     }
 
-    /// <summary>Row 3 "Light", Boxes 1-5 (user order 2026-12-03; no Panhard AML-60); Row 4 "Medium", Boxes 1-3 (2026-12-04); Row 5 "Heavy", Boxes 1-5 (2026-12-07); Row 6 "Artillery", Boxes 1-5 (2026-12-07).</summary>
+    /// <summary>Base types for the Row 7 tank destroyers: no decision was supplied (2026-12-08); they follow the established
+    /// troop rule used by every row since the 35(t) (every base type except the Heli types). Reported for confirmation.</summary>
+    public static readonly TroopBaseType[] TankDestroyerEligibleBaseTypes = PanzerEligibleBaseTypes;
+
+    /// <summary>
+    /// Turret traverse of the Row 7 tank destroyers (user, 2026-12-08: "the established turning speed of 90 degrees per
+    /// second"; the same rate as the hull turn). Earlier rows keep the definition default.
+    /// </summary>
+    public const float TankDestroyerTurretDegreesPerSecond = 90f;
+
+    /// <summary>
+    /// The Row 7 tank destroyer specification (user, 2026-12-08; exact, final): Iron, Aluminium, production time, MP (an
+    /// extra production cost, the 35(t) rule), firepower vs Ground EFFECTIVE / OTHER (one fixed shot per reload: the
+    /// effective value against the target classes listed, the other value against every other ground target), armour,
+    /// weapon range, sight range, speed, Fuel per piece (an extra production cost), reload and pieces per group
+    /// (DEDICATED groups). Firepower vs base was not supplied (unresolved, 0). Every piece has a rotating turret.
+    /// </summary>
+    private static void TankDestroyer(UnitDefinition d, long iron, long aluminium, float seconds, long mp, float effective,
+                                      float other, float armour, float rangeSC, float sightSC, float speedSC, long fuel,
+                                      float reloadSeconds, int piecesPerGroup, GroundTargetClass effectiveAgainst, string effectiveText)
+    {
+        d.unresolvedSpecs = UnitSpecField.FirepowerVsBase;
+        d.costs = new List<UnitCost>
+        {
+            new UnitCost(ResourceType.Iron, iron),
+            new UnitCost(ResourceType.Aluminium, aluminium),
+            new UnitCost(ResourceType.Military, mp),
+            new UnitCost(ResourceType.Fuel, fuel),
+        };
+        d.productionSeconds = seconds;
+        d.firepower = effective;
+        d.firepowerMax = 0f;
+        d.effectiveAgainstClasses = effectiveAgainst;
+        d.firepowerVsOther = other;
+        d.firepowerVsBase = 0f;
+        d.domain = UnitDomain.Ground;
+        d.engages = UnitDomainMask.Ground;
+        d.effectiveAgainst = effectiveText;
+        d.armour = armour;
+        d.weaponRangeSC = rangeSC;
+        d.sightRangeSC = sightSC;
+        d.speedSC = speedSC;
+        d.reloadSeconds = reloadSeconds;
+        d.groupSize = piecesPerGroup;
+        d.dedicatedGroups = true;
+        d.weaponMount = WeaponMount.RotatingTurret;
+        d.turretTurnDegreesPerSecond = TankDestroyerTurretDegreesPerSecond;
+    }
+
+    /// <summary>Measured part boundaries of one Row 7 model (model-length units), kept apart so the probe and the Spec share them.</summary>
+    public struct Boundaries
+    {
+        public float TurretBottomH, TurretRearF, TurretFrontF, TurretBustleRearF, TurretBustleMinH, TurretHalfWidth;
+        public float GunRearF, GunHalfWidth, GunMinH, RunningGearMinX, RunningGearMaxH;
+    }
+
+    public static readonly Boundaries M18 = new Boundaries
+    {
+        TurretBottomH = 0.255f, TurretRearF = -0.29f, TurretFrontF = 0.07f, TurretBustleRearF = -0.38f, TurretBustleMinH = 0.29f, TurretHalfWidth = 0.17f,
+        GunRearF = 0.06f, GunHalfWidth = 0.04f, GunMinH = 0.275f, RunningGearMinX = 0.15f, RunningGearMaxH = 0.17f,
+    };
+
+    public static readonly Boundaries M10 = new Boundaries
+    {
+        TurretBottomH = 0.28f, TurretRearF = -0.38f, TurretFrontF = 0.075f, TurretBustleRearF = -0.38f, TurretBustleMinH = 0.28f, TurretHalfWidth = 0.18f,
+        GunRearF = 0.05f, GunHalfWidth = 0.045f, GunMinH = 0.31f, RunningGearMinX = 0.13f, RunningGearMaxH = 0.15f,
+    };
+
+    public static readonly Boundaries JP4 = new Boundaries
+    {
+        TurretBottomH = 0.165f, TurretRearF = -0.355f, TurretFrontF = 0.10f, TurretBustleRearF = -0.355f, TurretBustleMinH = 0.165f, TurretHalfWidth = 0.205f,
+        GunRearF = 0.09f, GunHalfWidth = 0.06f, GunMinH = 0.178f, RunningGearMinX = 0.10f, RunningGearMaxH = 0.12f,
+    };
+
+    public static readonly Boundaries JT = new Boundaries
+    {
+        TurretBottomH = 0.20f, TurretRearF = -0.38f, TurretFrontF = 0.118f, TurretBustleRearF = -0.38f, TurretBustleMinH = 0.20f, TurretHalfWidth = 0.175f,
+        GunRearF = 0.115f, GunHalfWidth = 0.04f, GunMinH = 0.22f, RunningGearMinX = 0.10f, RunningGearMaxH = 0.15f,
+    };
+
+    /// <summary>Row 3 "Light", Boxes 1-5 (user order 2026-12-03; no Panhard AML-60); Row 4 "Medium", Boxes 1-3 (2026-12-04); Row 5 "Heavy", Boxes 1-5 (2026-12-07); Row 6 "Artillery", Boxes 1-5 (2026-12-07); Row 7 "Tank Destroyer", Boxes 1-4 (2026-12-08).</summary>
     public static readonly Spec[] Units =
     {
         new Spec
@@ -542,6 +633,68 @@ public static class TankModelBuilder
             ApplySpecification = d => Artillery(d, 650000, 250000, 240f, 22, 180f, 100f, 90f, 10f, 12f, 1.4f, 35, 5f,
                 0, string.Empty, 27, "Ground troops and light fortifications"),
         },
+        // ---- Row 7 "Tank Destroyer" (2026-12-08). One fused Tripo mesh each (no hierarchy, no turret or muzzle node), barrel
+        // at +Z; boundaries measured from filled side / top / front projections (model-length units). World length 0.6:
+        // every model is narrower than the 35(t) at that length (width / length 0.38-0.43), so the formation pitch and
+        // the preserved slots do not move. Every piece has a ROTATING turret; the Jagdpanzer IV and Jagdtiger casemate
+        // superstructures are their turrets (user rule).
+        new Spec
+        {
+            Folder = "M18 Hellcat", FbxUuid = "0ff46abe-52ad-40e7-8e8f-6cbc14d839c7", TexturePrefix = "M18_Hellcat",
+            AssetName = "M18_Hellcat", DisplayName = "M18 Hellcat", UnitClass = "Tank Destroyers", UnitId = "m18hellcat",
+            Description = "American fast tank destroyer: 76 mm gun in an open-topped turret.", MenuBox = 1, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.TankDestroyer, FrontAlongAxis = 1, // barrel measured at +Z
+            TurretBottomH = M18.TurretBottomH, TurretRearF = M18.TurretRearF, TurretFrontF = M18.TurretFrontF, TurretBustleRearF = M18.TurretBustleRearF,
+            TurretBustleMinH = M18.TurretBustleMinH, TurretHalfWidth = M18.TurretHalfWidth,
+            GunRearF = M18.GunRearF, GunHalfWidth = M18.GunHalfWidth, GunMinH = M18.GunMinH, RunningGearMinX = M18.RunningGearMinX, RunningGearMaxH = M18.RunningGearMaxH,
+            EligibleBaseTypes = TankDestroyerEligibleBaseTypes,
+            ApplySpecification = d => TankDestroyer(d, 1600000, 600000, 300f, 40, 750f, 275f, 75f, 9f, 14f, 2.2f, 45, 2f, 12,
+                GroundTargetClass.MediumTank | GroundTargetClass.HeavyTank, "Medium tanks and heavy tanks"),
+        },
+        new Spec
+        {
+            Folder = "M10 Wolverine", FbxUuid = "cdaced70-1899-4a7d-a7a6-b750f5375698", TexturePrefix = "M10_Wolverine",
+            AssetName = "M10_Wolverine", DisplayName = "M10 Wolverine", UnitClass = "Tank Destroyers", UnitId = "m10wolverine",
+            Description = "American tank destroyer: 3-inch gun in an open-topped turret.", MenuBox = 2, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.TankDestroyer, FrontAlongAxis = 1,
+            TurretBottomH = M10.TurretBottomH, TurretRearF = M10.TurretRearF, TurretFrontF = M10.TurretFrontF, TurretBustleRearF = M10.TurretBustleRearF,
+            TurretBustleMinH = M10.TurretBustleMinH, TurretHalfWidth = M10.TurretHalfWidth,
+            GunRearF = M10.GunRearF, GunHalfWidth = M10.GunHalfWidth, GunMinH = M10.GunMinH, RunningGearMinX = M10.RunningGearMinX, RunningGearMaxH = M10.RunningGearMaxH,
+            EligibleBaseTypes = TankDestroyerEligibleBaseTypes,
+            ApplySpecification = d => TankDestroyer(d, 2400000, 900000, 480f, 60, 1000f, 375f, 120f, 10f, 12f, 1.4f, 55, 2.5f, 10,
+                GroundTargetClass.MediumTank | GroundTargetClass.HeavyTank | GroundTargetClass.ArmouredVehicle,
+                "Medium tanks, heavy tanks and armoured vehicles"),
+        },
+        new Spec
+        {
+            Folder = "Jagdpanzer IV", FbxUuid = "fa772166-4049-48ad-a612-66a96ee69f9c", TexturePrefix = "Jagdpanzer_IV",
+            AssetName = "Jagdpanzer_IV", DisplayName = "Jagdpanzer IV", UnitClass = "Tank Destroyers", UnitId = "jagdpanzer4",
+            Description = "German tank destroyer on the Panzer IV chassis: the casemate traverses as a turret in IRONVEIL.", MenuBox = 3, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.TankDestroyer, FrontAlongAxis = 1,
+            RectangularTurretDeck = true, DeckRearF = -0.35f, DeckFrontF = 0.04f, DeckHalfWidth = 0.198f, // casemate base (top projection)
+            TurretBottomH = JP4.TurretBottomH, TurretRearF = JP4.TurretRearF, TurretFrontF = JP4.TurretFrontF, TurretBustleRearF = JP4.TurretBustleRearF,
+            TurretBustleMinH = JP4.TurretBustleMinH, TurretHalfWidth = JP4.TurretHalfWidth,
+            GunRearF = JP4.GunRearF, GunHalfWidth = JP4.GunHalfWidth, GunMinH = JP4.GunMinH, RunningGearMinX = JP4.RunningGearMinX, RunningGearMaxH = JP4.RunningGearMaxH,
+            EligibleBaseTypes = TankDestroyerEligibleBaseTypes,
+            ApplySpecification = d => TankDestroyer(d, 3200000, 1200000, 660f, 85, 1400f, 525f, 200f, 11f, 13f, 1.0f, 65, 3f, 8,
+                GroundTargetClass.MediumTank | GroundTargetClass.HeavyTank | GroundTargetClass.SuperHeavyTank,
+                "Medium tanks, heavy tanks and super-heavy tanks"),
+        },
+        new Spec
+        {
+            Folder = "Jagdtiger", FbxUuid = "d514580d-81e8-4c46-abe8-3c2dfc2e3d89", TexturePrefix = "Jagdtiger",
+            AssetName = "Jagdtiger", DisplayName = "Jagdtiger", UnitClass = "Tank Destroyers", UnitId = "jagdtiger",
+            Description = "German heavy tank destroyer with the 128 mm PaK 44: the casemate traverses as a turret in IRONVEIL.", MenuBox = 4, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.TankDestroyer, FrontAlongAxis = 1,
+            RectangularTurretDeck = true, DeckRearF = -0.375f, DeckFrontF = 0.02f, DeckHalfWidth = 0.155f, // casemate base (top projection)
+            TurretBottomH = JT.TurretBottomH, TurretRearF = JT.TurretRearF, TurretFrontF = JT.TurretFrontF, TurretBustleRearF = JT.TurretBustleRearF,
+            TurretBustleMinH = JT.TurretBustleMinH, TurretHalfWidth = JT.TurretHalfWidth,
+            GunRearF = JT.GunRearF, GunHalfWidth = JT.GunHalfWidth, GunMinH = JT.GunMinH, RunningGearMinX = JT.RunningGearMinX, RunningGearMaxH = JT.RunningGearMaxH,
+            EligibleBaseTypes = TankDestroyerEligibleBaseTypes,
+            ApplySpecification = d => TankDestroyer(d, 8500000, 4000000, 1680f, 190, 2800f, 1050f, 450f, 13f, 15f, 0.6f, 110, 3f, 3,
+                GroundTargetClass.HeavyTank | GroundTargetClass.SuperHeavyTank | GroundTargetClass.FortifiedVehicle,
+                "Heavy tanks, super-heavy tanks and fortified ground vehicles"),
+        },
     };
 
     public static Spec Find(string unitId) => Array.Find(Units, u => u.UnitId == unitId);
@@ -669,6 +822,21 @@ public static class TankModelBuilder
         try
         {
             BuildRow(BaseMenuCategory.Heavy, true);
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    /// <summary>Builds only Row 7 "Tank Destroyer". Batch: -executeMethod TankModelBuilder.BuildTankDestroyerBatch</summary>
+    public static void BuildTankDestroyerBatch()
+    {
+        try
+        {
+            BuildRow(BaseMenuCategory.TankDestroyer, true);
             EditorApplication.Exit(0);
         }
         catch (Exception e)
@@ -921,6 +1089,8 @@ public static class TankModelBuilder
             Mesh turretMesh = spec.FixedGun ? null : Extract(n0 + "_Turret", v, nr, tg, uv, tris, parts, Part.Turret, frame, turretPivot);
             Mesh gunMesh = Extract(n0 + "_Gun", v, nr, tg, uv, tris, parts, Part.Gun, frame, gunPivot);
             Mesh ringMesh = spec.FixedGun ? null
+                : spec.RectangularTurretDeck
+                ? RectPlate(n0 + "_TurretRing", spec.DeckHalfWidth, spec.DeckRearF - turretPivot.z, spec.DeckFrontF - turretPivot.z)
                 : spec.TurretRadius > 0f
                 ? RingDisc(n0 + "_TurretRing", spec.TurretRadius * 0.9f, spec.TurretRadius * 0.9f, 40)
                 : RingDisc(n0 + "_TurretRing", turretBounds.extents.x * 0.9f, turretBounds.extents.z * 0.85f, 40);
@@ -1200,6 +1370,16 @@ public static class TankModelBuilder
         return mesh;
     }
 
+    /// <summary>Flat rectangular plate (the deck under a box casemate turret, seen when it traverses); z relative to the turret pivot.</summary>
+    private static Mesh RectPlate(string name, float hx, float rearZ, float frontZ)
+    {
+        var verts = new[] { new Vector3(-hx, 0f, rearZ), new Vector3(-hx, 0f, frontZ), new Vector3(hx, 0f, frontZ), new Vector3(hx, 0f, rearZ) };
+        var normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+        var mesh = new Mesh { name = name, vertices = verts, normals = normals, triangles = new[] { 0, 1, 2, 0, 2, 3 } };
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
     private static Mesh SaveMesh(Spec spec, Mesh mesh)
     {
         string path = $"{spec.MeshDir}/{mesh.name}.asset";
@@ -1274,6 +1454,8 @@ public static class TankModelBuilder
         def.weaponMount = WeaponMount.RotatingTurret;
         def.ammunitionCapacity = 0;
         def.ammunitionUnit = string.Empty;
+        def.effectiveAgainstClasses = GroundTargetClass.None;
+        def.firepowerVsOther = 0f;
         spec.ApplySpecification(def);
         def.halfLength = spec.WorldLength * 0.5f;
         def.footprintRadius = 0.34f;

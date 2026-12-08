@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: M10 Wolverine
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: m10wolverine
+  displayName: M10 Wolverine
+  era: WW2
+  branch: Ground Troops
+  unitClass: Tank Destroyers
+  description: 'American tank destroyer: 3-inch gun in an open-topped turret.'
+  artwork: {fileID: 21300000, guid: 91bdbc957b5a5f749955d4ccbf5a129b, type: 3}
+  prefab: {fileID: 7811358058250368081, guid: e871d9761980a874a8fe4649d8fd58b2, type: 3}
+  menuCategory: 4
+  menuBox: 2
+  unresolvedSpecs: 8
+  costs:
+  - resource: 1
+    amount: 2400000
+  - resource: 2
+    amount: 900000
+  - resource: 5
+    amount: 60
+  - resource: 3
+    amount: 55
+  productionSeconds: 480
+  firepower: 1000
+  firepowerMax: 0
+  effectiveAgainstClasses: 22
+  firepowerVsOther: 375
+  firepowerVsBase: 0
+  armour: 120
+  weaponRangeSC: 10
+  sightRangeSC: 12
+  reloadSeconds: 2.5
+  weaponMount: 0
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 1
+  firepowerVsHelicopters: 0
+  firepowerVsAircraft: 0
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Medium tanks, heavy tanks and armoured vehicles
+  ammunitionCapacity: 0
+  ammunitionUnit: 
+  groupSize: 10
+  dedicatedGroups: 1
+  speedSC: 1.4
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 90
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0

@@ -68,6 +68,25 @@ public enum WeaponMount
     FixedCasemate = 1,
 }
 
+/// <summary>
+/// What kind of ground target a unit IS, for weapons with an effective / other damage split (Row 7 tank destroyers,
+/// 2026-12-08: "Firepower vs Ground (Effective / Other)"). A unit may carry several flags. The classification of every
+/// troop is kept centrally in <see cref="UnitTargetClasses"/>; a weapon deals its effective firepower to a target that
+/// carries any class in its <see cref="UnitDefinition.effectiveAgainstClasses"/>, otherwise its "other" firepower.
+/// Values are serialized as flags; append only.
+/// </summary>
+[Flags]
+public enum GroundTargetClass
+{
+    None = 0,
+    LightTank = 1 << 0,
+    MediumTank = 1 << 1,
+    HeavyTank = 1 << 2,
+    SuperHeavyTank = 1 << 3,
+    ArmouredVehicle = 1 << 4,
+    FortifiedVehicle = 1 << 5,
+}
+
 /// <summary>Set of target domains a weapon engages (or a unit is effective against).</summary>
 [Flags]
 public enum UnitDomainMask
@@ -131,6 +150,13 @@ public sealed class UnitDefinition : ScriptableObject
              "maximum\"). 0 = a single fixed value (firepower). Above firepower: every shot deals a uniformly rolled damage " +
              "between firepower and this, once per reload interval.")]
     [Min(0f)] public float firepowerMax;
+    [Tooltip("Row 7 effective / other split: the ground target classes this weapon is EFFECTIVE against. None (every " +
+             "earlier troop) = one ground firepower for every target. Otherwise a target carrying any of these classes " +
+             "(UnitTargetClasses) takes firepower, every other ground target takes firepowerVsOther.")]
+    public GroundTargetClass effectiveAgainstClasses = GroundTargetClass.None;
+    [Tooltip("Row 7: firepower vs ground targets OUTSIDE effectiveAgainstClasses (one shot per reload). Used only when " +
+             "effectiveAgainstClasses is set.")]
+    [Min(0f)] public float firepowerVsOther;
     [Tooltip("Firepower vs base: damage of one attack on a base. Recorded only: no base-damage system exists yet.")]
     [Min(0f)] public float firepowerVsBase;
     [Tooltip("Armour. In IRONVEIL (user decision 2026-12-03) armour IS the unit's hit points.")]
@@ -231,6 +257,33 @@ public sealed class UnitDefinition : ScriptableObject
         return d == UnitDomain.Ground && min > 0f && HasFirepowerRange ? firepowerMax : min;
     }
 
+    /// <summary>True when the ground firepower is split into effective (<see cref="firepower"/>) and other (<see cref="firepowerVsOther"/>) by target class.</summary>
+    public bool HasTargetEffectiveness => effectiveAgainstClasses != GroundTargetClass.None;
+
+    /// <summary>True when this weapon is EFFECTIVE against <paramref name="target"/> (its classes intersect <see cref="effectiveAgainstClasses"/>).</summary>
+    public bool IsEffectiveAgainst(UnitDefinition target) =>
+        HasTargetEffectiveness && (UnitTargetClasses.Of(target) & effectiveAgainstClasses) != GroundTargetClass.None;
+
+    /// <summary>
+    /// Damage of one shot against the unit <paramref name="target"/> (minimum of a per-shot range). Equal to
+    /// <see cref="FirepowerAgainst"/> of its domain, except for a ground target of a weapon with an effective / other
+    /// split, which takes <see cref="firepower"/> when effective and <see cref="firepowerVsOther"/> otherwise (fixed, no roll).
+    /// </summary>
+    public float FirepowerAgainstUnit(UnitDefinition target)
+    {
+        UnitDomain d = target != null ? target.domain : UnitDomain.Ground;
+        float f = FirepowerAgainst(d);
+        if (d != UnitDomain.Ground || f <= 0f || !HasTargetEffectiveness) return f;
+        return IsEffectiveAgainst(target) ? firepower : firepowerVsOther;
+    }
+
+    /// <summary>Highest damage of one shot against <paramref name="target"/> (equal to <see cref="FirepowerAgainstUnit"/> for an effective / other split: no roll).</summary>
+    public float FirepowerMaxAgainstUnit(UnitDefinition target)
+    {
+        UnitDomain d = target != null ? target.domain : UnitDomain.Ground;
+        return d == UnitDomain.Ground && HasTargetEffectiveness ? FirepowerAgainstUnit(target) : FirepowerMaxAgainst(d);
+    }
+
     /// <summary>"3 shells", "8 salvos"; empty when the unit has no ammunition limit.</summary>
     public string AmmunitionText => ammunitionCapacity > 0
         ? (string.IsNullOrWhiteSpace(ammunitionUnit) ? ammunitionCapacity.ToString() : $"{ammunitionCapacity} {ammunitionUnit}")
@@ -289,6 +342,7 @@ public sealed class UnitDefinition : ScriptableObject
         void Take(bool ok, float v) { if (!ok) return; any = true; hi = Mathf.Max(hi, v); lo = Mathf.Min(lo, v); }
         Take((engages & UnitDomainMask.Ground) != 0 && IsResolved(UnitSpecField.FirepowerVsTroops), firepower);
         Take((engages & UnitDomainMask.Ground) != 0 && IsResolved(UnitSpecField.FirepowerVsTroops) && HasFirepowerRange, firepowerMax);
+        Take((engages & UnitDomainMask.Ground) != 0 && IsResolved(UnitSpecField.FirepowerVsTroops) && HasTargetEffectiveness, firepowerVsOther);
         Take(IsResolved(UnitSpecField.FirepowerVsBase), firepowerVsBase);
         Take((engages & UnitDomainMask.Helicopter) != 0 && IsResolved(UnitSpecField.FirepowerVsHelicopters), firepowerVsHelicopters);
         Take((engages & UnitDomainMask.Aircraft) != 0 && IsResolved(UnitSpecField.FirepowerVsAircraft), firepowerVsAircraft);
@@ -408,6 +462,10 @@ public sealed class UnitDefinition : ScriptableObject
         else if (!IsResolved(UnitSpecField.FirepowerVsTroops) && firepower != 0f && (engages & UnitDomainMask.Ground) == 0) error = "firepower vs troops is unresolved but has a value";
         else if (firepowerMax != 0f && !IsResolved(UnitSpecField.FirepowerVsTroops)) error = "firepower vs troops is unresolved but has a maximum";
         else if (firepowerMax != 0f && firepowerMax < firepower) error = "maximum firepower is below the minimum";
+        else if (!HasTargetEffectiveness && firepowerVsOther != 0f) error = "firepower vs other targets is set without effective target classes";
+        else if (HasTargetEffectiveness && firepowerMax != 0f) error = "an effective / other split cannot also have a per-shot range";
+        else if (HasTargetEffectiveness && IsResolved(UnitSpecField.FirepowerVsTroops) && (firepowerVsOther <= 0f || firepowerVsOther > firepower))
+            error = "firepower vs other targets must be positive and not above the effective firepower";
         else if (!IsResolved(UnitSpecField.FirepowerVsHelicopters) && firepowerVsHelicopters != 0f) error = "firepower vs helicopters is unresolved but has a value";
         else if (!IsResolved(UnitSpecField.FirepowerVsAircraft) && firepowerVsAircraft != 0f) error = "firepower vs aircraft is unresolved but has a value";
         else if (costs != null)
