@@ -44,6 +44,15 @@ public static class UnitTargetClasses
         { "m10wolverine", GroundTargetClass.ArmouredVehicle },
         { "jagdpanzer4", GroundTargetClass.ArmouredVehicle },
         { "jagdtiger", GroundTargetClass.ArmouredVehicle },
+        // Row 8 "Special" (2026-12-08): the unarmoured Conquest Truck has no class; the tracked ammunition carriers are
+        // armoured vehicles; the four multipurpose tanks are medium tanks (their role is "multipurpose medium tank").
+        { "conquesttruck", GroundTargetClass.None },
+        { "ammosupporttank", GroundTargetClass.ArmouredVehicle },
+        { "karlammotank", GroundTargetClass.ArmouredVehicle },
+        { "m3lee", GroundTargetClass.MediumTank },
+        { "panzer4", GroundTargetClass.MediumTank },
+        { "m4sherman", GroundTargetClass.MediumTank },
+        { "comet", GroundTargetClass.MediumTank },
     };
 
     /// <summary>The target classes of <paramref name="unit"/> (None for an unknown or null unit).</summary>

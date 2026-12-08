@@ -37,6 +37,10 @@ using Object = UnityEngine.Object;
 /// independently rotating turret (user rule), including the historically casemate Jagdpanzer IV and Jagdtiger: their
 /// casemate superstructure is split as the turret (Spec.RectangularTurretDeck covers its rectangular footprint on the
 /// hull). Build them alone with -executeMethod TankModelBuilder.BuildTankDestroyerBatch.
+/// Row 8 (2026-12-08): "Special". Three SUPPORT vehicles (Conquest Truck - source folder "APC" -, Ammunition Support
+/// Tank, Karl Ammunition Tank) with NO weapon (Spec.NoWeapon: hull and running gear only, no turret, gun or muzzle) and
+/// four multipurpose tanks (M3 Lee, Panzer IV, M4 Sherman, Comet) with rotating turrets and one firepower for every
+/// target. Build them alone with -executeMethod TankModelBuilder.BuildSpecialBatch.
 /// Menu: IRONVEIL / Units / Build Row 3 Troops. Batch: -executeMethod TankModelBuilder.BuildBatch
 /// </summary>
 public static class TankModelBuilder
@@ -100,6 +104,12 @@ public static class TankModelBuilder
         /// </summary>
         public bool RectangularTurretDeck;
         public float DeckRearF, DeckFrontF, DeckHalfWidth;
+        /// <summary>
+        /// Row 8 support vehicle (Conquest Truck, ammunition carriers): NO weapon. The model is split only into hull and
+        /// running gear (no turret, gun, turret ring or muzzle); TurretAimer is bound to nothing, so nothing ever rotates
+        /// to aim and no shot can leave the vehicle.
+        /// </summary>
+        public bool NoWeapon;
 
         public string ModelDir => "Assets/TripoModels/" + Folder;
         public string FbxPath => $"{ModelDir}/tripo_convert_{FbxUuid}.fbx";
@@ -340,6 +350,91 @@ public static class TankModelBuilder
         d.dedicatedGroups = true;
         d.weaponMount = WeaponMount.RotatingTurret;
         d.turretTurnDegreesPerSecond = TankDestroyerTurretDegreesPerSecond;
+    }
+
+    /// <summary>Base types for Row 8 "Special": no decision was supplied (2026-12-08); they follow the established troop
+    /// rule used by every row since the 35(t) (every base type except the Heli types). Reported for confirmation.</summary>
+    public static readonly TroopBaseType[] SpecialEligibleBaseTypes = PanzerEligibleBaseTypes;
+
+    /// <summary>
+    /// A Row 8 support vehicle (user specification 2026-12-08; exact): Iron, Aluminium, production time, MP and Fuel per
+    /// piece (extra production costs, the 35(t) rule), armour, sight range, speed, ammunition capacity (what a carrier
+    /// holds: 40 supply loads / 4 Karl shells; 0 for the Conquest Truck) and pieces per group (DEDICATED groups).
+    /// Firepower 0 and weapon range 0 as specified: the vehicle has NO weapon (engages nothing, no reload), and its
+    /// dedicated function (<paramref name="role"/>) runs in SupportVehicleSystem. The card shows <paramref name="function"/>.
+    /// </summary>
+    private static void SupportVehicle(UnitDefinition d, UnitSupportRole role, long iron, long aluminium, float seconds, long mp,
+                                       float armour, float sightSC, float speedSC, long fuel, int ammunition, string ammunitionUnit,
+                                       int piecesPerGroup, string function)
+    {
+        d.unresolvedSpecs = UnitSpecField.None;
+        d.costs = new List<UnitCost>
+        {
+            new UnitCost(ResourceType.Iron, iron),
+            new UnitCost(ResourceType.Aluminium, aluminium),
+            new UnitCost(ResourceType.Military, mp),
+            new UnitCost(ResourceType.Fuel, fuel),
+        };
+        d.productionSeconds = seconds;
+        d.firepower = 0f;
+        d.firepowerMax = 0f;
+        d.firepowerVsBase = 0f;
+        d.domain = UnitDomain.Ground;
+        d.engages = UnitDomainMask.None;
+        d.effectiveAgainst = function;
+        d.armour = armour;
+        d.weaponRangeSC = 0f;
+        d.sightRangeSC = sightSC;
+        d.speedSC = speedSC;
+        d.reloadSeconds = 0f;
+        d.ammunitionCapacity = ammunition;
+        d.ammunitionUnit = ammunitionUnit;
+        d.supportRole = role;
+        d.groupSize = piecesPerGroup;
+        d.dedicatedGroups = true;
+        d.weaponMount = WeaponMount.RotatingTurret;
+    }
+
+    /// <summary>Card text of the Row 8 multipurpose tanks: equal damage against every valid target.</summary>
+    public const string MultipurposeEffectiveText = "All targets (equal damage)";
+
+    /// <summary>
+    /// A Row 8 multipurpose tank (user specification 2026-12-08; exact): Iron, Aluminium, production time, MP and Fuel per
+    /// piece (extra production costs), ONE firepower for every valid target (firepower vs ground = firepower vs base =
+    /// <paramref name="firepower"/>: no effective / other split, no per-shot range, no target-class multiplier), armour,
+    /// weapon range, sight range, speed, reload and pieces per group (DEDICATED groups). Rotating turret; the turret
+    /// traverse keeps the definition default (no Row 8 rate was supplied).
+    /// </summary>
+    private static void MultipurposeTank(UnitDefinition d, long iron, long aluminium, float seconds, long mp, float firepower,
+                                         float armour, float rangeSC, float sightSC, float speedSC, long fuel, float reloadSeconds,
+                                         int piecesPerGroup)
+    {
+        d.unresolvedSpecs = UnitSpecField.None;
+        d.costs = new List<UnitCost>
+        {
+            new UnitCost(ResourceType.Iron, iron),
+            new UnitCost(ResourceType.Aluminium, aluminium),
+            new UnitCost(ResourceType.Military, mp),
+            new UnitCost(ResourceType.Fuel, fuel),
+        };
+        d.productionSeconds = seconds;
+        d.firepower = firepower;
+        d.firepowerMax = 0f;
+        d.effectiveAgainstClasses = GroundTargetClass.None;
+        d.firepowerVsOther = 0f;
+        d.firepowerVsBase = firepower;
+        d.domain = UnitDomain.Ground;
+        d.engages = UnitDomainMask.Ground;
+        d.effectiveAgainst = MultipurposeEffectiveText;
+        d.armour = armour;
+        d.weaponRangeSC = rangeSC;
+        d.sightRangeSC = sightSC;
+        d.speedSC = speedSC;
+        d.reloadSeconds = reloadSeconds;
+        d.supportRole = UnitSupportRole.None;
+        d.groupSize = piecesPerGroup;
+        d.dedicatedGroups = true;
+        d.weaponMount = WeaponMount.RotatingTurret;
     }
 
     /// <summary>Measured part boundaries of one Row 7 model (model-length units), kept apart so the probe and the Spec share them.</summary>
@@ -695,6 +790,90 @@ public static class TankModelBuilder
                 GroundTargetClass.HeavyTank | GroundTargetClass.SuperHeavyTank | GroundTargetClass.FortifiedVehicle,
                 "Heavy tanks, super-heavy tanks and fortified ground vehicles"),
         },
+        // ---- Row 8 "Special" (2026-12-08). One fused Tripo mesh each; boundaries measured from height-coloured top / side
+        // projections (model-length units). World length capped so no vehicle is wider than the 35(t) (0.302): Ammunition
+        // Support Tank 0.49 (width / length 0.615), M4 Sherman 0.55 (0.546), the others 0.6. The source folder "APC" is the
+        // Conquest Truck (its name everywhere in the game).
+        // Support vehicles (NoWeapon): hull + running gear only, no turret, gun or muzzle.
+        new Spec
+        {
+            Folder = "Conquest Truck", FbxUuid = "a4cf727c-d3ab-47a8-bbeb-b5b9bef37413", TexturePrefix = "APC",
+            AssetName = "Conquest_Truck", DisplayName = "Conquest Truck", UnitClass = "Support Vehicles", UnitId = "conquesttruck",
+            Description = "Dedicated base-conquest vehicle: captures undefended enemy or neutral bases. It has no weapon.", MenuBox = 1,
+            WorldLength = 0.6f, MenuCategory = BaseMenuCategory.Special, FrontAlongAxis = 1, NoWeapon = true, // cab measured at +Z
+            Wheels = 4, RunningGearMinX = 0.12f, RunningGearMaxH = 0.19f,
+            EligibleBaseTypes = SpecialEligibleBaseTypes,
+            ApplySpecification = d => SupportVehicle(d, UnitSupportRole.BaseConquest, 150000, 100000, 90f, 10, 100f, 7f, 1.5f, 25,
+                0, string.Empty, 1, "Captures undefended enemy or neutral bases"),
+        },
+        new Spec
+        {
+            Folder = "Ammunition Support Tank", FbxUuid = "cd442eb9-e28d-4da8-ac8b-f8c932a0a3ce", TexturePrefix = "Ammunition_Support_Tank",
+            AssetName = "Ammunition_Support_Tank", DisplayName = "Ammunition Support Tank", UnitClass = "Support Vehicles", UnitId = "ammosupporttank",
+            Description = "General ammunition resupply vehicle: carries supply loads for the artillery and heavy vehicles that use ammunition. It has no weapon.",
+            MenuBox = 2, WorldLength = 0.49f, MenuCategory = BaseMenuCategory.Special, FrontAlongAxis = 1, NoWeapon = true,
+            RunningGearMinX = 0.22f, RunningGearMaxH = 0.2f,
+            EligibleBaseTypes = SpecialEligibleBaseTypes,
+            ApplySpecification = d => SupportVehicle(d, UnitSupportRole.AmmunitionSupply, 950000, 450000, 420f, 12, 90f, 6f, 2f, 45,
+                40, "supply loads", 5, "Resupplies artillery and heavy vehicles that use ammunition"),
+        },
+        new Spec
+        {
+            Folder = "Karl Ammunition Tank", FbxUuid = "166b256d-7e45-4a09-a564-083b4c818445", TexturePrefix = "karl_ammunition_tank",
+            AssetName = "Karl_Ammunition_Tank", DisplayName = "Karl Ammunition Tank", UnitClass = "Support Vehicles", UnitId = "karlammotank",
+            Description = "Dedicated Karl-Gerät ammunition carrier: refilled at any base you own, it supplies only the Karl-Gerät. It has no weapon.",
+            MenuBox = 3, WorldLength = 0.6f, MenuCategory = BaseMenuCategory.Special, FrontAlongAxis = 1, NoWeapon = true,
+            RunningGearMinX = 0.15f, RunningGearMaxH = 0.15f,
+            EligibleBaseTypes = SpecialEligibleBaseTypes,
+            ApplySpecification = d => SupportVehicle(d, UnitSupportRole.KarlAmmunitionSupply, 1800000, 1000000, 600f, 20, 150f, 5f, 1.5f, 75,
+                4, "Karl shells", 2, "Supplies Karl shells to the Karl-Gerät only (refilled at any base you own)"),
+        },
+        // Multipurpose tanks: rotating turrets. M3 Lee: the ROUND 37 mm turret on top is the rotating turret (the 75 mm
+        // sponson gun stays in the hull); M4 Sherman: barrel measured at -X (its model length axis is X).
+        new Spec
+        {
+            Folder = "M3 Lee", FbxUuid = "e6b8eba4-952a-4a17-8918-547b9955069b", TexturePrefix = "M3_Lee",
+            AssetName = "M3_Lee", DisplayName = "M3 Lee", UnitClass = "Multipurpose Tanks", UnitId = "m3lee",
+            Description = "American medium tank: a multipurpose tank with equal damage against every valid target.", MenuBox = 4, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Special, FrontAlongAxis = 1,
+            TurretRadius = 0.15f, TurretCentreF = -0.145f, TurretBottomH = 0.40f, TurretHalfWidth = 0.15f,
+            GunRearF = 0.0f, GunHalfWidth = 0.03f, GunMinH = 0.43f, RunningGearMinX = 0.17f, RunningGearMaxH = 0.20f,
+            EligibleBaseTypes = SpecialEligibleBaseTypes,
+            ApplySpecification = d => MultipurposeTank(d, 1500000, 550000, 300f, 35, 550f, 120f, 9f, 10f, 1.5f, 45, 2f, 12),
+        },
+        new Spec
+        {
+            Folder = "Panzer IV", FbxUuid = "25e49b98-4e93-4e1e-9abe-e39cc547c26d", TexturePrefix = "Panzer_IV",
+            AssetName = "Panzer_IV", DisplayName = "Panzer IV", UnitClass = "Multipurpose Tanks", UnitId = "panzer4",
+            Description = "German medium tank: a multipurpose tank with equal damage against every valid target.", MenuBox = 5, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Special, FrontAlongAxis = 1,
+            TurretBottomH = 0.272f, TurretRearF = -0.37f, TurretFrontF = 0.05f, TurretBustleRearF = -0.37f, TurretBustleMinH = 0.272f, TurretHalfWidth = 0.17f,
+            GunRearF = 0.03f, GunHalfWidth = 0.05f, GunMinH = 0.285f, RunningGearMinX = 0.16f, RunningGearMaxH = 0.21f,
+            EligibleBaseTypes = SpecialEligibleBaseTypes,
+            ApplySpecification = d => MultipurposeTank(d, 2200000, 850000, 420f, 50, 750f, 180f, 10f, 11f, 2f, 55, 2.5f, 10),
+        },
+        new Spec
+        {
+            Folder = "M4 Sherman", FbxUuid = "3a814f84-0009-4aab-9b87-94b0aa6d8f0e", TexturePrefix = "M4_Sherman",
+            AssetName = "M4_Sherman", DisplayName = "M4 Sherman", UnitClass = "Multipurpose Tanks", UnitId = "m4sherman",
+            Description = "American medium tank: a versatile multipurpose tank with equal damage against every valid target.", MenuBox = 6,
+            WorldLength = 0.55f, MenuCategory = BaseMenuCategory.Special, FrontAlongAxis = -1,
+            TurretBottomH = 0.325f, TurretRearF = -0.255f, TurretFrontF = 0.14f, TurretBustleRearF = -0.255f, TurretBustleMinH = 0.325f, TurretHalfWidth = 0.21f,
+            GunRearF = 0.10f, GunHalfWidth = 0.045f, GunMinH = 0.34f, RunningGearMinX = 0.17f, RunningGearMaxH = 0.20f,
+            EligibleBaseTypes = SpecialEligibleBaseTypes,
+            ApplySpecification = d => MultipurposeTank(d, 2800000, 1100000, 540f, 65, 950f, 230f, 10f, 11f, 1.5f, 60, 2.5f, 8),
+        },
+        new Spec
+        {
+            Folder = "Comet", FbxUuid = "db742f29-5692-4d98-801c-8a2411c419e4", TexturePrefix = "Comet",
+            AssetName = "Comet", DisplayName = "Comet", UnitClass = "Multipurpose Tanks", UnitId = "comet",
+            Description = "British cruiser tank: an advanced multipurpose tank with equal damage against every valid target.", MenuBox = 7, WorldLength = 0.6f,
+            MenuCategory = BaseMenuCategory.Special, FrontAlongAxis = 1,
+            TurretBottomH = 0.245f, TurretRearF = -0.335f, TurretFrontF = 0.04f, TurretBustleRearF = -0.335f, TurretBustleMinH = 0.245f, TurretHalfWidth = 0.155f,
+            GunRearF = 0.03f, GunHalfWidth = 0.035f, GunMinH = 0.255f, RunningGearMinX = 0.16f, RunningGearMaxH = 0.17f,
+            EligibleBaseTypes = SpecialEligibleBaseTypes,
+            ApplySpecification = d => MultipurposeTank(d, 4200000, 1700000, 780f, 90, 1300f, 310f, 12f, 13f, 1f, 70, 3f, 6),
+        },
     };
 
     public static Spec Find(string unitId) => Array.Find(Units, u => u.UnitId == unitId);
@@ -846,6 +1025,21 @@ public static class TankModelBuilder
         }
     }
 
+    /// <summary>Builds only Row 8 "Special". Batch: -executeMethod TankModelBuilder.BuildSpecialBatch</summary>
+    public static void BuildSpecialBatch()
+    {
+        try
+        {
+            BuildRow(BaseMenuCategory.Special, true);
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
     /// <summary>Builds only Row 6 "Artillery". Batch: -executeMethod TankModelBuilder.BuildArtilleryBatch</summary>
     public static void BuildArtilleryBatch()
     {
@@ -905,7 +1099,7 @@ public static class TankModelBuilder
     {
         ConfigureImports(spec);
         Material material = BuildMaterial(spec);
-        Material ringMaterial = spec.FixedGun ? null : BuildRingMaterial(spec); // no turret: no turret ring
+        Material ringMaterial = spec.FixedGun || spec.NoWeapon ? null : BuildRingMaterial(spec); // no turret: no turret ring
         UnitDefinition definition = BuildDefinition(spec);
         GameObject prefab = BuildPrefab(spec, material, ringMaterial, selection, tracer, out string report);
         definition.prefab = prefab;
@@ -1071,9 +1265,10 @@ public static class TankModelBuilder
             }
 
             // Pivots (vehicle frame, model units relative to the ground centre). A fixed gun has no turret part.
-            Bounds turretBounds = spec.FixedGun ? new Bounds() : PartBounds(v, tris, parts, Part.Turret, frame);
-            Bounds gunBounds = PartBounds(v, tris, parts, Part.Gun, frame);
-            Bounds barrelTip = TipBounds(v, tris, parts, frame, gunBounds.max.z - 0.03f);
+            // A support vehicle (NoWeapon) has neither turret nor gun: no pivots to measure.
+            Bounds turretBounds = spec.FixedGun || spec.NoWeapon ? new Bounds() : PartBounds(v, tris, parts, Part.Turret, frame);
+            Bounds gunBounds = spec.NoWeapon ? new Bounds() : PartBounds(v, tris, parts, Part.Gun, frame);
+            Bounds barrelTip = spec.NoWeapon ? new Bounds() : TipBounds(v, tris, parts, frame, gunBounds.max.z - 0.03f);
             Vector3 turretPivot = spec.TurretRadius > 0f
                 ? new Vector3(0f, spec.TurretBottomH, spec.TurretCentreF) // the measured turret ring centre
                 : new Vector3(turretBounds.center.x, spec.TurretBottomH, turretBounds.center.z);
@@ -1086,9 +1281,9 @@ public static class TankModelBuilder
             string n0 = spec.AssetName;
             Mesh hullMesh = Extract(n0 + "_Hull", v, nr, tg, uv, tris, parts, Part.Hull, frame, Vector3.zero);
             Mesh gearMesh = Extract(n0 + "_RunningGear", v, nr, tg, uv, tris, parts, Part.RunningGear, frame, Vector3.zero);
-            Mesh turretMesh = spec.FixedGun ? null : Extract(n0 + "_Turret", v, nr, tg, uv, tris, parts, Part.Turret, frame, turretPivot);
-            Mesh gunMesh = Extract(n0 + "_Gun", v, nr, tg, uv, tris, parts, Part.Gun, frame, gunPivot);
-            Mesh ringMesh = spec.FixedGun ? null
+            Mesh turretMesh = spec.FixedGun || spec.NoWeapon ? null : Extract(n0 + "_Turret", v, nr, tg, uv, tris, parts, Part.Turret, frame, turretPivot);
+            Mesh gunMesh = spec.NoWeapon ? null : Extract(n0 + "_Gun", v, nr, tg, uv, tris, parts, Part.Gun, frame, gunPivot);
+            Mesh ringMesh = spec.FixedGun || spec.NoWeapon ? null
                 : spec.RectangularTurretDeck
                 ? RectPlate(n0 + "_TurretRing", spec.DeckHalfWidth, spec.DeckRearF - turretPivot.z, spec.DeckFrontF - turretPivot.z)
                 : spec.TurretRadius > 0f
@@ -1097,7 +1292,7 @@ public static class TankModelBuilder
             hullMesh = SaveMesh(spec, hullMesh);
             gearMesh = SaveMesh(spec, gearMesh);
             if (turretMesh != null) turretMesh = SaveMesh(spec, turretMesh);
-            gunMesh = SaveMesh(spec, gunMesh);
+            if (gunMesh != null) gunMesh = SaveMesh(spec, gunMesh);
             if (ringMesh != null) ringMesh = SaveMesh(spec, ringMesh);
             var wheelMeshes = new List<Mesh>();
             for (int w = 0; w < wheelShells.Count; w++)
@@ -1126,8 +1321,12 @@ public static class TankModelBuilder
                     wheelRadii[w] = ws.Radius * scale;
                     halfTrack += Mathf.Abs(ws.Centre.x) * scale / wheelShells.Count;
                 }
-                Transform turret = null, gun;
-                if (spec.FixedGun)
+                Transform turret = null, gun = null, muzzleT = null;
+                if (spec.NoWeapon)
+                {
+                    // Support vehicle: no weapon, no turret, no muzzle. Nothing rotates to aim.
+                }
+                else if (spec.FixedGun)
                 {
                     // Casemate: the gun is mounted in the hull (no turret, no ring). The whole vehicle aims.
                     gun = MeshChild(hull, "Gun", gunPivot, gunMesh, material);
@@ -1139,7 +1338,7 @@ public static class TankModelBuilder
                     gun = MeshChild(turret, "Gun", gunPivot - turretPivot, gunMesh, material);
                 }
 
-                Transform muzzleT = Child(gun, "Muzzle", muzzle - gunPivot);
+                if (gun != null) muzzleT = Child(gun, "Muzzle", muzzle - gunPivot);
 
                 Bounds all = PartBounds(v, tris, null, Part.Hull, frame);
                 var box = root.AddComponent<BoxCollider>();
@@ -1157,7 +1356,8 @@ public static class TankModelBuilder
                 var weapon = root.AddComponent<UnitWeapon>();
                 var health = root.AddComponent<UnitHealth>();
                 var animator = root.AddComponent<VehicleAnimator>();
-                if (spec.FixedGun) aimer.BindFixed(gun, muzzleT);
+                if (spec.NoWeapon) aimer.Bind(null, null, null);
+                else if (spec.FixedGun) aimer.BindFixed(gun, muzzleT);
                 else aimer.Bind(turret, gun, muzzleT);
                 if (wheelShells.Count == 0) halfTrack = spec.RunningGearMinX * scale;
                 animator.Bind(hull, gear, gun, wheelTs, wheelRadii, halfTrack, wheelShells.Count == 0);
@@ -1188,7 +1388,8 @@ public static class TankModelBuilder
                 report =
                     $"Model length {frame.length:0.###} model units, forward {frame.forward}, scale {scale:0.###} (world length {spec.WorldLength}).\n" +
                     $"Triangles hull {counts[0]}, running gear {counts[1]}, turret {counts[2]}, gun {counts[3]}, wheels {counts[4]} in {wheelShells.Count} wheels.\n" +
-                    (spec.FixedGun ? "Fixed casemate gun (no turret). " : $"Turret pivot {turretPivot}, ") + $"gun pivot {gunPivot}, muzzle {muzzle} (model-length units).\n" +
+                    (spec.NoWeapon ? "Support vehicle: no weapon (no turret, gun or muzzle).\n"
+                        : (spec.FixedGun ? "Fixed casemate gun (no turret). " : $"Turret pivot {turretPivot}, ") + $"gun pivot {gunPivot}, muzzle {muzzle} (model-length units).\n") +
                     $"Bounds {all.size * scale} world.";
                 return saved;
             }
@@ -1206,6 +1407,7 @@ public static class TankModelBuilder
     private static Part Classify(Spec u, float x, float h, float f)
     {
         float ax = Mathf.Abs(x);
+        if (u.NoWeapon) return ax > u.RunningGearMinX && h < u.RunningGearMaxH ? Part.RunningGear : Part.Hull; // hull + running gear only
         if (h > u.GunMinH && f > u.GunRearF && ax < u.GunHalfWidth) return Part.Gun;
         if (u.FixedGun) { } // no turret part
         else if (u.TurretRadius > 0f)
@@ -1456,6 +1658,7 @@ public static class TankModelBuilder
         def.ammunitionUnit = string.Empty;
         def.effectiveAgainstClasses = GroundTargetClass.None;
         def.firepowerVsOther = 0f;
+        def.supportRole = UnitSupportRole.None;
         spec.ApplySpecification(def);
         def.halfLength = spec.WorldLength * 0.5f;
         def.footprintRadius = 0.34f;

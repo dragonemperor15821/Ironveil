@@ -507,7 +507,8 @@ namespace Ironveil.Units.Tests
         {
             BaseController b = NewBase("Tank");
             var rows = new List<KeyValuePair<string, string>>();
-            foreach (UnitDefinition d in UnitCatalog.Load().units.Where(u => u.menuCategory != BaseMenuCategory.Artillery))
+            // Earlier rows only: Row 8 "Special" (later; its carriers hold ammunition, its tanks show "Ground · Base") is covered by Row8SpecialTests.
+            foreach (UnitDefinition d in UnitCatalog.Load().units.Where(u => u.menuCategory != BaseMenuCategory.Artillery && u.menuCategory != BaseMenuCategory.Special))
             {
                 Assert.AreEqual(0, d.ammunitionCapacity, d.displayName);
                 Assert.AreEqual(string.Empty, d.AmmunitionText, d.displayName);

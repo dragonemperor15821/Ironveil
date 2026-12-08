@@ -180,6 +180,13 @@ public sealed class BaseMenuBootstrap : MonoBehaviour
                 }
             }
         }
+
+        // Row 8 "Special" (added last, so every existing option keeps its component order): Refill Ammunition, the box
+        // after the seven Row 8 troops (ammunition for the Ammunition Support Tank / Karl Ammunition Tank).
+        if (GetComponent<BaseMenuAmmunitionRefillOption>() == null)
+        {
+            gameObject.AddComponent<BaseMenuAmmunitionRefillOption>();
+        }
     }
 
     private void Start()

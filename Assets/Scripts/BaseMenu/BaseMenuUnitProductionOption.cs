@@ -663,14 +663,38 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
     /// <summary>Ammunition row value of an artillery piece without an ammunition limit.</summary>
     public const string UnlimitedAmmunitionText = "Unlimited";
 
+    /// <summary>Row 8 support vehicles: the "Effective against" row is replaced by their dedicated function.</summary>
+    public const string FunctionLabel = "Function";
+
+    /// <summary>Row 8 cards end with the pieces per group.</summary>
+    public const string PiecesPerGroupLabel = "Pieces per group";
+
+    /// <summary>Damage row of a Row 8 support vehicle.</summary>
+    public const string NoWeaponDamageText = "None (no weapon)";
+
+    /// <summary>Weapon range row of a Row 8 support vehicle (weapon range 0, as specified).</summary>
+    public const string NoWeaponRangeText = "0 (no weapon)";
+
+    /// <summary>Hover note of a Row 8 support vehicle (instead of the holds-fire note).</summary>
+    public const string SupportVehicleNote = "Support vehicle: no weapon. It never attacks troops, buildings or bases.";
+
+    /// <summary>
+    /// Row 8 "Special" cards (user specification 2026-12-08): the eight shared rows (a support vehicle shows its Function
+    /// instead of "Effective against", and no damage), then weapon range, sight range, speed, reload (combat tanks only:
+    /// "where applicable"), the ammunition a carrier holds, and the pieces per group.
+    /// </summary>
+    public static bool ShowsSpecialCard(UnitDefinition def) => def != null && def.menuCategory == BaseMenuCategory.Special;
+
     /// <summary>
     /// "350–180": damage against the effective target – against the less effective ones; a per-shot firepower range (Row 5)
     /// shows its minimum–maximum ("1,800–2,500"); "UNRESOLVED" without a confirmed value. Pure.
     /// </summary>
     public static string DamageText(UnitDefinition def)
     {
-        // Row 6 artillery: both supplied firepowers, labelled (ground and base are different weapons' roles).
-        if (def != null && def.menuCategory == BaseMenuCategory.Artillery &&
+        // Row 8 support vehicles have no weapon at all: never a misleading "0" damage figure.
+        if (def != null && def.IsSupportVehicle) return NoWeaponDamageText;
+        // Row 6 artillery and the Row 8 multipurpose tanks: both supplied firepowers, labelled ("Ground 550 · Base 550").
+        if (def != null && (def.menuCategory == BaseMenuCategory.Artillery || def.menuCategory == BaseMenuCategory.Special) &&
             def.IsResolved(UnitSpecField.FirepowerVsTroops) && def.IsResolved(UnitSpecField.FirepowerVsBase))
             return $"Ground {ResourceHudFormat.Amount((long)Mathf.Round(def.firepower))} · Base {ResourceHudFormat.Amount((long)Mathf.Round(def.firepowerVsBase))}";
         if (def != null && def.HasFirepowerRange && def.IsResolved(UnitSpecField.FirepowerVsTroops) && (def.engages & UnitDomainMask.Ground) != 0)
@@ -701,11 +725,23 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[2], CostValue(def, res, ResourceType.Aluminium)));
         rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[3],
             Spec(def, UnitSpecField.ProductionTime, FlakBuildOptionConfig.FormatDuration(Mathf.RoundToInt(def.productionSeconds)))));
-        rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[4], EffectiveAgainstText(def)));
+        rowBuffer.Add(new KeyValuePair<string, string>(def.IsSupportVehicle ? FunctionLabel : CardStatLabels[4], EffectiveAgainstText(def)));
         rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[5], DamageText(def)));
         rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[6], Spec(def, UnitSpecField.Armour, def.armour.ToString("0.##"))));
         rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[7],
             def.IsResolved(UnitSpecField.Costs) ? $"{ResourceHudFormat.Amount(def.CostOf(ResourceType.Fuel))} / {ResourceHudFormat.Amount(Balance(res, ResourceType.Fuel))}" : "UNRESOLVED"));
+        if (ShowsSpecialCard(def))
+        {
+            rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[0],
+                def.IsSupportVehicle ? NoWeaponRangeText : Spec(def, UnitSpecField.WeaponRange, def.weaponRangeSC.ToString("0.#"))));
+            rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[1], Spec(def, UnitSpecField.SightRange, def.sightRangeSC.ToString("0.#"))));
+            rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[2], Spec(def, UnitSpecField.Speed, def.speedSC.ToString("0.0#"))));
+            if (!def.IsSupportVehicle)
+                rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[3], Spec(def, UnitSpecField.Reload, def.reloadSeconds.ToString("0.##") + " s")));
+            if (def.IsAmmunitionCarrier) rowBuffer.Add(new KeyValuePair<string, string>(AmmunitionLabel, def.AmmunitionText));
+            rowBuffer.Add(new KeyValuePair<string, string>(PiecesPerGroupLabel, Spec(def, UnitSpecField.GroupSize, def.groupSize.ToString())));
+            return;
+        }
         if (!ShowsHeavyCardExtras(def)) return;
         rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[0], Spec(def, UnitSpecField.WeaponRange, def.weaponRangeSC.ToString("0.#"))));
         rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[1], Spec(def, UnitSpecField.SightRange, def.sightRangeSC.ToString("0.#"))));
@@ -743,6 +779,7 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
             q.status == UnitProductionResult.InvalidBase || q.status == UnitProductionResult.StorageInsufficient ||
             IsPending(q.status))
             content.description += "\n" + StatusText(q);
+        else if (def.IsSupportVehicle) content.description += "\n" + SupportVehicleNote;
         else if (!def.CanFire) content.description += "\n" + HoldsFireNote;
 
         AppendCardStats(def, res, rowBuffer);

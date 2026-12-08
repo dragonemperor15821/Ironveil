@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Panzer IV
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: panzer4
+  displayName: Panzer IV
+  era: WW2
+  branch: Ground Troops
+  unitClass: Multipurpose Tanks
+  description: 'German medium tank: a multipurpose tank with equal damage against every valid target.'
+  artwork: {fileID: 21300000, guid: bf6adb13839ae3049817e702c93e5705, type: 3}
+  prefab: {fileID: 1955206302619560238, guid: 3ebb7a76e09852c4ba55c4f9bef97688, type: 3}
+  menuCategory: 5
+  menuBox: 5
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 2200000
+  - resource: 2
+    amount: 850000
+  - resource: 5
+    amount: 50
+  - resource: 3
+    amount: 55
+  productionSeconds: 420
+  firepower: 750
+  firepowerMax: 0
+  effectiveAgainstClasses: 0
+  firepowerVsOther: 0
+  firepowerVsBase: 750
+  armour: 180
+  weaponRangeSC: 10
+  sightRangeSC: 11
+  reloadSeconds: 2.5
+  weaponMount: 0
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 1
+  firepowerVsHelicopters: 0
+  firepowerVsAircraft: 0
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: All targets (equal damage)
+  ammunitionCapacity: 0
+  ammunitionUnit: 
+  supportRole: 0
+  groupSize: 10
+  dedicatedGroups: 1
+  speedSC: 2
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0

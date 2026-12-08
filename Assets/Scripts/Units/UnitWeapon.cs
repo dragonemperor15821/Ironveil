@@ -114,6 +114,16 @@ public sealed class UnitWeapon : MonoBehaviour
         if (reloadTimer > 0f) reloadTimer = Mathf.Max(0f, reloadTimer - dt);
         UpdateTracer(dt);
 
+        // Row 8 support vehicles (and any definition engaging nothing): no weapon, so no target scan, no aim, no fire.
+        // Every earlier troop engages at least one domain, so this never applies to them.
+        if (!definition.EngagesAnything)
+        {
+            target = null;
+            forcedTarget = null;
+            aimer.ClearAim();
+            return;
+        }
+
         if (forcedTarget != null && !IsHostileLive(forcedTarget)) forcedTarget = null;
         scanTimer -= dt;
         if (scanTimer <= 0f)

@@ -87,6 +87,23 @@ public enum GroundTargetClass
     FortifiedVehicle = 1 << 5,
 }
 
+/// <summary>
+/// Dedicated non-combat function of a support vehicle (Row 8 "Special", 2026-12-08). None = an ordinary troop (every
+/// earlier unit and the Row 8 multipurpose tanks). A support vehicle has NO weapon: its definition engages nothing, so
+/// it never acquires a target, fires, deals damage or accepts an attack order; its function runs in
+/// <see cref="SupportVehicleSystem"/>, independently of combat. Values are serialized; append only.
+/// </summary>
+public enum UnitSupportRole
+{
+    None = 0,
+    /// <summary>Conquest Truck: captures undefended enemy or neutral bases (BaseController capture).</summary>
+    BaseConquest = 1,
+    /// <summary>Ammunition Support Tank: carries supply loads and transfers them to units that use ammunition.</summary>
+    AmmunitionSupply = 2,
+    /// <summary>Karl Ammunition Tank: refilled at any player-owned base; transfers Karl shells only to the Karl-Gerät.</summary>
+    KarlAmmunitionSupply = 3,
+}
+
 /// <summary>Set of target domains a weapon engages (or a unit is effective against).</summary>
 [Flags]
 public enum UnitDomainMask
@@ -194,11 +211,16 @@ public sealed class UnitDefinition : ScriptableObject
 
     [Header("Ammunition (Row 6 artillery)")]
     [Tooltip("Ammunition capacity as SPECIFIED (Karl-Gerät 3 shells, Katyusha 8 salvos, ...). 0 = the unit has no " +
-             "ammunition limit (every earlier troop). Recorded and shown on the card only: operational consumption and " +
-             "replenishment are not designed yet (Row 6 Phase 2), so nothing reads this in combat.")]
+             "ammunition limit (every earlier troop). It is the limit of the runtime count (UnitAmmunition); combat does not " +
+             "consume ammunition yet, so firing never reads it. Row 8 carriers replenish only after a consumption.")]
     [Min(0)] public int ammunitionCapacity;
-    [Tooltip("Unit of the ammunition capacity as specified: \"shells\" or \"salvos\".")]
+    [Tooltip("Unit of the ammunition capacity as specified: \"shells\" or \"salvos\" (Row 8 carriers: \"supply loads\", \"Karl shells\").")]
     public string ammunitionUnit = string.Empty;
+
+    [Header("Support role (Row 8 special vehicles)")]
+    [Tooltip("Dedicated non-combat function. None for every combat troop. A support vehicle has no weapon (engages " +
+             "nothing, firepower 0); for an ammunition carrier the ammunition capacity above is what it CARRIES.")]
+    public UnitSupportRole supportRole = UnitSupportRole.None;
 
     [Header("Groups")]
     [Tooltip("Troops of this type per group. 0 while GroupSize is unresolved: the global UnitGroupSettings capacity applies.")]
@@ -288,6 +310,15 @@ public sealed class UnitDefinition : ScriptableObject
     public string AmmunitionText => ammunitionCapacity > 0
         ? (string.IsNullOrWhiteSpace(ammunitionUnit) ? ammunitionCapacity.ToString() : $"{ammunitionCapacity} {ammunitionUnit}")
         : string.Empty;
+
+    /// <summary>True for a Row 8 support vehicle (Conquest Truck, ammunition carriers): no weapon, a dedicated function.</summary>
+    public bool IsSupportVehicle => supportRole != UnitSupportRole.None;
+
+    /// <summary>True for an ammunition carrier (its <see cref="ammunitionCapacity"/> is the load it carries and transfers).</summary>
+    public bool IsAmmunitionCarrier => supportRole == UnitSupportRole.AmmunitionSupply || supportRole == UnitSupportRole.KarlAmmunitionSupply;
+
+    /// <summary>True when the unit itself fires ammunition with a finite capacity (a possible resupply receiver; never a carrier).</summary>
+    public bool UsesLimitedAmmunition => ammunitionCapacity > 0 && !IsSupportVehicle;
 
     /// <summary>True when the gun is fixed in the hull and the whole vehicle turns to aim.</summary>
     public bool HasFixedGun => weaponMount == WeaponMount.FixedCasemate;
@@ -453,7 +484,15 @@ public sealed class UnitDefinition : ScriptableObject
         else if (IsResolved(UnitSpecField.Costs) && (costs == null || costs.Count == 0)) error = "no production costs";
         else if (!IsResolved(UnitSpecField.Costs) && costs != null && costs.Count > 0) error = "costs are unresolved but listed";
         else if (IsResolved(UnitSpecField.Armour) && armour <= 0f) error = "armour must be positive";
-        else if (IsResolved(UnitSpecField.Reload) && reloadSeconds <= 0f) error = "reload must be positive";
+        else if (IsSupportVehicle && engages != UnitDomainMask.None) error = "a support vehicle has no weapon (it must engage nothing)";
+        else if (IsSupportVehicle && (firepower != 0f || firepowerMax != 0f || firepowerVsOther != 0f || firepowerVsBase != 0f ||
+                                      firepowerVsHelicopters != 0f || firepowerVsAircraft != 0f || reloadSeconds != 0f ||
+                                      effectiveAgainstClasses != GroundTargetClass.None))
+            error = "a support vehicle has no weapon (every firepower and the reload must be 0)";
+        else if (IsAmmunitionCarrier && ammunitionCapacity <= 0) error = "an ammunition carrier needs a positive ammunition capacity";
+        else if (supportRole == UnitSupportRole.BaseConquest && ammunitionCapacity != 0) error = "the conquest vehicle carries no ammunition";
+        // A support vehicle has no weapon, so no reload applies to it (its reload is 0, never a placeholder).
+        else if (IsResolved(UnitSpecField.Reload) && reloadSeconds <= 0f && !IsSupportVehicle) error = "reload must be positive";
         else if (!IsResolved(UnitSpecField.Reload) && reloadSeconds != 0f) error = "reload is unresolved but has a value";
         else if (IsResolved(UnitSpecField.GroupSize) && groupSize <= 0) error = "group size must be positive";
         else if (!IsResolved(UnitSpecField.GroupSize) && groupSize != 0) error = "group size is unresolved but has a value";
