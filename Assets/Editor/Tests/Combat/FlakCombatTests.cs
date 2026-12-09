@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 namespace Ironveil.Combat.Tests
 {
     /// <summary>
-    /// Combat Phase 1 (2026-12-09), edit mode: Flak HP (official L1/L2/L3 values, L4 unresolved), independent damage and
+    /// Combat Phase 1 (2026-12-09), edit mode: Flak HP (official L1..L4 values, corrected 2026-12-09), independent damage and
     /// destruction, the base combat state for any Flak count, NPC enemy-base conversion on a generated map root, enemy-base
     /// concealment, and ground troops attacking Flaks with their EXISTING firepower vs base, reload and range.
     /// </summary>
@@ -102,15 +102,19 @@ namespace Ironveil.Combat.Tests
         // ------------------------------------------------------------------ HP specification
 
         [Test]
-        public void FlakHitPoints_OfficialValues_L1_L2_L3_AndL4Unresolved()
+        public void FlakHitPoints_OfficialValues_AllFourLevels()
         {
+            Assert.AreEqual(4, FlakUpgradeRules.MaxLevel, "four Flak levels");
             Assert.IsTrue(FlakHitPoints.TryGetMaxHitPoints(1, out float l1));
             Assert.IsTrue(FlakHitPoints.TryGetMaxHitPoints(2, out float l2));
             Assert.IsTrue(FlakHitPoints.TryGetMaxHitPoints(3, out float l3));
+            Assert.IsTrue(FlakHitPoints.TryGetMaxHitPoints(4, out float l4));
             Assert.AreEqual(2_500_000f, l1);
-            Assert.AreEqual(3_750_000f, l2);
-            Assert.AreEqual(5_276_250f, l3);
-            Assert.IsFalse(FlakHitPoints.TryGetMaxHitPoints(4, out _), "L4 has no specified HP: unresolved, never a placeholder");
+            Assert.AreEqual(3_200_000f, l2);
+            Assert.AreEqual(4_200_000f, l3);
+            Assert.AreEqual(5_276_250f, l4, "the Howitzer benchmark belongs to the maximum level, L4");
+            for (int level = FlakUpgradeRules.MinLevel; level <= FlakUpgradeRules.MaxLevel; level++)
+                Assert.IsTrue(FlakHitPoints.IsResolved(level), $"every valid level has HP (L{level})");
             Assert.IsFalse(FlakHitPoints.TryGetMaxHitPoints(0, out _));
             Assert.IsFalse(FlakHitPoints.TryGetMaxHitPoints(5, out _));
         }
@@ -139,10 +143,10 @@ namespace Ironveil.Combat.Tests
             BaseController b = NewBase("Tank"); // player-owned
             BaseFlakDefence d = BaseConstruction.GetDefence(b);
             BaseCombatState s = BaseCombatState.For(b);
-            s.Flaks[0].TakeDamage(1000f, null);
-            float[] expected = { 0f, 2_500_000f, 3_750_000f, 5_276_250f };
-            for (int level = 2; level <= 3; level++)
+            float[] expected = { 0f, 2_500_000f, 3_200_000f, 4_200_000f, 5_276_250f };
+            for (int level = 2; level <= 4; level++)
             {
+                s.Flaks[0].TakeDamage(1000f, null); // damaged before the upgrade: the new Flak still starts full
                 Assert.IsTrue(d.ReplaceAllFlaks(flakDef, level, out int replaced, out string e), e);
                 Assert.AreEqual(2, replaced);
                 Assert.AreEqual(level, d.FlakLevel);
@@ -154,14 +158,50 @@ namespace Ironveil.Combat.Tests
                     Assert.AreEqual(expected[level], f.CurrentHitPoints, $"L{level}: the new Flak starts full");
                 }
             }
+        }
 
-            Assert.IsTrue(d.ReplaceAllFlaks(flakDef, 4, out _, out string e4), e4);
-            foreach (FlakHealth f in s.Flaks)
-            {
-                Assert.IsFalse(f.IsResolved, "L4 HP unresolved");
-                Assert.IsFalse(f.CanBeAttacked, "an unresolved Flak is never a target");
-                Assert.AreEqual(0f, f.TakeDamage(5000f, null), "and takes no damage");
-            }
+        [Test]
+        public void L4Flak_TakesDamage_IsDestroyedExactlyAtZero_Independently()
+        {
+            BaseController b = MapBase(Vector3.zero, out _);
+            Assert.IsTrue(EnemyBaseSetup.MakeEnemyBase(b, "ENEMY_PLAYER_4", new EnemyBaseFlakProfile(2, 4), out string e), e);
+            BaseCombatState s = BaseCombatState.For(b);
+            FlakHealth a = s.Flaks[0], other = s.Flaks[1];
+            Assert.IsTrue(s.Flaks.All(f => f.Level == 4 && f.IsResolved && f.CanBeAttacked && f.MaxHitPoints == 5_276_250f && f.CurrentHitPoints == 5_276_250f));
+            Assert.AreEqual(10_552_500f, s.RemainingFlakHitPoints);
+            Assert.AreEqual(1000f, a.TakeDamage(1000f, null));
+            Assert.AreEqual(5_275_250f, a.CurrentHitPoints);
+            Assert.AreEqual(5_276_250f, other.CurrentHitPoints, "independent HP");
+            LeaveHp(a, 1f);
+            Assert.IsFalse(a.IsDestroyed);
+            Assert.AreEqual(1f, a.TakeDamage(500f, null));
+            Assert.IsTrue(a.IsDestroyed, "destroyed exactly at zero");
+            Assert.IsFalse(a.CanBeAttacked);
+            Assert.AreEqual(0f, a.TakeDamage(500f, null));
+            Assert.IsTrue(s.IsDefended, "the other L4 Flak still defends");
+            LeaveHp(other, 0f);
+            Assert.IsTrue(s.IsEligibleForCapture);
+        }
+
+        [Test]
+        public void L4Flak_IsTargetedAndDestroyedByTroopFire()
+        {
+            BaseController b = MapBase(Vector3.zero, out _);
+            Assert.IsTrue(EnemyBaseSetup.MakeEnemyBase(b, "ENEMY_PLAYER_4", new EnemyBaseFlakProfile(2, 4), out string e), e);
+            BaseCombatState s = BaseCombatState.For(b);
+            FlakHealth near = s.Flaks[0];
+            GroundUnit p4 = Spawn(panzer4, BaseController.PlayerOwnerId, Outside(s, near, 6f));
+            var hits = new List<float>();
+            p4.Weapon.FiredAtFlak += (w, f, applied) => { Assert.AreSame(near, f); hits.Add(applied); };
+            Run(6f);
+            Assert.AreSame(near, p4.Weapon.FlakTarget, "an L4 Flak is a valid target");
+            Assert.Greater(hits.Count, 0);
+            Assert.IsTrue(hits.All(h => h == 750f), "the troop's own firepower vs base");
+            Assert.AreEqual(5_276_250f - 750f * hits.Count, near.CurrentHitPoints, 0.01f);
+            LeaveHp(near, 1500f); // two more shots: real troop fire destroys it
+            for (float t = 0f; t < 30f && !near.IsDestroyed; t += Dt) UnitSystemDriver.Tick(Dt);
+            Assert.IsTrue(near.IsDestroyed, "destroyed by troop fire");
+            Assert.AreEqual(5_276_250f, s.Flaks[1].CurrentHitPoints, "the other L4 Flak is untouched");
         }
 
         // ------------------------------------------------------------------ damage and destruction
@@ -275,7 +315,7 @@ namespace Ironveil.Combat.Tests
             Assert.AreEqual(BaseAffiliation.EnemyPlayer, BaseAffiliations.Of(b), "a future enemy player's base");
             BaseCombatState s = BaseCombatState.For(b);
             Assert.AreEqual(3, s.TotalFlaks);
-            Assert.IsTrue(s.Flaks.All(f => f.Level == 2 && f.MaxHitPoints == 3_750_000f && f.CurrentHitPoints == 3_750_000f));
+            Assert.IsTrue(s.Flaks.All(f => f.Level == 2 && f.MaxHitPoints == 3_200_000f && f.CurrentHitPoints == 3_200_000f));
         }
 
         [Test]

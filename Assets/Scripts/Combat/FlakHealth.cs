@@ -11,7 +11,7 @@ using UnityEngine;
 ///   - The Flak is destroyed exactly when its HP reaches zero. A destroyed Flak takes no further damage, is no longer a
 ///     target (CanBeAttacked false) and is shown as a darkened, tilted wreck. It stays in its slot: the planned
 ///     position, the base's constructed count and the base's combat state still know it (destroyed, not demolished).
-///   - A Flak whose level has no specified HP (L4) is UNRESOLVED: it cannot take damage and is never a target.
+///   - A Flak whose level has no specified HP (outside L1..L4) is UNRESOLVED: it cannot take damage and is never a target.
 ///
 /// Created on demand by <see cref="For"/> (BaseCombatState binds every Flak of its base). Concealment
 /// (EnemyBaseConcealment) only changes rendering: a hidden Flak keeps its HP and can still be attacked.
