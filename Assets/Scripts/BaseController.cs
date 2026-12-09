@@ -8,6 +8,11 @@ public class BaseController : MonoBehaviour
     public const string PlayerOwnerId = "PLAYER";
     /// <summary>Owner ID every base starts with.</summary>
     public const string NeutralOwnerId = "NEUTRAL";
+    /// <summary>
+    /// Combat Phase 1 (2026-12-09): owner ID of the game-generated NPC enemy bases (not another human or AI player).
+    /// Hostile to the player under UnitCombatRules (it is neither NEUTRAL nor allied). See BaseAffiliations.
+    /// </summary>
+    public const string NpcEnemyOwnerId = "NPC_ENEMY";
 
     /// <summary>Raised after SetOwner actually changes the owner: (base, previous owner, new owner).</summary>
     public static event Action<BaseController, string, string> OwnerChanged;
@@ -73,6 +78,20 @@ public class BaseController : MonoBehaviour
         ownerId = newOwnerId;
         Debug.Log($"{baseName} is now controlled by {ownerId}.");
         if (previous != newOwnerId) Raise(OwnerChanged, this, previous, newOwnerId);
+    }
+
+    /// <summary>
+    /// Combat Phase 1: gives a freshly generated, still NEUTRAL map base its starting owner (NPC enemy bases) without the
+    /// per-base console line SetOwner writes (350 bases per generation). Raises OwnerChanged like SetOwner. Refused for
+    /// the Home Base and for any base that already has an owner other than NEUTRAL. True when the owner was assigned.
+    /// </summary>
+    public bool AssignGeneratedOwner(string newOwnerId)
+    {
+        if (string.IsNullOrWhiteSpace(newOwnerId) || ownerId != NeutralOwnerId || IsHomeBase) return false;
+        if (newOwnerId == NeutralOwnerId) return true;
+        ownerId = newOwnerId;
+        Raise(OwnerChanged, this, NeutralOwnerId, newOwnerId);
+        return true;
     }
 
     private void OnDestroy()

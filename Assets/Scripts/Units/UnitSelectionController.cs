@@ -296,7 +296,7 @@ public sealed class UnitSelectionController : MonoBehaviour
 
     // ------------------------------------------------------------------ orders
 
-    /// <summary>Right click: attack a hostile unit under the cursor, otherwise move to the ground point. True when an order was given.</summary>
+    /// <summary>Right click: attack a hostile unit under the cursor, else a hostile base's Flaks, otherwise move to the ground point. True when an order was given.</summary>
     public bool HandleSecondaryClick(Camera cam, Vector2 screen)
     {
         Prune();
@@ -310,7 +310,37 @@ public sealed class UnitSelectionController : MonoBehaviour
             return any;
         }
 
+        // Combat Phase 1: a right click on a hostile base (its menu activation region, the same picking as the hover
+        // menu) is an attack order on the base's Flaks for every selected troop that can damage them.
+        BaseCombatState enemyBase = PickHostileBase(cam, screen);
+        if (enemyBase != null && CommandAttackBase(enemyBase)) return true;
+
         return TryGroundPoint(cam, screen, out Vector3 point) && CommandMove(point);
+    }
+
+    /// <summary>
+    /// Attack order on a hostile base: each selected troop able to damage Flaks engages the base's surviving Flaks.
+    /// Troops that cannot (unresolved / zero firepower vs base) are not ordered. True when at least one troop was.
+    /// </summary>
+    public bool CommandAttackBase(BaseCombatState enemyBase)
+    {
+        Prune();
+        if (enemyBase == null || selected.Count == 0) return false;
+        bool any = false;
+        foreach (GroundUnit u in selected)
+            if (u.CommandAttackBase(enemyBase)) { any = true; OrderIssued?.Invoke(u, enemyBase.transform.position); }
+        return any;
+    }
+
+    /// <summary>The combat state of the hostile (to the player) base under a screen position, or null.</summary>
+    public static BaseCombatState PickHostileBase(Camera cam, Vector2 screen)
+    {
+        BaseHoverController hover = BaseHoverController.Instance;
+        if (cam == null || hover == null) return null;
+        BaseInteractionTarget t = hover.Pick(cam.ScreenPointToRay(screen), out _);
+        BaseController b = t != null ? t.GetComponent<BaseController>() : null;
+        if (b == null || !UnitCombatRules.IsHostile(BaseController.PlayerOwnerId, b.OwnerId)) return null;
+        return BaseCombatState.For(b);
     }
 
     /// <summary>

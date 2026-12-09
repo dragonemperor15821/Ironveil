@@ -182,11 +182,33 @@ public sealed class GroundUnit : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Combat Phase 1: attack order on a hostile base - the weapon engages the base's surviving Flaks one after another
+    /// (nearest first), and the unit closes to weapon range of each. False when this troop cannot damage Flaks
+    /// (unresolved / zero firepower vs base) or the base has no attackable Flak.
+    /// </summary>
+    public bool CommandAttackBase(BaseCombatState enemyBase)
+    {
+        if (!IsSelectable || !weapon.SetForcedBase(enemyBase)) return false;
+        GroupMovement.Detach(this);
+        LeaveFormation();
+        chaseCooldown = 0f;
+        if (weapon.FlakTarget != null) ChaseToward(weapon.FlakTarget.transform.position, weapon.FlakWeaponRange);
+        return true;
+    }
+
     /// <summary>Called by the weapon for a forced target: drive toward it while out of range, stop once in range.</summary>
     internal void ChaseForWeapon(GroundUnit enemy, float range)
     {
         if (enemy == null || State != UnitState.Ready) return;
-        Vector3 d = enemy.transform.position - transform.position;
+        ChaseToward(enemy.transform.position, range);
+    }
+
+    /// <summary>Drive toward <paramref name="targetPosition"/> while farther than weapon range, stop once in range.</summary>
+    internal void ChaseToward(Vector3 targetPosition, float range)
+    {
+        if (State != UnitState.Ready) return;
+        Vector3 d = targetPosition - transform.position;
         d.y = 0f;
         if (d.magnitude <= range * 0.95f)
         {
@@ -196,7 +218,7 @@ public sealed class GroundUnit : MonoBehaviour
 
         if (chaseCooldown > 0f && mover.IsMoving) return;
         chaseCooldown = 1f; // re-plan at most once a second
-        mover.MoveTo(enemy.transform.position - d.normalized * (range * 0.8f));
+        mover.MoveTo(targetPosition - d.normalized * (range * 0.8f));
     }
 
     // ------------------------------------------------------------------ selection

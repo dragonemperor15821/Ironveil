@@ -38,9 +38,17 @@ using UnityEngine;
 /// both are fixed per shot (no roll). Every piece still picks and tracks its own target with its own turret.
 /// Anti-Rail / Anti-Boat (2026-12-09): the Rail (trains) and Naval (ships, boats) domains use the same gate. A specialist
 /// engages ONLY its domain, so scanning, keeping a target, attack orders (SetForcedTarget) and firing all refuse every
-/// other category; there is no fallback damage. Buildings and bases are not units, so no weapon can ever target them.
+/// other category; there is no fallback damage.
 /// The reload timer belongs to each weapon, counts down every step and is set only by a shot: moving, turning,
 /// changing or losing targets never resets it.
+///
+/// Combat Phase 1 (2026-12-09): a base's FLAKS are targets too (FlakHealth, through BaseCombatState). Only a troop with
+/// a resolved positive "firepower vs base" (UnitCombatRules.CanAttackBases) engages them, dealing exactly that value per
+/// shot with its own reload, weapon range (no multiplier), aim tolerance and muzzle - the same firing path as against
+/// units. Hostility is the Flak's BASE owner's. Units come first: a Flak is acquired only when no hostile unit is in
+/// reach. An attack order on a base (SetForcedBase) makes the unit close to weapon range of the base's nearest surviving
+/// Flak and, when that Flak is destroyed, move on to the next surviving one; the order ends when none is left. A
+/// destroyed Flak (or one whose HP is unresolved) is never a target. Concealment does not matter: a hidden Flak is real.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class UnitWeapon : MonoBehaviour
@@ -62,9 +70,20 @@ public sealed class UnitWeapon : MonoBehaviour
     private LineRenderer tracer;
     private float tracerTimer;
     private System.Random damageRng;
+    private FlakHealth flakTarget;
+    private BaseCombatState forcedBase;
 
     /// <summary>Raised for every shot: (weapon, target, damage applied).</summary>
     public event Action<UnitWeapon, GroundUnit, float> Fired;
+    /// <summary>Raised for every shot at a Flak: (weapon, Flak, damage applied).</summary>
+    public event Action<UnitWeapon, FlakHealth, float> FiredAtFlak;
+
+    /// <summary>The Flak currently engaged (null while a unit is the target or nothing is).</summary>
+    public FlakHealth FlakTarget => flakTarget;
+    /// <summary>The base of an attack order on a base, or null.</summary>
+    public BaseCombatState ForcedBase => forcedBase;
+    /// <summary>True when this troop can damage Flaks at all (resolved firepower vs base, confirmed reload).</summary>
+    public bool CanAttackFlaks => UnitCombatRules.CanAttackBases(definition);
 
     public GroundUnit Target => target;
     public GroundUnit ForcedTarget => forcedTarget;
@@ -91,6 +110,8 @@ public sealed class UnitWeapon : MonoBehaviour
         reloadTimer = 0f;
         target = null;
         forcedTarget = null;
+        flakTarget = null;
+        forcedBase = null;
         // Per-unit damage stream (firepower ranges only): reproducible for a given serial, independent between units.
         damageRng = new System.Random(unchecked((owner != null ? owner.Serial : 0) * 486187739 + 17));
     }
@@ -104,10 +125,33 @@ public sealed class UnitWeapon : MonoBehaviour
         if (!IsHostileLive(enemy) || !Engages(enemy)) return false;
         forcedTarget = enemy;
         target = enemy;
+        forcedBase = null;
+        flakTarget = null;
         return true;
     }
 
-    public void ClearForcedTarget() => forcedTarget = null;
+    /// <summary>
+    /// Attack order on a hostile base: engage its nearest surviving Flak, closing to weapon range, then each next
+    /// surviving Flak until none is left. False when this troop cannot damage Flaks or the base has no attackable Flak.
+    /// </summary>
+    public bool SetForcedBase(BaseCombatState enemyBase)
+    {
+        if (unit == null || enemyBase == null || enemyBase.Controller == null || !CanAttackFlaks) return false;
+        if (!UnitCombatRules.IsHostile(unit.OwnerId, enemyBase.Controller.OwnerId)) return false;
+        FlakHealth first = enemyBase.NearestAttackableFlak(transform.position);
+        if (first == null) return false;
+        forcedBase = enemyBase;
+        forcedTarget = null;
+        target = null;
+        flakTarget = first;
+        return true;
+    }
+
+    public void ClearForcedTarget()
+    {
+        forcedTarget = null;
+        forcedBase = null;
+    }
 
     public void Tick(float deltaSeconds)
     {
@@ -128,6 +172,7 @@ public sealed class UnitWeapon : MonoBehaviour
         }
 
         if (forcedTarget != null && !IsHostileLive(forcedTarget)) forcedTarget = null;
+        if (forcedBase != null && !ForcedBaseStillValid()) forcedBase = null;
         scanTimer -= dt;
         if (scanTimer <= 0f)
         {
@@ -137,6 +182,19 @@ public sealed class UnitWeapon : MonoBehaviour
         }
 
         if (target != null && !StillValid(target)) target = null;
+        if (flakTarget != null && !FlakStillValid(flakTarget))
+        {
+            // A destroyed Flak is dropped at once; an attack order moves on to the base's next surviving Flak.
+            flakTarget = forcedBase != null ? forcedBase.NearestAttackableFlak(transform.position) : null;
+            if (flakTarget == null) forcedBase = null;
+        }
+
+        if (target == null && flakTarget != null)
+        {
+            TickFlak(flakTarget);
+            return;
+        }
+
         if (target == null)
         {
             aimer.ClearAim();
@@ -169,7 +227,17 @@ public sealed class UnitWeapon : MonoBehaviour
         if (forcedTarget != null)
         {
             target = forcedTarget;
+            flakTarget = null;
             unit.ChaseForWeapon(forcedTarget, WeaponRangeAgainst(forcedTarget));
+            return;
+        }
+
+        if (forcedBase != null)
+        {
+            target = null;
+            if (flakTarget == null || !FlakStillValid(flakTarget)) flakTarget = forcedBase.NearestAttackableFlak(transform.position);
+            if (flakTarget != null) unit.ChaseToward(flakTarget.transform.position, FlakWeaponRange);
+            else forcedBase = null;
             return;
         }
 
@@ -189,6 +257,83 @@ public sealed class UnitWeapon : MonoBehaviour
         }
 
         scanBuffer.Clear();
+        if (target != null) { flakTarget = null; return; } // units first
+        if (flakTarget != null && FlakStillValid(flakTarget)) return;
+        flakTarget = AcquireFlak();
+    }
+
+    // ------------------------------------------------------------------ Flak targets (Combat Phase 1)
+
+    /// <summary>Firing range against a Flak: the base weapon range (no multiplier).</summary>
+    public float FlakWeaponRange => definition != null ? definition.WeaponRangeUnityAgainst(UnitDomain.Ground) : 0f;
+
+    /// <summary>Auto-acquisition range for Flaks: the sight range.</summary>
+    public float FlakAcquisitionRange => definition != null ? definition.SightRangeUnity : 0f;
+
+    public bool InWeaponRange(FlakHealth f) => f != null && FlatDistanceTo(f.transform.position) <= FlakWeaponRange;
+
+    private bool IsHostileFlak(FlakHealth f) =>
+        f != null && f.CanBeAttacked && UnitCombatRules.IsHostile(unit.OwnerId, f.OwnerId);
+
+    private bool FlakStillValid(FlakHealth f) =>
+        CanAttackFlaks && IsHostileFlak(f) &&
+        ((forcedBase != null && forcedBase.Owns(f)) || FlatDistanceTo(f.transform.position) <= FlakAcquisitionRange);
+
+    private bool ForcedBaseStillValid() =>
+        forcedBase != null && forcedBase.Controller != null && CanAttackFlaks &&
+        UnitCombatRules.IsHostile(unit.OwnerId, forcedBase.Controller.OwnerId);
+
+    /// <summary>The nearest hostile attackable Flak within sight range, or null (none for a troop that cannot damage Flaks).</summary>
+    private FlakHealth AcquireFlak()
+    {
+        if (!CanAttackFlaks) return null;
+        float range = FlakAcquisitionRange;
+        Vector3 p = transform.position;
+        FlakHealth best = null;
+        float bestD = float.MaxValue;
+        IReadOnlyList<BaseCombatState> bases = BaseCombatState.All;
+        for (int b = 0; b < bases.Count; b++)
+        {
+            BaseCombatState s = bases[b];
+            if (s == null || s.Controller == null || !UnitCombatRules.IsHostile(unit.OwnerId, s.Controller.OwnerId)) continue;
+            if (BaseCombatState.FlatDistance(p, s.transform.position) > range + s.FlakRadius) continue; // whole base out of reach
+            IReadOnlyList<FlakHealth> flaks = s.Flaks;
+            for (int i = 0; i < flaks.Count; i++)
+            {
+                FlakHealth f = flaks[i];
+                if (f == null || !f.CanBeAttacked) continue;
+                float d = FlatDistanceTo(f.transform.position);
+                if (d <= range && d < bestD) { bestD = d; best = f; }
+            }
+        }
+
+        return best;
+    }
+
+    private void TickFlak(FlakHealth flak)
+    {
+        aimer.AimAt(flak.AimPoint);
+        if (!definition.CanFire || !CanAttackFlaks || !InWeaponRange(flak) || !aimer.IsAimed(definition.aimToleranceDegrees)) return;
+        if (reloadTimer <= 0f) FireAtFlak(flak);
+    }
+
+    private void FireAtFlak(FlakHealth flak)
+    {
+        reloadTimer = definition.reloadSeconds;
+        ShotsFired++;
+        Vector3 from = aimer.MuzzlePosition;
+        RecordShot(from);
+        ShowTracer(from, flak.AimPoint);
+        LastShotFirepower = UnitCombatRules.DamagePerHit(UnitCombatRules.FirepowerAgainstBase(definition));
+        float applied = flak.TakeDamage(LastShotFirepower, unit);
+        FiredAtFlak?.Invoke(this, flak, applied);
+    }
+
+    private float FlatDistanceTo(Vector3 b)
+    {
+        Vector3 a = transform.position;
+        float dx = a.x - b.x, dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
     }
 
     private bool StillValid(GroundUnit u) =>

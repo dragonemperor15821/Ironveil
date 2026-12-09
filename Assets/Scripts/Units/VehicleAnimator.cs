@@ -134,9 +134,9 @@ public sealed class VehicleAnimator : MonoBehaviour
     public void Configure(UnitWeapon unitWeapon)
     {
         CaptureRest();
-        if (weapon != null) weapon.Fired -= OnFired;
+        if (weapon != null) { weapon.Fired -= OnFired; weapon.FiredAtFlak -= OnFiredAtFlak; }
         weapon = unitWeapon;
-        if (weapon != null) weapon.Fired += OnFired;
+        if (weapon != null) { weapon.Fired += OnFired; weapon.FiredAtFlak += OnFiredAtFlak; }
         hullRenderer = hull != null ? hull.GetComponent<Renderer>() : null;
         hasLast = false;
         pitch = pitchVelocity = roll = rollVelocity = 0f;
@@ -146,7 +146,7 @@ public sealed class VehicleAnimator : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (weapon != null) weapon.Fired -= OnFired;
+        if (weapon != null) { weapon.Fired -= OnFired; weapon.FiredAtFlak -= OnFiredAtFlak; }
     }
 
     private void CaptureRest()
@@ -173,6 +173,8 @@ public sealed class VehicleAnimator : MonoBehaviour
             wheelSide[i] = wheels[i] != null && transform.InverseTransformPoint(wheels[i].position).x >= 0f ? 1f : -1f;
         }
     }
+
+    private void OnFiredAtFlak(UnitWeapon w, FlakHealth flak, float damage) => OnFired(w, null, damage); // same recoil
 
     private void OnFired(UnitWeapon w, GroundUnit target, float damage)
     {

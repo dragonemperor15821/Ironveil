@@ -3,7 +3,7 @@
 ///
 /// Hostility (user decision 2026-12-03): a unit engages only UNITS of a different owner that is neither NEUTRAL nor
 /// allied. Alliances use the existing seam (RepairCraneService.Alliances, IAllianceRelations): while it is null no
-/// owner is allied with another. Bases are not targets yet.
+/// owner is allied with another. A base's Flaks are hostile when the BASE's owner is (Combat Phase 1).
 ///
 /// Damage: armour is the unit's hit points, so a hit subtracts the attacker's full firepower (no reduction).
 /// </summary>
@@ -32,6 +32,18 @@ public static class UnitCombatRules
         if (!(max > min) || rng == null) return min;
         return min + (float)rng.NextDouble() * (max - min);
     }
+
+    /// <summary>
+    /// Combat Phase 1 (2026-12-09): damage of one shot against a base's Flak = the troop's EXISTING "firepower vs base"
+    /// (UnitDefinition.firepowerVsBase), fixed per shot (no Row 5 roll, no Row 7 effective split: those are ground-troop
+    /// rules). 0 - the troop never damages Flaks - when the value is unresolved, zero (Anti-Rail / Anti-Boat specialists,
+    /// anti-air troops) or the unit is a support vehicle. No value is invented or multiplied here.
+    /// </summary>
+    public static float FirepowerAgainstBase(UnitDefinition d) =>
+        d != null && !d.IsSupportVehicle && d.IsResolved(UnitSpecField.FirepowerVsBase) && d.firepowerVsBase > 0f ? d.firepowerVsBase : 0f;
+
+    /// <summary>True when the troop can attack Flaks: a resolved positive firepower vs base and a confirmed reload (CanFire).</summary>
+    public static bool CanAttackBases(UnitDefinition d) => FirepowerAgainstBase(d) > 0f && d.CanFire;
 
     /// <summary>SC units to Unity units, with the same provisional factor as the Flak ranges.</summary>
     public static float ScToUnity(float sc) => sc * FlakRangeTable.ProvisionalScToUnity;

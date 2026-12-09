@@ -136,10 +136,14 @@ namespace Ironveil.Units.Tests
         {
             Quaternion start = unit.transform.rotation;
             Vector3 pos = unit.transform.position;
-            int shots = unit.Weapon.ShotsFired;
+            // Combat Phase 1: only shots at THIS target count. The World Explorer's NPC enemy bases are hostile, and the
+            // one next to the Home Base can be in a fresh troop's sight, so a shot at its Flak may come first.
+            int shotsAtTarget = 0;
+            System.Action<UnitWeapon, GroundUnit, float> onFired = (w, v, a) => { if (v == target) shotsAtTarget++; };
+            unit.Weapon.Fired += onFired;
             float maxTurn = 0f, maxRate = 0f, prevYaw = unit.transform.eulerAngles.y;
             float end = Time.realtimeSinceStartup + realLimit;
-            while (unit.Weapon.ShotsFired == shots)
+            while (shotsAtTarget == 0)
             {
                 if (Time.realtimeSinceStartup > end) Assert.Fail(phase + ": no aligned shot");
                 yield return null;
@@ -151,6 +155,7 @@ namespace Ironveil.Units.Tests
                 if (Time.frameCount % 4 == 0) Capture(phase, unit.transform.position, 6f);
             }
 
+            unit.Weapon.Fired -= onFired;
             Assert.LessOrEqual(HullError(unit, target), unit.Definition.aimToleranceDegrees + 0.5f, phase + ": fired once its whole body was aligned");
             Assert.LessOrEqual(maxRate, unit.Definition.hullTurnDegreesPerSecond * 1.01f + 1f, phase + ": turned at the hull rate (never snapped)");
             Assert.Less(Vector3.Distance(pos, unit.transform.position), 0.01f, phase + ": aiming never moved the vehicle");
