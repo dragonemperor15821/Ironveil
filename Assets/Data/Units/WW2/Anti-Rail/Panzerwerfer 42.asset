@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Panzerwerfer 42
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: panzerwerfer42
+  displayName: Panzerwerfer 42
+  era: WW2
+  branch: Ground Troops
+  unitClass: Anti-Rail
+  description: 'German half-track with the ten-tube 15 cm Nebelwerfer launcher: a long-range Anti-Rail vehicle that attacks trains only.'
+  artwork: {fileID: 21300000, guid: b23d5de5c4cb67842b469418609714b7, type: 3}
+  prefab: {fileID: 5166030320309525559, guid: 2aa05ab1a5bf01a499908149dc7b88dc, type: 3}
+  menuCategory: 1
+  menuBox: 5
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 3800000
+  - resource: 2
+    amount: 1500000
+  - resource: 5
+    amount: 85
+  - resource: 3
+    amount: 75
+  productionSeconds: 780
+  firepower: 0
+  firepowerMax: 0
+  effectiveAgainstClasses: 0
+  firepowerVsOther: 0
+  firepowerVsBase: 0
+  armour: 125
+  weaponRangeSC: 20
+  sightRangeSC: 12
+  reloadSeconds: 3
+  weaponMount: 0
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 8
+  firepowerVsHelicopters: 0
+  firepowerVsAircraft: 0
+  firepowerVsRail: 550
+  firepowerVsNaval: 0
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Railway vehicles (trains) ONLY
+  ammunitionCapacity: 0
+  ammunitionUnit: 
+  supportRole: 0
+  groupSize: 6
+  dedicatedGroups: 1
+  speedSC: 1.2
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0

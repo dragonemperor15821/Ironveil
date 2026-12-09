@@ -856,9 +856,10 @@ namespace Ironveil.Units.Tests
             BaseController b = NewBase("Tank");
             var rows = new List<KeyValuePair<string, string>>();
             List<UnitDefinition> catalog = UnitCatalog.Load().units;
-            Assert.AreEqual(29, catalog.Count, "22 earlier troops + 7 Row 8 (no duplicates)");
+            Assert.AreEqual(33, catalog.Count, "22 earlier troops + 7 Row 8 + 4 Row 4 Anti-Rail / Anti-Boat (2026-12-09; no duplicates)");
             Assert.AreEqual(catalog.Count, catalog.Select(u => u.unitId).Distinct().Count());
-            foreach (UnitDefinition d in catalog.Where(u => u.menuCategory != BaseMenuCategory.Special))
+            // The Row 4 Anti-Rail / Anti-Boat vehicles have their own full card (RailNavalTroopsTests).
+            foreach (UnitDefinition d in catalog.Where(u => u.menuCategory != BaseMenuCategory.Special && !u.IsRailOrNavalSpecialist))
             {
                 string n = d.displayName;
                 Assert.AreEqual(UnitSupportRole.None, d.supportRole, n);

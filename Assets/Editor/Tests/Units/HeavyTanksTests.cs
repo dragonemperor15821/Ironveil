@@ -791,8 +791,9 @@ namespace Ironveil.Units.Tests
         [Test]
         public void EarlierTroops_KeepFixedFirepower_TurretMount_AndExactShotDamage()
         {
-            // The rows built before Row 5 (Light, Medium); Row 6 artillery is fixed-gun by design.
-            foreach (UnitDefinition d in UnitCatalog.Load().units.Where(u => u.menuCategory == BaseMenuCategory.Light || u.menuCategory == BaseMenuCategory.Medium))
+            // The rows built before Row 5 (Light, Medium); Row 6 artillery is fixed-gun by design. The Row 4 Anti-Rail /
+            // Anti-Boat specialists (2026-12-09, M40 fixed gun) are checked in RailNavalTroopsTests.
+            foreach (UnitDefinition d in UnitCatalog.Load().units.Where(u => (u.menuCategory == BaseMenuCategory.Light || u.menuCategory == BaseMenuCategory.Medium) && !u.IsRailOrNavalSpecialist))
             {
                 Assert.AreEqual(0f, d.firepowerMax, d.displayName + ": no firepower range");
                 Assert.IsFalse(d.HasFirepowerRange, d.displayName);

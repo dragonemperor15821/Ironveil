@@ -104,7 +104,9 @@ namespace Ironveil.Units.Tests
         {
             UnitCatalog catalog = UnitCatalog.Load();
             Assert.IsTrue(catalog.Validate(out string error), error);
-            List<UnitDefinition> row4 = catalog.units.Where(u => u.menuCategory == BaseMenuCategory.Medium).OrderBy(u => u.menuBox).ToList();
+            // Row 4 also holds the Anti-Rail / Anti-Boat vehicles in Boxes 4-7 (2026-12-09, RailNavalTroopsTests): the
+            // anti-air three keep Boxes 1-3.
+            List<UnitDefinition> row4 = catalog.units.Where(u => u.menuCategory == BaseMenuCategory.Medium && u.unitClass == "Medium Anti-Air").OrderBy(u => u.menuBox).ToList();
             CollectionAssert.AreEqual(new[] { "Wirbelwind", "Ostwind", "Type 98 AA Tank" }, row4.Select(u => u.displayName).ToArray());
             CollectionAssert.AreEqual(new[] { 1, 2, 3 }, row4.Select(u => u.menuBox).ToArray());
             var layout = new BaseMenuGridLayout();
@@ -533,7 +535,8 @@ namespace Ironveil.Units.Tests
             string[] hidden = { "Group size", "Group capacity", "Speed", "Sight", "Range", "Reload", "Firepower", "Pieces" };
             var rows = new List<KeyValuePair<string, string>>();
             int checkedUnits = 0;
-            foreach (UnitDefinition d in catalog.units.Where(u => u.menuCategory == BaseMenuCategory.Light || u.menuCategory == BaseMenuCategory.Medium))
+            // The Row 4 Anti-Rail / Anti-Boat specialists (2026-12-09) have their own full card (RailNavalTroopsTests).
+            foreach (UnitDefinition d in catalog.units.Where(u => (u.menuCategory == BaseMenuCategory.Light || u.menuCategory == BaseMenuCategory.Medium) && !u.IsRailOrNavalSpecialist))
             {
                 UnitProductionQuote q = UnitProductionRules.Evaluate(b, d, resources);
                 BaseMenuInfoPanel.Content c = BaseMenuUnitProductionOption.BuildContent(d, q, resources, "Base", "B1", null, rows);

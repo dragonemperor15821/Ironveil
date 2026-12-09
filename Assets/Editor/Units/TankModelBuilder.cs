@@ -41,6 +41,10 @@ using Object = UnityEngine.Object;
 /// Tank, Karl Ammunition Tank) with NO weapon (Spec.NoWeapon: hull and running gear only, no turret, gun or muzzle) and
 /// four multipurpose tanks (M3 Lee, Panzer IV, M4 Sherman, Comet) with rotating turrets and one firepower for every
 /// target. Build them alone with -executeMethod TankModelBuilder.BuildSpecialBatch.
+/// Row 4 additions (2026-12-09): the Anti-Rail (Sd.Kfz. 234/4 PaKwagen, Panzerwerfer 42) and Anti-Boat (LVT(A)-4, M40 Gun
+/// Motor Carriage) vehicles in Row 4 Boxes 4-7. Their weapons engage ONLY trains (UnitDomain.Rail) or ONLY naval vessels
+/// (UnitDomain.Naval). The first three have a rotating weapon mount; the M40 is a FIXED gun (the whole vehicle aims). Build
+/// them alone with -executeMethod TankModelBuilder.BuildRailNavalBatch (BuildMediumBatch would also rebuild the anti-air row).
 /// Menu: IRONVEIL / Units / Build Row 3 Troops. Batch: -executeMethod TankModelBuilder.BuildBatch
 /// </summary>
 public static class TankModelBuilder
@@ -110,6 +114,14 @@ public static class TankModelBuilder
         /// to aim and no shot can leave the vehicle.
         /// </summary>
         public bool NoWeapon;
+        /// <summary>
+        /// Front limit of the gun part (model-length units; 9 = none, every earlier unit). The Panzerwerfer 42's launcher is
+        /// as high as the cab antenna in front of it: the limit keeps the antenna in the hull.
+        /// </summary>
+        public float GunFrontF = 9f;
+        /// <summary>File-safe stem of the prefab / artwork files when the display name is not one ("Sd.Kfz. 234/4"); null = DisplayName.</summary>
+        public string FileName;
+        public string FileStem => string.IsNullOrEmpty(FileName) ? DisplayName : FileName;
 
         public string ModelDir => "Assets/TripoModels/" + Folder;
         public string FbxPath => $"{ModelDir}/tripo_convert_{FbxUuid}.fbx";
@@ -117,8 +129,8 @@ public static class TankModelBuilder
         public string MaterialPath => $"{ModelDir}/Materials/{AssetName}.mat";
         public string RingMaterialPath => $"{ModelDir}/Materials/{AssetName}_TurretRing.mat";
         public string MeshDir => ModelDir + "/Meshes";
-        public string PrefabPath => $"Assets/Prefabs/Units/WW2/{UnitClass}/{DisplayName}.prefab";
-        public string ArtworkPath => $"Assets/IRONVEIL/UI/Troops/{UnitClass}/{DisplayName}.png";
+        public string PrefabPath => $"Assets/Prefabs/Units/WW2/{UnitClass}/{FileStem}.prefab";
+        public string ArtworkPath => $"Assets/IRONVEIL/UI/Troops/{UnitClass}/{FileStem}.png";
         public string DefinitionPath => $"Assets/Data/Units/WW2/{UnitClass}/{AssetName.Replace('_', ' ')}.asset";
         public string Texture(string kind) => $"{TextureDir}/{TexturePrefix}_{kind}";
     }
@@ -435,6 +447,62 @@ public static class TankModelBuilder
         d.groupSize = piecesPerGroup;
         d.dedicatedGroups = true;
         d.weaponMount = WeaponMount.RotatingTurret;
+    }
+
+    /// <summary>Base types for the Row 4 Anti-Rail / Anti-Boat vehicles: no decision was supplied (2026-12-09); they follow the
+    /// established troop rule used by every row since the 35(t) (every base type except the Heli types). Reported for confirmation.</summary>
+    public static readonly TroopBaseType[] RailNavalEligibleBaseTypes = PanzerEligibleBaseTypes;
+
+    /// <summary>Unit ids of the Row 4 Anti-Rail / Anti-Boat vehicles (the only units BuildRailNavalBatch builds).</summary>
+    public static readonly string[] RailNavalUnitIds = { "sdkfz234pak", "panzerwerfer42", "lvta4", "m40gmc" };
+
+    /// <summary>Card text of the Anti-Rail vehicles.</summary>
+    public const string AntiRailEffectiveText = "Railway vehicles (trains) ONLY";
+
+    /// <summary>Card text of the Anti-Boat vehicles.</summary>
+    public const string AntiBoatEffectiveText = "Naval ships and boats ONLY";
+
+    /// <summary>
+    /// A Row 4 Anti-Rail / Anti-Boat vehicle (user specification 2026-12-09; authoritative, exact): Iron, Aluminium,
+    /// production time, MP and Fuel per piece (extra production costs, the 35(t) rule), firepower vs its ONE target domain
+    /// (trains or naval vessels; one fixed shot per reload), armour, weapon range, sight range, speed, reload and pieces per
+    /// group (DEDICATED groups). STRICT specialisation: the weapon engages only <paramref name="target"/>; every other
+    /// firepower is 0 by specification (no ground troops, aircraft, buildings or bases; no fallback damage), so nothing
+    /// is left unresolved. Turret traverse keeps the definition default (no rate was supplied).
+    /// </summary>
+    private static void RailNavalSpecialist(UnitDefinition d, UnitDomain target, long iron, long aluminium, float seconds, long mp,
+                                            float firepower, float armour, float rangeSC, float sightSC, float speedSC, long fuel,
+                                            float reloadSeconds, int piecesPerGroup, WeaponMount mount)
+    {
+        if (target != UnitDomain.Rail && target != UnitDomain.Naval) throw new ArgumentException("Rail or Naval only", nameof(target));
+        d.unresolvedSpecs = UnitSpecField.None;
+        d.costs = new List<UnitCost>
+        {
+            new UnitCost(ResourceType.Iron, iron),
+            new UnitCost(ResourceType.Aluminium, aluminium),
+            new UnitCost(ResourceType.Military, mp),
+            new UnitCost(ResourceType.Fuel, fuel),
+        };
+        d.productionSeconds = seconds;
+        d.firepower = 0f;
+        d.firepowerMax = 0f;
+        d.firepowerVsBase = 0f;
+        d.effectiveAgainstClasses = GroundTargetClass.None;
+        d.firepowerVsOther = 0f;
+        d.domain = UnitDomain.Ground;
+        d.engages = UnitDefinition.MaskOf(target);
+        d.firepowerVsRail = target == UnitDomain.Rail ? firepower : 0f;
+        d.firepowerVsNaval = target == UnitDomain.Naval ? firepower : 0f;
+        d.effectiveAgainst = target == UnitDomain.Rail ? AntiRailEffectiveText : AntiBoatEffectiveText;
+        d.armour = armour;
+        d.weaponRangeSC = rangeSC;
+        d.sightRangeSC = sightSC;
+        d.speedSC = speedSC;
+        d.reloadSeconds = reloadSeconds;
+        d.supportRole = UnitSupportRole.None;
+        d.groupSize = piecesPerGroup;
+        d.dedicatedGroups = true;
+        d.weaponMount = mount;
     }
 
     /// <summary>Measured part boundaries of one Row 7 model (model-length units), kept apart so the probe and the Spec share them.</summary>
@@ -874,6 +942,63 @@ public static class TankModelBuilder
             EligibleBaseTypes = SpecialEligibleBaseTypes,
             ApplySpecification = d => MultipurposeTank(d, 4200000, 1700000, 780f, 90, 1300f, 310f, 12f, 13f, 1f, 70, 3f, 6),
         },
+        // ---- Row 4 "Medium" Boxes 4-7 (2026-12-09): Anti-Rail / Anti-Boat. One fused Tripo mesh each (no hierarchy, no
+        // turret node, no animation); boundaries measured from height / lateral-coloured side, top and front projections
+        // (model-length units, vehicle frame). World length 0.6: width / length 0.39-0.49, so none is wider than the 35(t).
+        new Spec
+        {
+            // Wheeled 8x8 armoured car; the export's length axis is X and its barrel points to -X. The PaK 40 shield and
+            // pedestal in the open compartment are the rotating weapon mount (the netted stowage box behind it stays hull).
+            Folder = "SdKfz 234-4 PaKwagen", FbxUuid = "84ed81d1-80b0-4188-8e9e-02641954245e", TexturePrefix = "Sd_Kfz__2344_PaKwagen",
+            AssetName = "SdKfz_234-4_PaKwagen", DisplayName = "Sd.Kfz. 234/4 PaKwagen", FileName = "SdKfz 234-4 PaKwagen",
+            UnitClass = "Anti-Rail", UnitId = "sdkfz234pak",
+            Description = "German eight-wheeled armoured car carrying a 75 mm PaK 40: a fast Anti-Rail vehicle that attacks trains only.",
+            MenuBox = 4, WorldLength = 0.6f, MenuCategory = BaseMenuCategory.Medium, FrontAlongAxis = -1, Wheels = 8,
+            TurretBottomH = 0.25f, TurretRearF = -0.08f, TurretFrontF = 0.13f, TurretBustleRearF = -0.08f, TurretBustleMinH = 0.25f, TurretHalfWidth = 0.10f,
+            GunRearF = 0.11f, GunHalfWidth = 0.035f, GunMinH = 0.31f, RunningGearMinX = 0.12f, RunningGearMaxH = 0.19f, // wheels: round shells 0.18 tall
+            EligibleBaseTypes = RailNavalEligibleBaseTypes,
+            ApplySpecification = d => RailNavalSpecialist(d, UnitDomain.Rail, 1800000, 650000, 360f, 50, 1000f, 100f, 10f, 12f, 1.8f, 50, 2.5f, 8,
+                WeaponMount.RotatingTurret),
+        },
+        new Spec
+        {
+            // Half-track (Maultier) with the ten-tube 15 cm launcher over the rear body: the launcher cradle / pedestal is the
+            // rotating mount, the two tube banks are the "gun" (they do not recoil); the cab antenna is kept out (GunFrontF).
+            Folder = "Panzerwerfer 42", FbxUuid = "8ab2bd08-4dd2-4561-9acd-928feeee0b60", TexturePrefix = "Panzerwerfer_42",
+            AssetName = "Panzerwerfer_42", DisplayName = "Panzerwerfer 42", UnitClass = "Anti-Rail", UnitId = "panzerwerfer42",
+            Description = "German half-track with the ten-tube 15 cm Nebelwerfer launcher: a long-range Anti-Rail vehicle that attacks trains only.",
+            MenuBox = 5, WorldLength = 0.6f, MenuCategory = BaseMenuCategory.Medium, FrontAlongAxis = 1, Wheels = 2, RecoilFraction = 0f,
+            TurretBottomH = 0.33f, TurretRearF = -0.47f, TurretFrontF = -0.02f, TurretBustleRearF = -0.47f, TurretBustleMinH = 0.33f, TurretHalfWidth = 0.215f,
+            GunRearF = -0.50f, GunFrontF = 0.02f, GunHalfWidth = 0.215f, GunMinH = 0.405f, RunningGearMinX = 0.135f, RunningGearMaxH = 0.19f, // front wheels 0.18 tall
+            EligibleBaseTypes = RailNavalEligibleBaseTypes,
+            ApplySpecification = d => RailNavalSpecialist(d, UnitDomain.Rail, 3800000, 1500000, 780f, 85, 550f, 125f, 20f, 12f, 1.2f, 75, 3f, 6,
+                WeaponMount.RotatingTurret),
+        },
+        new Spec
+        {
+            // Amphibious tractor with the round open 75 mm howitzer turret (measured ring centre f 0, radius 0.16).
+            Folder = "LVT(A)-4 Amphibious Assault Vehicle", FbxUuid = "c7b562c1-f608-4c8c-8d93-3ba01a2fa36f", TexturePrefix = "LVT(A)-4_Amphibious_Assault_Vehicle",
+            AssetName = "LVT(A)-4_Amphibious_Assault_Vehicle", DisplayName = "LVT(A)-4 Amphibious Assault Vehicle", UnitClass = "Anti-Boat", UnitId = "lvta4",
+            Description = "American amphibious tracked assault vehicle with a 75 mm howitzer turret: an Anti-Boat vehicle that attacks naval ships and boats only.",
+            MenuBox = 6, WorldLength = 0.6f, MenuCategory = BaseMenuCategory.Medium, FrontAlongAxis = 1,
+            TurretRadius = 0.16f, TurretCentreF = 0f, TurretBottomH = 0.31f, TurretHalfWidth = 0.16f,
+            GunRearF = 0.15f, GunHalfWidth = 0.045f, GunMinH = 0.30f, RunningGearMinX = 0.165f, RunningGearMaxH = 0.27f,
+            EligibleBaseTypes = RailNavalEligibleBaseTypes,
+            ApplySpecification = d => RailNavalSpecialist(d, UnitDomain.Naval, 2200000, 850000, 420f, 60, 1000f, 130f, 10f, 11f, 1.5f, 60, 2.5f, 8,
+                WeaponMount.RotatingTurret),
+        },
+        new Spec
+        {
+            // 155 mm gun on the M4 chassis: the artillery-type vehicle, a FIXED gun (the whole vehicle turns to aim).
+            Folder = "M40 Gun Motor Carriage", FbxUuid = "28ba2f8c-b76e-45e2-b8bf-44697f89c4e8", TexturePrefix = "M40_Gun_Motor_Carriage",
+            AssetName = "M40_Gun_Motor_Carriage", DisplayName = "M40 Gun Motor Carriage", UnitClass = "Anti-Boat", UnitId = "m40gmc",
+            Description = "American 155 mm self-propelled gun: the heavy Anti-Boat vehicle, it turns its whole hull to fire on naval ships and boats only.",
+            MenuBox = 7, WorldLength = 0.6f, MenuCategory = BaseMenuCategory.Medium, FrontAlongAxis = 1, FixedGun = true,
+            GunRearF = -0.05f, GunHalfWidth = 0.035f, GunMinH = 0.31f, RunningGearMinX = 0.12f, RunningGearMaxH = 0.16f,
+            EligibleBaseTypes = RailNavalEligibleBaseTypes,
+            ApplySpecification = d => RailNavalSpecialist(d, UnitDomain.Naval, 5500000, 2200000, 1080f, 130, 600f, 180f, 20f, 13f, 0.8f, 100, 3f, 4,
+                WeaponMount.FixedCasemate),
+        },
     };
 
     public static Spec Find(string unitId) => Array.Find(Units, u => u.UnitId == unitId);
@@ -1038,6 +1163,40 @@ public static class TankModelBuilder
             Debug.LogException(e);
             EditorApplication.Exit(1);
         }
+    }
+
+    /// <summary>Builds only the Row 4 Anti-Rail / Anti-Boat vehicles (never the anti-air three). Batch: -executeMethod TankModelBuilder.BuildRailNavalBatch</summary>
+    public static void BuildRailNavalBatch()
+    {
+        try
+        {
+            BuildUnits(RailNavalUnitIds, true);
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    /// <summary>Builds exactly the listed units (by id).</summary>
+    public static void BuildUnits(string[] unitIds, bool renderArtwork)
+    {
+        Material selection = UnlitMaterial(SelectionMaterialPath, new Color(0.35f, 1f, 0.35f, 1f));
+        Material tracer = UnlitMaterial(TracerMaterialPath, new Color(1f, 0.82f, 0.35f, 1f));
+        var report = new System.Text.StringBuilder();
+        foreach (string id in unitIds)
+        {
+            Spec spec = Find(id) ?? throw new InvalidOperationException("No spec for " + id);
+            report.AppendLine(Build(spec, renderArtwork, selection, tracer));
+        }
+
+        BuildSettings();
+        AssetDatabase.SaveAssets();
+        UnitCatalog catalog = AssetDatabase.LoadAssetAtPath<UnitCatalog>(CatalogPath);
+        if (!catalog.Validate(out string catalogError)) throw new InvalidOperationException("Catalog invalid: " + catalogError);
+        Debug.Log("[TankModelBuilder] Built " + string.Join(", ", unitIds) + ".\n" + report);
     }
 
     /// <summary>Builds only Row 6 "Artillery". Batch: -executeMethod TankModelBuilder.BuildArtilleryBatch</summary>
@@ -1408,7 +1567,7 @@ public static class TankModelBuilder
     {
         float ax = Mathf.Abs(x);
         if (u.NoWeapon) return ax > u.RunningGearMinX && h < u.RunningGearMaxH ? Part.RunningGear : Part.Hull; // hull + running gear only
-        if (h > u.GunMinH && f > u.GunRearF && ax < u.GunHalfWidth) return Part.Gun;
+        if (h > u.GunMinH && f > u.GunRearF && f < u.GunFrontF && ax < u.GunHalfWidth) return Part.Gun;
         if (u.FixedGun) { } // no turret part
         else if (u.TurretRadius > 0f)
         {
@@ -1649,6 +1808,8 @@ public static class TankModelBuilder
         def.engages = UnitDomainMask.Ground;
         def.firepowerVsHelicopters = 0f;
         def.firepowerVsAircraft = 0f;
+        def.firepowerVsRail = 0f;
+        def.firepowerVsNaval = 0f;
         def.weaponRangeMultiplierVsHelicopters = 1f;
         def.weaponRangeMultiplierVsAircraft = 1f;
         def.effectiveAgainst = string.Empty;

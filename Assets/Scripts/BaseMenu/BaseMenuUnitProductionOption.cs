@@ -686,6 +686,19 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
     public static bool ShowsSpecialCard(UnitDefinition def) => def != null && def.menuCategory == BaseMenuCategory.Special;
 
     /// <summary>
+    /// True when the card lists the full statistics after the eight shared rows (weapon range, sight range, speed, reload,
+    /// pieces per group): Row 8 "Special", and the Anti-Rail / Anti-Boat vehicles of Row 4 (user specification
+    /// 2026-12-09). The Row 4 anti-air cards keep their eight rows.
+    /// </summary>
+    public static bool ShowsFullStatCard(UnitDefinition def) => ShowsSpecialCard(def) || (def != null && def.IsRailOrNavalSpecialist);
+
+    /// <summary>Damage row prefix of an Anti-Rail vehicle (it damages trains only).</summary>
+    public const string RailDamagePrefix = "Trains";
+
+    /// <summary>Damage row prefix of an Anti-Boat vehicle (it damages naval ships and boats only).</summary>
+    public const string NavalDamagePrefix = "Ships and boats";
+
+    /// <summary>
     /// "350–180": damage against the effective target – against the less effective ones; a per-shot firepower range (Row 5)
     /// shows its minimum–maximum ("1,800–2,500"); "UNRESOLVED" without a confirmed value. Pure.
     /// </summary>
@@ -697,6 +710,14 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         if (def != null && (def.menuCategory == BaseMenuCategory.Artillery || def.menuCategory == BaseMenuCategory.Special) &&
             def.IsResolved(UnitSpecField.FirepowerVsTroops) && def.IsResolved(UnitSpecField.FirepowerVsBase))
             return $"Ground {ResourceHudFormat.Amount((long)Mathf.Round(def.firepower))} · Base {ResourceHudFormat.Amount((long)Mathf.Round(def.firepowerVsBase))}";
+        // Anti-Rail / Anti-Boat: the one target category they can damage, labelled ("Trains 1,000", "Ships and boats 600").
+        if (def != null && def.IsRailOrNavalSpecialist)
+        {
+            var parts = new List<string>(2);
+            if (def.Engages(UnitDomain.Rail)) parts.Add($"{RailDamagePrefix} {ResourceHudFormat.Amount((long)Mathf.Round(def.firepowerVsRail))}");
+            if (def.Engages(UnitDomain.Naval)) parts.Add($"{NavalDamagePrefix} {ResourceHudFormat.Amount((long)Mathf.Round(def.firepowerVsNaval))}");
+            return parts.Count > 0 ? string.Join(" · ", parts) : "UNRESOLVED";
+        }
         if (def != null && def.HasFirepowerRange && def.IsResolved(UnitSpecField.FirepowerVsTroops) && (def.engages & UnitDomainMask.Ground) != 0)
             return $"{ResourceHudFormat.Amount((long)Mathf.Round(def.firepower))}–{ResourceHudFormat.Amount((long)Mathf.Round(def.firepowerMax))}";
         if (def == null || !def.TryGetDamageBounds(out float upper, out float lower)) return "UNRESOLVED";
@@ -730,7 +751,7 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[6], Spec(def, UnitSpecField.Armour, def.armour.ToString("0.##"))));
         rowBuffer.Add(new KeyValuePair<string, string>(CardStatLabels[7],
             def.IsResolved(UnitSpecField.Costs) ? $"{ResourceHudFormat.Amount(def.CostOf(ResourceType.Fuel))} / {ResourceHudFormat.Amount(Balance(res, ResourceType.Fuel))}" : "UNRESOLVED"));
-        if (ShowsSpecialCard(def))
+        if (ShowsFullStatCard(def))
         {
             rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[0],
                 def.IsSupportVehicle ? NoWeaponRangeText : Spec(def, UnitSpecField.WeaponRange, def.weaponRangeSC.ToString("0.#"))));

@@ -41,20 +41,29 @@ public enum UnitSpecField
     FirepowerVsHelicopters = 1 << 10,
     /// <summary>Firepower vs aircraft (anti-air weapons).</summary>
     FirepowerVsAircraft = 1 << 11,
+    /// <summary>Firepower vs railway vehicles / trains (Anti-Rail weapons, 2026-12-09).</summary>
+    FirepowerVsRail = 1 << 12,
+    /// <summary>Firepower vs naval ships and boats (Anti-Boat weapons, 2026-12-09).</summary>
+    FirepowerVsNaval = 1 << 13,
     // All keeps its original meaning (the ten ground fields): assets serialized with it are unchanged.
     All = Costs | ProductionTime | FirepowerVsTroops | FirepowerVsBase | Armour | WeaponRange | SightRange | Speed | Reload | GroupSize,
 }
 
 /// <summary>
-/// What a unit IS as a target: a ground unit, a helicopter or an aircraft. Every existing troop is Ground; the shared
-/// targeting (UnitWeapon) engages a unit only when the attacker's definition engages its domain, so a future helicopter or
-/// aircraft unit becomes a target of the anti-air troops just by its definition's <see cref="UnitDefinition.domain"/>.
+/// What a unit IS as a target: a ground unit, a helicopter, an aircraft, a railway vehicle (train) or a naval vessel
+/// (ship / boat). Every existing troop is Ground; the shared targeting (UnitWeapon) engages a unit only when the attacker's
+/// definition engages its domain, so a future helicopter, aircraft, train or boat unit becomes a target of the matching
+/// specialists just by its definition's <see cref="UnitDefinition.domain"/>. Values are serialized; append only.
+/// Rail and Naval (2026-12-09, Anti-Rail / Anti-Boat vehicles): a Rail target is a train (a railway VEHICLE: railway
+/// infrastructure is terrain, never a unit, so never a target); Naval covers ships and boats alike.
 /// </summary>
 public enum UnitDomain
 {
     Ground = 0,
     Helicopter = 1,
     Aircraft = 2,
+    Rail = 3,
+    Naval = 4,
 }
 
 /// <summary>
@@ -113,6 +122,10 @@ public enum UnitDomainMask
     Helicopter = 1 << 1,
     Aircraft = 1 << 2,
     Air = Helicopter | Aircraft,
+    /// <summary>Railway vehicles (trains).</summary>
+    Rail = 1 << 3,
+    /// <summary>Naval ships and boats.</summary>
+    Naval = 1 << 4,
 }
 
 /// <summary>
@@ -202,6 +215,10 @@ public sealed class UnitDefinition : ScriptableObject
     [Min(0f)] public float firepowerVsHelicopters;
     [Tooltip("Firepower vs aircraft: damage of one firing event on an aircraft (one shot per reload).")]
     [Min(0f)] public float firepowerVsAircraft;
+    [Tooltip("Firepower vs railway vehicles (trains): damage of one firing event on a train (one shot per reload). Anti-Rail weapons.")]
+    [Min(0f)] public float firepowerVsRail;
+    [Tooltip("Firepower vs naval ships and boats: damage of one firing event on a vessel (one shot per reload). Anti-Boat weapons.")]
+    [Min(0f)] public float firepowerVsNaval;
     [Tooltip("Weapon ENGAGEMENT range multiplier against helicopters (Wirbelwind: 2). Never changes the sight range.")]
     [Min(0.01f)] public float weaponRangeMultiplierVsHelicopters = 1f;
     [Tooltip("Weapon ENGAGEMENT range multiplier against aircraft (Type 98 AA Tank: 2). Never changes the sight range.")]
@@ -260,13 +277,28 @@ public sealed class UnitDefinition : ScriptableObject
     /// <summary>The specification field holding the firepower against <paramref name="d"/>.</summary>
     public static UnitSpecField FirepowerField(UnitDomain d) =>
         d == UnitDomain.Helicopter ? UnitSpecField.FirepowerVsHelicopters
-        : d == UnitDomain.Aircraft ? UnitSpecField.FirepowerVsAircraft : UnitSpecField.FirepowerVsTroops;
+        : d == UnitDomain.Aircraft ? UnitSpecField.FirepowerVsAircraft
+        : d == UnitDomain.Rail ? UnitSpecField.FirepowerVsRail
+        : d == UnitDomain.Naval ? UnitSpecField.FirepowerVsNaval : UnitSpecField.FirepowerVsTroops;
+
+    /// <summary>The last <see cref="UnitDomain"/> value (domain loops run 0..LastDomain).</summary>
+    public const UnitDomain LastDomain = UnitDomain.Naval;
+
+    /// <summary>Railway and naval target domains (the Anti-Rail / Anti-Boat specialists).</summary>
+    public const UnitDomainMask RailOrNaval = UnitDomainMask.Rail | UnitDomainMask.Naval;
 
     /// <summary>Damage of one firing event (one shot; one per reload) against a target of domain <paramref name="d"/> (0 when not engaged).</summary>
     public float FirepowerAgainst(UnitDomain d)
     {
         if ((engages & MaskOf(d)) == 0 || !IsResolved(FirepowerField(d))) return 0f;
-        return d == UnitDomain.Helicopter ? firepowerVsHelicopters : d == UnitDomain.Aircraft ? firepowerVsAircraft : firepower;
+        switch (d)
+        {
+            case UnitDomain.Helicopter: return firepowerVsHelicopters;
+            case UnitDomain.Aircraft: return firepowerVsAircraft;
+            case UnitDomain.Rail: return firepowerVsRail;
+            case UnitDomain.Naval: return firepowerVsNaval;
+            default: return firepower;
+        }
     }
 
     /// <summary>True when the ground firepower is a per-shot range (minimum <see cref="firepower"/>, maximum <see cref="firepowerMax"/>).</summary>
@@ -320,6 +352,12 @@ public sealed class UnitDefinition : ScriptableObject
     /// <summary>True when the unit itself fires ammunition with a finite capacity (a possible resupply receiver; never a carrier).</summary>
     public bool UsesLimitedAmmunition => ammunitionCapacity > 0 && !IsSupportVehicle;
 
+    /// <summary>
+    /// True for an Anti-Rail / Anti-Boat specialist (2026-12-09): its weapon engages trains and / or naval vessels and
+    /// NOTHING else (no ground troops, aircraft, buildings or bases). Every earlier troop is false.
+    /// </summary>
+    public bool IsRailOrNavalSpecialist => (engages & RailOrNaval) != 0 && (engages & ~RailOrNaval) == 0;
+
     /// <summary>True when the gun is fixed in the hull and the whole vehicle turns to aim.</summary>
     public bool HasFixedGun => weaponMount == WeaponMount.FixedCasemate;
 
@@ -352,14 +390,21 @@ public sealed class UnitDefinition : ScriptableObject
         get
         {
             float r = 0f;
-            for (int d = 0; d <= (int)UnitDomain.Aircraft; d++)
+            for (int d = 0; d <= (int)LastDomain; d++)
                 if (Engages((UnitDomain)d)) r = Mathf.Max(r, AcquisitionRangeUnityAgainst((UnitDomain)d));
             return r > 0f ? r : SightRangeUnity;
         }
     }
 
     /// <summary>True when the weapon engages at least one domain.</summary>
-    public bool EngagesAnything => Engages(UnitDomain.Ground) || Engages(UnitDomain.Helicopter) || Engages(UnitDomain.Aircraft);
+    public bool EngagesAnything
+    {
+        get
+        {
+            for (int d = 0; d <= (int)LastDomain; d++) if (Engages((UnitDomain)d)) return true;
+            return false;
+        }
+    }
 
     /// <summary>
     /// Every confirmed damage value of the unit (vs troops, vs base, vs helicopters, vs aircraft; an anti-air weapon's
@@ -377,6 +422,8 @@ public sealed class UnitDefinition : ScriptableObject
         Take(IsResolved(UnitSpecField.FirepowerVsBase), firepowerVsBase);
         Take((engages & UnitDomainMask.Helicopter) != 0 && IsResolved(UnitSpecField.FirepowerVsHelicopters), firepowerVsHelicopters);
         Take((engages & UnitDomainMask.Aircraft) != 0 && IsResolved(UnitSpecField.FirepowerVsAircraft), firepowerVsAircraft);
+        Take((engages & UnitDomainMask.Rail) != 0 && IsResolved(UnitSpecField.FirepowerVsRail), firepowerVsRail);
+        Take((engages & UnitDomainMask.Naval) != 0 && IsResolved(UnitSpecField.FirepowerVsNaval), firepowerVsNaval);
         upper = any ? hi : 0f;
         lower = any ? lo : 0f;
         return any;
@@ -395,6 +442,8 @@ public sealed class UnitDefinition : ScriptableObject
             if ((engages & UnitDomainMask.Ground) != 0 && IsResolved(UnitSpecField.FirepowerVsTroops) && Mathf.Max(firepower, firepowerMax) >= upper &&
                 !(IsResolved(UnitSpecField.FirepowerVsBase) && firepowerVsBase > firepower)) return "Ground troops";
             if (IsResolved(UnitSpecField.FirepowerVsBase) && firepowerVsBase >= upper) return "Bases";
+            if (Engages(UnitDomain.Rail) && firepowerVsRail >= upper) return "Railway vehicles (trains)";
+            if (Engages(UnitDomain.Naval) && firepowerVsNaval >= upper) return "Naval ships and boats";
             bool heli = Engages(UnitDomain.Helicopter) && firepowerVsHelicopters >= upper;
             bool air = Engages(UnitDomain.Aircraft) && firepowerVsAircraft >= upper;
             return heli && air ? "Helicopters and Aircraft" : heli ? "Helicopters" : air ? "Aircraft" : string.Empty;
@@ -421,6 +470,8 @@ public sealed class UnitDefinition : ScriptableObject
             if ((engages & UnitDomainMask.Ground) == 0) required &= ~UnitSpecField.FirepowerVsTroops;
             if ((engages & UnitDomainMask.Helicopter) != 0) required |= UnitSpecField.FirepowerVsHelicopters;
             if ((engages & UnitDomainMask.Aircraft) != 0) required |= UnitSpecField.FirepowerVsAircraft;
+            if ((engages & UnitDomainMask.Rail) != 0) required |= UnitSpecField.FirepowerVsRail;
+            if ((engages & UnitDomainMask.Naval) != 0) required |= UnitSpecField.FirepowerVsNaval;
             return required;
         }
     }
@@ -458,6 +509,8 @@ public sealed class UnitDefinition : ScriptableObject
         if ((fields & UnitSpecField.GroupSize) != 0) names.Add("Group size");
         if ((fields & UnitSpecField.FirepowerVsHelicopters) != 0) names.Add("Firepower vs helicopters");
         if ((fields & UnitSpecField.FirepowerVsAircraft) != 0) names.Add("Firepower vs aircraft");
+        if ((fields & UnitSpecField.FirepowerVsRail) != 0) names.Add("Firepower vs trains");
+        if ((fields & UnitSpecField.FirepowerVsNaval) != 0) names.Add("Firepower vs ships and boats");
         return string.Join(", ", names);
     }
 
@@ -486,7 +539,8 @@ public sealed class UnitDefinition : ScriptableObject
         else if (IsResolved(UnitSpecField.Armour) && armour <= 0f) error = "armour must be positive";
         else if (IsSupportVehicle && engages != UnitDomainMask.None) error = "a support vehicle has no weapon (it must engage nothing)";
         else if (IsSupportVehicle && (firepower != 0f || firepowerMax != 0f || firepowerVsOther != 0f || firepowerVsBase != 0f ||
-                                      firepowerVsHelicopters != 0f || firepowerVsAircraft != 0f || reloadSeconds != 0f ||
+                                      firepowerVsHelicopters != 0f || firepowerVsAircraft != 0f || firepowerVsRail != 0f ||
+                                      firepowerVsNaval != 0f || reloadSeconds != 0f ||
                                       effectiveAgainstClasses != GroundTargetClass.None))
             error = "a support vehicle has no weapon (every firepower and the reload must be 0)";
         else if (IsAmmunitionCarrier && ammunitionCapacity <= 0) error = "an ammunition carrier needs a positive ammunition capacity";
@@ -507,6 +561,14 @@ public sealed class UnitDefinition : ScriptableObject
             error = "firepower vs other targets must be positive and not above the effective firepower";
         else if (!IsResolved(UnitSpecField.FirepowerVsHelicopters) && firepowerVsHelicopters != 0f) error = "firepower vs helicopters is unresolved but has a value";
         else if (!IsResolved(UnitSpecField.FirepowerVsAircraft) && firepowerVsAircraft != 0f) error = "firepower vs aircraft is unresolved but has a value";
+        else if (!IsResolved(UnitSpecField.FirepowerVsRail) && firepowerVsRail != 0f) error = "firepower vs trains is unresolved but has a value";
+        else if (!IsResolved(UnitSpecField.FirepowerVsNaval) && firepowerVsNaval != 0f) error = "firepower vs ships and boats is unresolved but has a value";
+        // Strict specialists: an Anti-Rail / Anti-Boat weapon carries no damage value for any other target category.
+        else if (IsRailOrNavalSpecialist && (firepower != 0f || firepowerMax != 0f || firepowerVsOther != 0f || firepowerVsBase != 0f ||
+                                             firepowerVsHelicopters != 0f || firepowerVsAircraft != 0f))
+            error = "an Anti-Rail / Anti-Boat specialist has no firepower against any other target category";
+        else if ((engages & UnitDomainMask.Rail) == 0 && firepowerVsRail != 0f) error = "firepower vs trains is set but the weapon does not engage trains";
+        else if ((engages & UnitDomainMask.Naval) == 0 && firepowerVsNaval != 0f) error = "firepower vs ships and boats is set but the weapon does not engage them";
         else if (costs != null)
         {
             var seen = new HashSet<ResourceType>();

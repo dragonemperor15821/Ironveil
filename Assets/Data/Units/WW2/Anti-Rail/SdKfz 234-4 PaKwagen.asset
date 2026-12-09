@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: SdKfz 234-4 PaKwagen
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: sdkfz234pak
+  displayName: Sd.Kfz. 234/4 PaKwagen
+  era: WW2
+  branch: Ground Troops
+  unitClass: Anti-Rail
+  description: 'German eight-wheeled armoured car carrying a 75 mm PaK 40: a fast Anti-Rail vehicle that attacks trains only.'
+  artwork: {fileID: 21300000, guid: 396b38eca46e8ba4d8e25c4f66017228, type: 3}
+  prefab: {fileID: 5696596136484502133, guid: e2c55dcdd8a0d8e438ce50e48bd5eccb, type: 3}
+  menuCategory: 1
+  menuBox: 4
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 1800000
+  - resource: 2
+    amount: 650000
+  - resource: 5
+    amount: 50
+  - resource: 3
+    amount: 50
+  productionSeconds: 360
+  firepower: 0
+  firepowerMax: 0
+  effectiveAgainstClasses: 0
+  firepowerVsOther: 0
+  firepowerVsBase: 0
+  armour: 100
+  weaponRangeSC: 10
+  sightRangeSC: 12
+  reloadSeconds: 2.5
+  weaponMount: 0
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 0
+  engages: 8
+  firepowerVsHelicopters: 0
+  firepowerVsAircraft: 0
+  firepowerVsRail: 1000
+  firepowerVsNaval: 0
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Railway vehicles (trains) ONLY
+  ammunitionCapacity: 0
+  ammunitionUnit: 
+  supportRole: 0
+  groupSize: 8
+  dedicatedGroups: 1
+  speedSC: 1.8
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3
+  footprintRadius: 0.34
+  repairCategory: 0

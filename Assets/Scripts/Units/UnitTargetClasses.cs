@@ -53,6 +53,12 @@ public static class UnitTargetClasses
         { "panzer4", GroundTargetClass.MediumTank },
         { "m4sherman", GroundTargetClass.MediumTank },
         { "comet", GroundTargetClass.MediumTank },
+        // Row 4 "Medium" Anti-Rail / Anti-Boat vehicles (2026-12-09): armoured car, armoured half-track, amphibious tracked
+        // vehicle and tracked self-propelled gun are all armoured vehicles AS TARGETS (decided without a specification).
+        { "sdkfz234pak", GroundTargetClass.ArmouredVehicle },
+        { "panzerwerfer42", GroundTargetClass.ArmouredVehicle },
+        { "lvta4", GroundTargetClass.ArmouredVehicle },
+        { "m40gmc", GroundTargetClass.ArmouredVehicle },
     };
 
     /// <summary>The target classes of <paramref name="unit"/> (None for an unknown or null unit).</summary>

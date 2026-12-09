@@ -36,6 +36,9 @@ using UnityEngine;
 /// Row 7 (2026-12-08): a weapon with an EFFECTIVE / OTHER split (UnitDefinition.effectiveAgainstClasses) deals its
 /// effective firepower to a target whose class (UnitTargetClasses) it is effective against, else its "other" firepower;
 /// both are fixed per shot (no roll). Every piece still picks and tracks its own target with its own turret.
+/// Anti-Rail / Anti-Boat (2026-12-09): the Rail (trains) and Naval (ships, boats) domains use the same gate. A specialist
+/// engages ONLY its domain, so scanning, keeping a target, attack orders (SetForcedTarget) and firing all refuse every
+/// other category; there is no fallback damage. Buildings and bases are not units, so no weapon can ever target them.
 /// The reload timer belongs to each weapon, counts down every step and is set only by a shot: moving, turning,
 /// changing or losing targets never resets it.
 /// </summary>
