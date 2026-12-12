@@ -5,24 +5,46 @@ using Ironveil.Economy;
 /// <summary>
 /// Row 1 Box 10 - the per-base production queue: the single source of its rules.
 ///
-///   Capacity   300 production units per base: the remaining (unstarted) quantity of every Box 10 order plus the
-///              Box 10 unit currently under construction. Box 2 orders are not counted.
-///   Queue fee  Gold, separate from production costs: ceil(quantity / 10) = (quantity + 9) / 10 for the quantity
-///              being added (an increase pays only for the added quantity).
-///   Refunds    removing or reducing unstarted quantity refunds the queue fee proportionally per fee-paid tranche,
-///              with cumulative floor rounding and the exact remainder on the final removal (see FeeTranche).
-///              A unit handed to the construction system has consumed its fee; nothing of it is ever refunded.
-///
-/// UNIVERSAL QUEUE (2026-12-03): one ordered queue per base for Flaks AND troops. Flak orders keep the limit and fee
-/// above (Box 2 adds single Flaks without a fee). Troop orders have NO limit and NO fee (user rule: unlimited troop
-/// queue): each troop is paid in full when it is added (a per-unit snapshot, <see cref="ProductionOrder.paidPerUnit"/>)
-/// and is handed to the troop production line (BaseUnitProduction) when its turn comes. The 300-unit capacity counts
-/// Flak units only.
+/// SHARED QUEUE (2026-12-12): ONE authoritative queue per base for Flaks (all four levels) AND every eligible troop,
+/// with ONE capacity of 300 production items shared by all of them:
+///   Capacity   300 items per base = every unstarted Flak + every unstarted troop of every order + the one item
+///              (Flak or troop) in production. Adding Flaks leaves less room for troops and vice versa; cancelling,
+///              removing or completing an item frees its place. The limit is checked synchronously on the main thread
+///              before anything is charged, so rapid clicks can never push the queue past 300.
+///   Queue fee  Flak orders only, Gold, separate from production costs: ceil(quantity / 10) = (quantity + 9) / 10 for
+///              the quantity being added (an increase pays only for the added quantity). Box 2 adds single Flaks
+///              without a fee. Troops pay no queue fee: each troop is paid in full when it is added (a per-unit
+///              snapshot, <see cref="ProductionOrder.paidPerUnit"/>) and handed to the troop production line
+///              (BaseUnitProduction) when its turn comes.
+///   Refunds    removing or reducing unstarted Flaks refunds the queue fee proportionally per fee-paid tranche, with
+///              cumulative floor rounding and the exact remainder on the final removal (see FeeTranche); unstarted
+///              troops refund their price in full. A unit handed to its production system has consumed its fee.
+///   Excluded   APC / Conquest Truck (base-conquest vehicles, <see cref="UsesSharedQueue"/>) never enter this queue:
+///              they keep their own direct production on the troop line (UnitProductionRules.TryStart) and use none
+///              of the 300 places.
 /// </summary>
 public static class ProductionQueueRules
 {
+    /// <summary>Capacity of the shared queue: Flaks and troops together, per base.</summary>
     public const int MaxUnits = 300;
     public const int UnitsPerGold = 10;
+
+    /// <summary>Unit IDs that never use the shared queue (the APC is the Conquest Truck's design name).</summary>
+    public static readonly string[] ExcludedUnitIds = { "conquesttruck", "apc" };
+
+    /// <summary>
+    /// True when <paramref name="unit"/> is produced through the shared queue. False for the APC / Conquest Truck
+    /// (by unit ID or by its base-conquest role), which keep their direct production rules, and for null.
+    /// </summary>
+    public static bool UsesSharedQueue(UnitDefinition unit)
+    {
+        if (unit == null) return false;
+        if (unit.supportRole == UnitSupportRole.BaseConquest) return false;
+        string id = unit.unitId != null ? unit.unitId.Trim() : string.Empty;
+        foreach (string excluded in ExcludedUnitIds)
+            if (string.Equals(id, excluded, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
 
     /// <summary>Queue fee in Gold for adding <paramref name="quantity"/> units: (quantity + 9) / 10; 0 for quantity &lt;= 0.</summary>
     public static long QueueFee(long quantity) => quantity <= 0 ? 0 : (quantity + UnitsPerGold - 1) / UnitsPerGold;
@@ -68,7 +90,7 @@ public static class ProductionQueueRules
 public enum ProductionType
 {
     Flak = 0,
-    /// <summary>A troop (ProductionOrder.unit): paid in full when added, no queue limit, no queue fee.</summary>
+    /// <summary>A troop (ProductionOrder.unit): paid in full when added, no queue fee; shares the 300-item capacity.</summary>
     Troop = 1,
 }
 
@@ -85,7 +107,7 @@ public enum ProductionQueueResult
     NotInitialised,
     NotOwned,
     InvalidQuantity,
-    /// <summary>The 300-unit limit would be exceeded.</summary>
+    /// <summary>The shared 300-item limit (Flaks + troops) would be exceeded.</summary>
     QueueLimitReached,
     InsufficientGold,
     NoResourceSystem,
@@ -101,6 +123,8 @@ public enum ProductionQueueResult
     TroopRefused,
     /// <summary>Cancel: nothing is in production (or the shown item is no longer the one in production).</summary>
     NothingInProduction,
+    /// <summary>The unit never uses the shared queue (APC / Conquest Truck: direct production).</summary>
+    ExcludedFromQueue,
 }
 
 /// <summary>Display state of a base's Box 10 queue.</summary>

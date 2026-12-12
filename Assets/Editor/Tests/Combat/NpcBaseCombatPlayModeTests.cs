@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Ironveil.Economy;
+using Ironveil.Units.Tests;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -79,6 +80,41 @@ namespace Ironveil.Combat.Tests
             rt.Release();
         }
 
+        /// <summary>
+        /// True when attacking <paramref name="target"/> from <paramref name="home"/> involves only the target's own Flak: every
+        /// other NPC base keeps its Flak reach (outer band edge) plus the troops' weapon range and a margin from the target, and
+        /// its reach plus a margin from the straight route Home Base -> target.
+        /// </summary>
+        private static bool IsOneBaseFight(BaseController target, BaseController home, List<BaseController> npcBases, float troopRange)
+        {
+            Vector3 a = home.transform.position, b = target.transform.position;
+            foreach (BaseController o in npcBases)
+            {
+                if (o == target) continue;
+                BaseFlakDefence d = BaseConstruction.GetDefence(o);
+                float reach = d != null ? d.RangeUnity.Maximum : FlakLevelRanges.GetRangeUnity(FlakUpgradeRules.MaxLevel).Maximum;
+                Vector3 p = o.transform.position;
+                if (BaseCombatState.FlatDistance(p, b) < reach + troopRange + 4f) return false;
+                Vector3 ab = b - a, ap = p - a;
+                ab.y = 0f; ap.y = 0f;
+                float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector3.Dot(ap, ab) / ab.sqrMagnitude) : 0f;
+                if ((ap - ab * t).magnitude < reach + 2f) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Fails at once when no attacker is left (instead of waiting for a timeout), listing EVERY lost attacker: type,
+        /// identity and serial, position at destruction, lethal hit and source, and the Flak shots and damage at that moment.
+        /// </summary>
+        private static void AssertAttackersLeft(List<GroundUnit> units, TroopLossLog losses)
+        {
+            if (units.Any(u => u != null && u.IsAlive)) return;
+            Assert.Fail($"all {units.Count} attackers were destroyed before the base fell (NPC Flak shots {FlakFireControl.Shots}, damage applied {FlakFireControl.DamageApplied:0}):\n" +
+                        losses.Report());
+        }
+
         [UnityTest]
         public IEnumerator NpcEnemyBases_GroundGroupAttacksFlaks_DestroyedIndependently_DefendedUntilTheLast()
         {
@@ -108,7 +144,9 @@ namespace Ironveil.Combat.Tests
             Assert.AreEqual(2, homeState.TotalFlaks, "Home Base Flaks unchanged");
             Assert.IsTrue(homeState.Flaks.All(f => f.Level == 1 && f.MaxHitPoints == 2_500_000f && f.CurrentHitPoints == 2_500_000f));
             List<BaseController> others = mapBases.Where(b => b != home).ToList();
-            int npc = 0;
+            int npc = 0, revealedAtStart = 0;
+            FogOfWar.Recompute();
+            var scouting = FogOfWar.Circles.Where(v => FogOfWar.IsScoutingVision(v.kind) && v.kind != VisionSourceKind.RevealedFootprint).ToList();
             foreach (BaseController b in others)
             {
                 Assert.AreEqual(BaseController.NpcEnemyOwnerId, b.OwnerId, b.BaseId + ": NPC enemy base");
@@ -123,12 +161,17 @@ namespace Ironveil.Combat.Tests
                 Assert.IsTrue(s.Flaks.All(f => f.Level == 1 && f.MaxHitPoints == 2_500_000f && f.CurrentHitPoints == 2_500_000f), b.BaseId + ": 2,500,000 HP each");
                 Assert.IsTrue(s.IsDefended && !s.IsEligibleForCapture, b.BaseId);
                 EnemyBaseConcealment c = b.GetComponent<EnemyBaseConcealment>();
-                Assert.IsTrue(c != null && c.IsConcealed, b.BaseId + ": concealed");
-                Assert.IsTrue(s.Flaks.All(f => f.GetComponentsInChildren<Renderer>(true).All(r => r.forceRenderingOff)), b.BaseId + ": Flaks not rendered");
+                Assert.IsNotNull(c, b.BaseId);
+                // Combat Visuals Stage 3 (approved fog rule): an enemy base is revealed once any part of its footprint is in
+                // the player's vision (the Home Base sees 12 without a Sight Tower); every other base starts concealed.
+                bool inVision = FogOfWar.FootprintInVision(b.transform.position, c.FootprintRadius, scouting);
+                Assert.AreEqual(!inVision, c.IsConcealed, b.BaseId + (inVision ? ": in vision, revealed" : ": concealed"));
+                if (inVision) revealedAtStart++;
+                else Assert.IsTrue(s.Flaks.All(f => f.GetComponentsInChildren<Renderer>(true).All(r => r.forceRenderingOff)), b.BaseId + ": Flaks not rendered");
                 npc++;
             }
 
-            Debug.Log($"[Combat Phase 1] map bases {mapBases.Count}: Home Base 1 (PLAYER), NPC enemy bases {npc}.");
+            Debug.Log($"[Combat Phase 1] map bases {mapBases.Count}: Home Base 1 (PLAYER), NPC enemy bases {npc}, revealed by Home Base vision at start {revealedAtStart}.");
             Assert.Greater(npc, 300, "every other map base is an NPC enemy base");
 
             // ---- 2. a Panzer IV group from the Home Base
@@ -140,7 +183,7 @@ namespace Ironveil.Combat.Tests
             for (int i = 0; i < 3; i++)
             {
                 foreach (UnitCost cost in pz4.costs) Assert.IsTrue(resources.Ledger.TryAddAboveCapacity(cost.resource, cost.amount, out _));
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(home, pz4));
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(home, pz4));
             }
 
             BaseUnitProduction line = UnitProductionRules.GetQueue(home);
@@ -157,9 +200,17 @@ namespace Ironveil.Combat.Tests
             yield return WaitUntil(() => units.All(u => u.State == UnitState.Ready), 240f, "deployment");
             TroopGroups.Group group = TroopGroups.GroupOf(units[0]);
             Assert.IsTrue(units.All(u => TroopGroups.GroupOf(u) == group), "one Panzer IV group");
+            var losses = new TroopLossLog(units); // every lost attacker is reported individually
 
-            // ---- 3. attack order on the nearest NPC base (picked under the cursor like a right click)
-            BaseController target = others.OrderBy(b => BaseCombatState.FlatDistance(b.transform.position, home.transform.position)).First();
+            // ---- 3. attack order on the nearest NPC base that is a ONE-base fight (picked under the cursor like a right click).
+            // Flak fires back, so a target whose attack area lies inside ANOTHER NPC base's Flak reach, or whose route from the
+            // Home Base crosses another base's reach, would test crossfire instead (measured: a neighbour 12.2 from the target
+            // destroyed the whole group at the target's blind spot). The target's own Flak stays live.
+            float troopRange = units[0].Weapon.FlakWeaponRange;
+            BaseController target = others
+                .OrderBy(b => BaseCombatState.FlatDistance(b.transform.position, home.transform.position))
+                .FirstOrDefault(b => IsOneBaseFight(b, home, others, troopRange));
+            Assert.IsNotNull(target, "an NPC base outside every other NPC base's Flak reach, on a clear route from the Home Base");
             BaseCombatState state = BaseCombatState.For(target);
             Debug.Log($"[Combat Phase 1] target {target.BaseId} at {BaseCombatState.FlatDistance(target.transform.position, home.transform.position):0.0} from the Home Base.");
             Time.timeScale = 1f;
@@ -184,11 +235,18 @@ namespace Ironveil.Combat.Tests
                 hitsByFlak[f] = hitsByFlak.TryGetValue(f, out int n) ? n + 1 : 1;
                 if (applied != 750f && f.CurrentHitPoints > 0f) badShots++;
             };
-            foreach (GroundUnit u in units) u.Weapon.FiredAtFlak += onFired;
+            // Combat Visuals Stage 2: shots are projectiles, so count shots LAUNCHED at each Flak too (a shell already in
+            // flight when its Flak is destroyed still lands, harmlessly, on the wreck).
+            var launchesByFlak = new Dictionary<FlakHealth, int>();
+            System.Action<UnitWeapon, CombatProjectile> onLaunched = (w, p) =>
+            {
+                if (p != null && p.TargetFlak != null) launchesByFlak[p.TargetFlak] = launchesByFlak.TryGetValue(p.TargetFlak, out int n) ? n + 1 : 1;
+            };
+            foreach (GroundUnit u in units) { u.Weapon.FiredAtFlak += onFired; u.Weapon.ShotLaunched += onLaunched; }
 
             Time.timeScale = 6f;
             FlakHealth firstFlak = null;
-            yield return WaitUntil(() => (firstFlak = state.Flaks.FirstOrDefault(f => hitsByFlak.ContainsKey(f))) != null, 600f, "troops approach and hit a Flak");
+            yield return WaitUntil(() => { AssertAttackersLeft(units, losses); return (firstFlak = state.Flaks.FirstOrDefault(f => hitsByFlak.ContainsKey(f))) != null; }, 600f, "troops approach and hit a Flak");
             FlakHealth secondFlak = state.Flaks.First(f => f != firstFlak);
             Assert.AreEqual(2_500_000f - 750f * hitsByFlak[firstFlak], firstFlak.CurrentHitPoints, 0.01f, "each hit = 750 on that Flak only");
             Assert.AreEqual(2_500_000f, secondFlak.CurrentHitPoints, "the other Flak is untouched");
@@ -197,31 +255,37 @@ namespace Ironveil.Combat.Tests
 
             // ---- 4. destruction one at a time (real troop shots finish each Flak)
             firstFlak.TakeDamage(firstFlak.CurrentHitPoints - 3000f, null);
-            yield return WaitUntil(() => firstFlak.IsDestroyed, 300f, "first Flak destroyed by troop fire");
+            yield return WaitUntil(() => { AssertAttackersLeft(units, losses); return firstFlak.IsDestroyed; }, 300f, "first Flak destroyed by troop fire");
             Assert.AreEqual(0f, firstFlak.CurrentHitPoints);
             Assert.IsFalse(secondFlak.IsDestroyed);
             Assert.IsTrue(state.IsDefended, "one surviving Flak: still defended");
             Assert.IsFalse(state.IsEligibleForCapture);
             Assert.AreEqual(1, state.DestroyedFlaks);
-            int wreckHits = hitsByFlak[firstFlak];
-            yield return WaitUntil(() => hitsByFlak.ContainsKey(secondFlak), 300f, "troops move on to the surviving Flak");
-            Assert.AreEqual(wreckHits, hitsByFlak[firstFlak], "no shot at the destroyed Flak");
+            int wreckLaunches = launchesByFlak[firstFlak];
+            yield return WaitUntil(() => { AssertAttackersLeft(units, losses); return hitsByFlak.ContainsKey(secondFlak); }, 300f, "troops move on to the surviving Flak");
+            Assert.AreEqual(wreckLaunches, launchesByFlak[firstFlak], "no shot fired at the destroyed Flak");
             Capture("first_destroyed", target.transform.position, 45f);
 
             secondFlak.TakeDamage(secondFlak.CurrentHitPoints - 3000f, null);
-            yield return WaitUntil(() => secondFlak.IsDestroyed, 300f, "second Flak destroyed by troop fire");
+            yield return WaitUntil(() => { AssertAttackersLeft(units, losses); return secondFlak.IsDestroyed; }, 300f, "second Flak destroyed by troop fire");
             Assert.IsFalse(state.IsDefended);
             Assert.IsTrue(state.IsEligibleForCapture, "eligible only after the last Flak");
             Assert.AreEqual(BaseController.NpcEnemyOwnerId, target.OwnerId, "no capture in this phase");
             Assert.AreEqual(0, badShots, "every shot dealt exactly 750");
-            int shots = units.Sum(u => u.Weapon.ShotsFired);
+            // The target's Flak fires back during the approach, so a troop may be lost crossing its band; the survivors finish.
+            List<GroundUnit> survivors = units.Where(u => u != null && u.IsAlive).ToList();
+            Assert.Greater(survivors.Count, 0, "attackers survived to destroy the base");
+            int shots = survivors.Sum(u => u.Weapon.ShotsFired);
             yield return new WaitForSeconds(5f);
-            Assert.AreEqual(shots, units.Sum(u => u.Weapon.ShotsFired), "no Flak left: the troops stop firing");
-            Assert.IsTrue(units.All(u => u.IsAlive && u.Weapon.ForcedBase == null));
+            Assert.AreEqual(shots, survivors.Sum(u => u.Weapon.ShotsFired), "no Flak left: the troops stop firing");
+            Assert.IsTrue(survivors.All(u => u.IsAlive && u.Weapon.ForcedBase == null), "the survivors' attack order is finished");
+            Debug.Log($"[Combat Phase 1] attackers: {survivors.Count} of {units.Count} survived the target's Flak; NPC Flak shots {FlakFireControl.Shots}." +
+                      (losses.Count > 0 ? "\nlosses:\n" + losses.Report() : ""));
             Capture("both_destroyed", target.transform.position, 45f);
             Debug.Log($"[Combat Phase 1] gameplay: hits {string.Join(", ", hitsByFlak.Select(kv => kv.Key.SlotId + "=" + kv.Value))}; base eligible for capture.");
 
-            foreach (GroundUnit u in units) u.Weapon.FiredAtFlak -= onFired;
+            foreach (GroundUnit u in units) { u.Weapon.FiredAtFlak -= onFired; u.Weapon.ShotLaunched -= onLaunched; }
+            losses.Dispose();
             EnemyBaseConcealment.DebugRevealAll = false;
             Time.timeScale = 1f;
             yield return new ExitPlayMode();

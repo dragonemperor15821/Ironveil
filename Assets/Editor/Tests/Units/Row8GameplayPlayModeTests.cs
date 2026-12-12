@@ -86,7 +86,7 @@ namespace Ironveil.Units.Tests
             {
                 foreach (UnitCost cost in d.costs) Assert.IsTrue(resources.Ledger.TryAddAboveCapacity(cost.resource, cost.amount, out _));
                 var before = d.costs.ToDictionary(k => k.resource, k => { resources.TryGetBalance(k.resource, out long v); return v; });
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(home, d), d.displayName);
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(home, d), d.displayName);
                 foreach (UnitCost uc in d.costs)
                 {
                     resources.TryGetBalance(uc.resource, out long after);
@@ -188,7 +188,9 @@ namespace Ironveil.Units.Tests
             selection.Select(t0);
             Assert.IsTrue(selection.CommandMove(Ground(centre)), "move order onto the base");
             Time.timeScale = 4f;
-            yield return WaitUntil(() => goal.OwnerId == BaseController.PlayerOwnerId, 180f, "the truck captures the base");
+            // Truck state every 3 s; the wait ends (with its message) inside the test's own 180 s limit.
+            float diagT = 0f;
+            yield return WaitUntil(() => { if (Time.realtimeSinceStartup > diagT) { diagT = Time.realtimeSinceStartup + 3f; Debug.Log($"[Row 8 gameplay] truck {t0.State} at {Flat(t0.transform.position - centre).magnitude - r:0.00} beyond edge, moving {t0.Mover.IsMoving} driving {t0.Mover.IsDriving} wp {t0.Mover.WaypointIndex}/{t0.Mover.Path.Count} held {t0.Mover.HullBlockedSeconds:0.0} blocks {VehicleHullSpacing.Blocks} capture {SupportVehicleRules.EvaluateCapture(t0, goal)} owner {goal.OwnerId} pos {t0.transform.position:F2} yaw {t0.transform.eulerAngles.y:0}"); } return goal.OwnerId == BaseController.PlayerOwnerId; }, 120f, "the truck captures the base");
             Time.timeScale = 1f;
             Debug.Log($"[Row 8 gameplay] captured {goal.name} from {ownerBefore}; truck at {Flat(t0.transform.position - centre).magnitude - r:0.00} beyond the footprint edge");
             Assert.IsTrue(t0.IsAlive, "the truck stays in play");

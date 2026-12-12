@@ -238,7 +238,7 @@ namespace Ironveil.Units.Tests
                 BaseController b = NewBase("Tank");
                 GrantFor(d, 1);
                 long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mp = Bal(ResourceType.Military), fuel = Bal(ResourceType.Fuel);
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, d), row.name);
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, d), row.name);
                 Assert.AreEqual(iron - row.iron, Bal(ResourceType.Iron), row.name);
                 Assert.AreEqual(al - row.al, Bal(ResourceType.Aluminium), row.name);
                 Assert.AreEqual(mp - row.mp, Bal(ResourceType.Military), row.name + " MP");
@@ -375,7 +375,7 @@ namespace Ironveil.Units.Tests
 
                         prevYaw = yaw;
                         Assert.AreEqual(0f, aimer.LocalYaw, n + ": nothing rotates on the hull");
-                        Assert.AreEqual(gunLocal, aimer.Gun.localRotation, n + ": the gun stays fixed in the hull");
+                        MountAssert.OnlyElevated(gunLocal, aimer.Gun.localRotation, MountAssert.MaxElevation(gun), n + ": the gun stays fixed in the hull (elevation only)");
                         if (!gun.Weapon.FiredThisStep) continue;
                         shots++;
                         Assert.LessOrEqual(HullErrorTo(gun, target.transform.position), d.aimToleranceDegrees + 0.01f, n + ": fires only once aligned");
@@ -418,10 +418,12 @@ namespace Ironveil.Units.Tests
                     t += dt;
                     float now = Damage(target);
                     if (gun.Weapon.FiredThisStep) times.Add(t);
-                    else Assert.AreEqual(last, now, 1e-2f, row.name + ": no damage between shots");
+                    // Combat Visuals Stage 2: damage lands with the projectile, so it changes only on a landing step
+                    if (!gun.Weapon.ShotLandedThisStep) Assert.AreEqual(last, now, 1e-2f, row.name + ": no damage between shots");
                     last = now;
                 }
 
+                LandInFlight(gun);
                 Assert.AreEqual(4, times.Count, row.name + ": a shot at once, then one per reload (3 reloads)");
                 foreach (float a in applied) Assert.AreEqual(row.ground, a, 1e-3f, row.name + ": the ground firepower per shot");
                 Assert.AreEqual(row.ground * times.Count, Damage(target), 0.5f, row.name);

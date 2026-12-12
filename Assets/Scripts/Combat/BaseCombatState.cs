@@ -79,6 +79,8 @@ public sealed class BaseCombatState : MonoBehaviour
     {
         all.RemoveAll(x => x == null);
         if (!all.Contains(this)) all.Add(this);
+        FlakHpIndicators.EnsureRunning(); // Combat Visuals Stage 1: HP percentages (play mode only)
+        FogOfWar.EnsureRunning(); // Combat Visuals Stage 3: fog of war and friendly vision (play mode only)
         if (!subscribed)
         {
             FlakHealth.AnyDestroyed += OnAnyFlakDestroyed;

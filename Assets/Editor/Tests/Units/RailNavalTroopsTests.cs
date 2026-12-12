@@ -436,6 +436,7 @@ namespace Ironveil.Units.Tests
                     if (gun.Weapon.FiredThisStep) times.Add(t);
                 }
 
+                LandInFlight(gun); // Combat Visuals Stage 2: the last shot lands
                 string n = d.displayName;
                 Assert.AreEqual(4, times.Count, n + ": a shot at once (already aligned), then one per reload");
                 foreach (float a in applied) Assert.AreEqual(row.firepower, a, 1e-3f, n + ": exact firepower per shot");
@@ -520,8 +521,9 @@ namespace Ironveil.Units.Tests
                 float prev = aimer.LocalYaw, maxStep = 0f, firstShot = -1f, t = 0f;
                 int shots = 0, offMuzzle = 0, unaligned = 0;
                 string n = d.displayName;
-                gun.Weapon.Fired += (w, v, a) =>
+                gun.Weapon.ShotLaunched += (w, p) =>
                 {
+                    GroundUnit v = p.TargetUnit; // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (Fired now reports the landing).
                     shots++;
                     if (firstShot < 0f) firstShot = t;
                     if (Vector3.Distance(w.LastShotOrigin, aimer.Muzzle.position) > 1e-5f) offMuzzle++;
@@ -567,8 +569,9 @@ namespace Ironveil.Units.Tests
             float firstShot = -1f, t = 0f;
             int shots = 0, unaligned = 0;
             bool aimRequested = false;
-            gun.Weapon.Fired += (w, v, a) =>
+            gun.Weapon.ShotLaunched += (w, p) =>
             {
+                GroundUnit v = p.TargetUnit; // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (Fired now reports the landing).
                 shots++;
                 if (firstShot < 0f) firstShot = t;
                 if (Vector3.Angle(w.LastShotDirection, Flat3(v.AimPoint - w.LastShotOrigin)) > m40.aimToleranceDegrees + 0.5f) unaligned++;
@@ -585,7 +588,7 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual(0, unaligned, "fires only when the hull points the gun at the target, from the muzzle");
             Assert.GreaterOrEqual(firstShot, (90f - m40.aimToleranceDegrees) / m40.hullTurnDegreesPerSecond - 0.05f, "no shot before the hull has turned");
             Assert.AreEqual(90f, Mathf.DeltaAngle(0f, gun.transform.eulerAngles.y), m40.aimToleranceDegrees, "the hull faces the target");
-            Assert.AreEqual(gunLocal, gunT.localRotation, "the gun never rotates on the hull");
+            MountAssert.OnlyElevated(gunLocal, gunT.localRotation, MountAssert.MaxElevation(gun), "the gun never traverses on the hull (elevation only)");
             Assert.Less(Flat(gun.transform.position - Far), 0.05f, "turns in place");
         }
 
@@ -603,8 +606,9 @@ namespace Ironveil.Units.Tests
                 GroundUnit second = Target(row.target, Far + new Vector3(Mathf.Sin(-120f * Mathf.Deg2Rad), 0f, Mathf.Cos(-120f * Mathf.Deg2Rad)) * 7f);
                 float t = 0f, killAt = -1f, firstOnSecond = -1f;
                 int unaligned = 0;
-                gun.Weapon.Fired += (w, v, a) =>
+                gun.Weapon.ShotLaunched += (w, p) =>
                 {
+                    GroundUnit v = p.TargetUnit; // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (Fired now reports the landing).
                     if (Vector3.Angle(w.LastShotDirection, Flat3(v.AimPoint - w.LastShotOrigin)) > d.aimToleranceDegrees + 0.5f) unaligned++;
                     if (v == first) killAt = t;
                     if (v == second && firstOnSecond < 0f) firstOnSecond = t;
@@ -633,8 +637,9 @@ namespace Ironveil.Units.Tests
                 GroundUnit target = Target(row.target, Far + new Vector3(7f, 0f, 10f));
                 Assert.IsTrue(gun.CommandMove(Far + new Vector3(0f, 0f, 20f)));
                 int shots = 0, unaligned = 0, whileMoving = 0;
-                gun.Weapon.Fired += (w, v, a) =>
+                gun.Weapon.ShotLaunched += (w, p) =>
                 {
+                    GroundUnit v = p.TargetUnit; // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (Fired now reports the landing).
                     shots++;
                     if (gun.Mover.IsMoving) whileMoving++;
                     if (Vector3.Angle(w.LastShotDirection, Flat3(v.AimPoint - w.LastShotOrigin)) > d.aimToleranceDegrees + 0.5f) unaligned++;
@@ -676,8 +681,9 @@ namespace Ironveil.Units.Tests
                 {
                     int k = i;
                     TurretAimer aimer = members[k].Turret;
-                    members[k].Weapon.Fired += (w, v, a) =>
+                    members[k].Weapon.ShotLaunched += (w, p) =>
                     {
+                        GroundUnit v = p.TargetUnit; // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (Fired now reports the landing).
                         if (Vector3.Angle(w.LastShotDirection, Flat3(v.AimPoint - w.LastShotOrigin)) > d.aimToleranceDegrees + 0.5f) unaligned[k]++;
                         if (Vector3.Distance(w.LastShotOrigin, aimer.Muzzle.position) > 1e-5f) foreignMuzzle[k]++;
                     };
@@ -716,7 +722,7 @@ namespace Ironveil.Units.Tests
                 GrantFor(d, 1);
                 long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mp = Bal(ResourceType.Military), fuel = Bal(ResourceType.Fuel);
                 long gold = Bal(ResourceType.Gold), concrete = Bal(ResourceType.Concrete);
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, d), row.name);
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, d), row.name);
                 Assert.AreEqual(iron - row.iron, Bal(ResourceType.Iron), row.name + " Iron");
                 Assert.AreEqual(al - row.al, Bal(ResourceType.Aluminium), row.name + " Aluminium");
                 Assert.AreEqual(mp - row.mp, Bal(ResourceType.Military), row.name + " MP");
@@ -749,7 +755,7 @@ namespace Ironveil.Units.Tests
             {
                 long iron = Bal(ResourceType.Iron), mp = Bal(ResourceType.Military);
                 Assert.Less(iron, d.CostOf(ResourceType.Iron), d.displayName);
-                UnitProductionResult r = UnitProductionRules.TryStart(b, d);
+                UnitProductionResult r = UnitProductionRules.TryStartOnLine(b, d);
                 Assert.IsTrue(r == UnitProductionResult.InsufficientResources || r == UnitProductionResult.StorageInsufficient, d.displayName + ": " + r);
                 Assert.AreEqual(iron, Bal(ResourceType.Iron), d.displayName);
                 Assert.AreEqual(mp, Bal(ResourceType.Military), d.displayName);
@@ -867,7 +873,8 @@ namespace Ironveil.Units.Tests
             Assert.IsNull(GroupMovement.FormationOf(mg.Members[0]), "M40 group arrived");
             var points = sg.Members.Concat(mg.Members).Select(m => m.transform.position).ToList();
             foreach (Vector3 p in points) Assert.Less(Flat(p - destination), 9f);
-            Assert.IsTrue(NoneCloser(points, 0.45f, out string detail), "formation spacing kept: " + detail);
+            // 2026-12-10 compact spacing: each vehicle within GroundMover's 0.06 arrival tolerance of its slot, slots PitchFor apart.
+            Assert.IsTrue(NoneCloser(points, GroupFormation.PitchFor(sg.Members.Concat(mg.Members).ToList()) - 0.13f, out string detail), "formation spacing kept: " + detail);
             foreach (GroundUnit m in sg.Members.Concat(mg.Members)) Assert.AreEqual(0, m.Weapon.ShotsFired, "nothing to shoot at on the march");
         }
 
@@ -878,9 +885,9 @@ namespace Ironveil.Units.Tests
             {
                 BaseController heli = NewBase("Heli");
                 GrantFor(d, 1);
-                Assert.AreEqual(UnitProductionResult.BaseTypeNotAllowed, UnitProductionRules.TryStart(heli, d), d.displayName + " at a Heli Base");
+                Assert.AreEqual(UnitProductionResult.BaseTypeNotAllowed, UnitProductionRules.TryStartOnLine(heli, d), d.displayName + " at a Heli Base");
                 BaseController tank = NewBase("Tank");
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(tank, d), d.displayName + " at a Tank Base");
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(tank, d), d.displayName + " at a Tank Base");
                 UnitProductionRules.GetQueue(tank).CancelAll();
                 var types = new List<TroopBaseType>();
                 UnitEligibilityTable.Current.GetEligible(d, types);

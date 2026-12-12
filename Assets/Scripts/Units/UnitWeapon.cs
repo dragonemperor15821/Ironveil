@@ -11,9 +11,13 @@ using UnityEngine;
 ///     and only for a unit whose firepower vs troops AND reload are confirmed (UnitDefinition.CanFire); a unit with an
 ///     unresolved reload tracks targets but holds fire;
 ///   - a shot starts at the muzzle and hits the target for the definition's firepower (UnitCombatRules: armour is hit
-///     points, so no reduction); a short tracer line from the muzzle shows it.
+///     points, so no reduction).
 /// An explicit attack order (forced target) is kept until the target dies and makes the unit close to weapon range.
-/// IRONVEIL had no projectile system; this is an instant-hit model (no travel time, no misses).
+/// Combat Visuals Stage 2 (2026-12-09): a shot is a PROJECTILE (CombatProjectiles), launched from the barrel tip
+/// (WeaponPresentation) toward the locked target and carrying the damage rolled at firing time; that damage is applied
+/// once, to that target, on arrival (no misses, no retargeting). <see cref="ShotLaunched"/> is raised when the shot leaves
+/// the barrel (recoil, flash); <see cref="Fired"/> / <see cref="FiredAtFlak"/> when it lands, with the damage applied.
+/// The old debug tracer line is gone.
 ///
 /// Target domains (2026-12-04, anti-air troops): a unit engages only targets whose domain (Ground / Helicopter /
 /// Aircraft, from the target's definition) its own definition engages (UnitDefinition.Engages), and the damage is the
@@ -51,12 +55,10 @@ using UnityEngine;
 /// destroyed Flak (or one whose HP is unresolved) is never a target. Concealment does not matter: a hidden Flak is real.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class UnitWeapon : MonoBehaviour
+public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
 {
-    [Tooltip("Material of the shot tracer (assigned by the prefab, so it is included in builds).")]
+    [Tooltip("Legacy debug tracer material (no longer drawn: shots are projectiles since Combat Visuals Stage 2).")]
     [SerializeField] private Material tracerMaterial;
-    [SerializeField] private float tracerSeconds = 0.08f;
-    [SerializeField] private float tracerWidth = 0.035f;
 
     private static readonly List<GroundUnit> scanBuffer = new List<GroundUnit>(32);
 
@@ -67,16 +69,17 @@ public sealed class UnitWeapon : MonoBehaviour
     private float reloadTimer;
     private GroundUnit target;
     private GroundUnit forcedTarget;
-    private LineRenderer tracer;
-    private float tracerTimer;
+    private WeaponPresentation presentation;
     private System.Random damageRng;
     private FlakHealth flakTarget;
     private BaseCombatState forcedBase;
 
-    /// <summary>Raised for every shot: (weapon, target, damage applied).</summary>
+    /// <summary>Raised when a shot at a unit LANDS: (weapon, target, damage applied). Raised once per shot.</summary>
     public event Action<UnitWeapon, GroundUnit, float> Fired;
-    /// <summary>Raised for every shot at a Flak: (weapon, Flak, damage applied).</summary>
+    /// <summary>Raised when a shot at a Flak LANDS: (weapon, Flak, damage applied). Raised once per shot.</summary>
     public event Action<UnitWeapon, FlakHealth, float> FiredAtFlak;
+    /// <summary>Raised when a shot LEAVES the barrel (any target): (weapon, the damage-carrying projectile).</summary>
+    public event Action<UnitWeapon, CombatProjectile> ShotLaunched;
 
     /// <summary>The Flak currently engaged (null while a unit is the target or nothing is).</summary>
     public FlakHealth FlakTarget => flakTarget;
@@ -92,9 +95,18 @@ public sealed class UnitWeapon : MonoBehaviour
     public float LastShotFirepower { get; private set; }
     public float ReloadRemaining => reloadTimer;
     public Material TracerMaterial { get => tracerMaterial; set => tracerMaterial = value; }
-    public LineRenderer Tracer => tracer;
-    /// <summary>True on the step in which the weapon fired.</summary>
+    /// <summary>Presentation (barrels, flashes, elevation); null until bound.</summary>
+    public WeaponPresentation Presentation => presentation;
+    /// <summary>The damage-carrying projectile of the last shot (pooled: valid until it lands).</summary>
+    public CombatProjectile LastProjectile { get; private set; }
+    /// <summary>World point the last shot's projectile left (the barrel tip used; the Muzzle for a single barrel).</summary>
+    public Vector3 LastProjectileOrigin { get; private set; }
+    /// <summary>True on the step in which the weapon fired (the shot left the barrel).</summary>
     public bool FiredThisStep { get; private set; }
+    /// <summary>True on the step in which one of this weapon's shots landed (its damage was applied then).</summary>
+    public bool ShotLandedThisStep { get; private set; }
+    /// <summary>Shots of this weapon that have landed (each applied its damage once).</summary>
+    public int ShotsLanded { get; private set; }
     /// <summary>Muzzle and heading of the last shot (world): where it left the barrel and the barrel's direction then.</summary>
     public Vector3 LastShotOrigin { get; private set; }
     public Vector3 LastShotDirection { get; private set; }
@@ -115,6 +127,9 @@ public sealed class UnitWeapon : MonoBehaviour
         // Per-unit damage stream (firepower ranges only): reproducible for a given serial, independent between units.
         damageRng = new System.Random(unchecked((owner != null ? owner.Serial : 0) * 486187739 + 17));
     }
+
+    /// <summary>Binds the presentation that shows this weapon's shots (GroundUnit.Initialize).</summary>
+    public void BindPresentation(WeaponPresentation p) => presentation = p;
 
     /// <summary>Tests: reseeds this weapon's damage stream.</summary>
     public void SeedDamage(int seed) => damageRng = new System.Random(seed);
@@ -147,6 +162,27 @@ public sealed class UnitWeapon : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Group base attack: switch to the forced base's nearest surviving Flak WITHIN weapon range, when the current target
+    /// is out of range (the troop holds its formation slot and engages what it can reach). No change otherwise.
+    /// </summary>
+    public void PreferFlakInRange()
+    {
+        if (forcedBase == null || (flakTarget != null && FlakStillValid(flakTarget) && InWeaponRange(flakTarget))) return;
+        IReadOnlyList<FlakHealth> flaks = forcedBase.Flaks;
+        FlakHealth best = null;
+        float bestD = float.MaxValue;
+        for (int i = 0; i < flaks.Count; i++)
+        {
+            FlakHealth f = flaks[i];
+            if (f == null || !IsHostileFlak(f)) continue;
+            float d = FlatDistanceTo(f.transform.position);
+            if (d <= FlakWeaponRange && d < bestD) { bestD = d; best = f; }
+        }
+
+        if (best != null) { flakTarget = best; target = null; }
+    }
+
     public void ClearForcedTarget()
     {
         forcedTarget = null;
@@ -158,8 +194,8 @@ public sealed class UnitWeapon : MonoBehaviour
         if (unit == null || definition == null || aimer == null) return;
         float dt = Mathf.Max(0f, deltaSeconds);
         FiredThisStep = false;
+        ShotLandedThisStep = false;
         if (reloadTimer > 0f) reloadTimer = Mathf.Max(0f, reloadTimer - dt);
-        UpdateTracer(dt);
 
         // Row 8 support vehicles (and any definition engaging nothing): no weapon, so no target scan, no aim, no fire.
         // Every earlier troop engages at least one domain, so this never applies to them.
@@ -236,7 +272,8 @@ public sealed class UnitWeapon : MonoBehaviour
         {
             target = null;
             if (flakTarget == null || !FlakStillValid(flakTarget)) flakTarget = forcedBase.NearestAttackableFlak(transform.position);
-            if (flakTarget != null) unit.ChaseToward(flakTarget.transform.position, FlakWeaponRange);
+            // A troop in a GROUP base attack never chases alone: GroupBaseAttack moves its whole formation.
+            if (flakTarget != null) { if (!unit.HoldsFormationAttack) unit.ChaseToward(flakTarget.transform.position, FlakWeaponRange); }
             else forcedBase = null;
             return;
         }
@@ -323,10 +360,10 @@ public sealed class UnitWeapon : MonoBehaviour
         ShotsFired++;
         Vector3 from = aimer.MuzzlePosition;
         RecordShot(from);
-        ShowTracer(from, flak.AimPoint);
         LastShotFirepower = UnitCombatRules.DamagePerHit(UnitCombatRules.FirepowerAgainstBase(definition));
-        float applied = flak.TakeDamage(LastShotFirepower, unit);
-        FiredAtFlak?.Invoke(this, flak, applied);
+        Vector3 tip = BarrelTip(out Vector3 dir);
+        CombatProjectile p = CombatProjectiles.LaunchAtFlak(tip, flak, LastShotFirepower, true, VisualProfile, unit, this);
+        Launch(p, tip, dir, null, flak);
     }
 
     private float FlatDistanceTo(Vector3 b)
@@ -354,15 +391,42 @@ public sealed class UnitWeapon : MonoBehaviour
         reloadTimer = definition.reloadSeconds;
         ShotsFired++;
         Vector3 from = aimer.MuzzlePosition;
-        Vector3 to = victim.AimPoint;
         RecordShot(from);
-        ShowTracer(from, to);
         // Per target: the firepower against its domain; a Row 7 effective / other split picks by the target's class (fixed).
         UnitDefinition victimDef = victim.Definition;
         float firepower = UnitCombatRules.RollFirepower(definition.FirepowerAgainstUnit(victimDef), definition.FirepowerMaxAgainstUnit(victimDef), damageRng);
         LastShotFirepower = UnitCombatRules.DamagePerHit(firepower);
-        float applied = victim.Health != null ? victim.Health.TakeDamage(LastShotFirepower, unit) : 0f;
-        Fired?.Invoke(this, victim, applied);
+        Vector3 tip = BarrelTip(out Vector3 dir);
+        CombatProjectile p = CombatProjectiles.LaunchAtUnit(tip, victim, LastShotFirepower, true, VisualProfile, unit, this);
+        Launch(p, tip, dir, victim, null);
+    }
+
+    private WeaponVisualProfile VisualProfile => presentation != null ? presentation.ShotProfile : WeaponVisuals.For(definition);
+
+    private Vector3 BarrelTip(out Vector3 direction)
+    {
+        if (presentation != null) return presentation.NextBarrelTip(out direction);
+        direction = aimer.FiringDirection;
+        return aimer.MuzzlePosition;
+    }
+
+    private void Launch(CombatProjectile p, Vector3 tip, Vector3 dir, GroundUnit victim, FlakHealth flak)
+    {
+        LastProjectile = p;
+        LastProjectileOrigin = tip;
+        if (presentation != null) presentation.OnShot(tip, dir, victim, flak);
+        else CombatEffects.MuzzleFlash(tip, dir, 0f, 0f);
+        ShotLaunched?.Invoke(this, p);
+    }
+
+    /// <summary>A shot of this weapon landed: report it (the projectile system applied the damage, once).</summary>
+    void IProjectileShooter.OnProjectileHit(CombatProjectile projectile, float applied)
+    {
+        ShotsLanded++;
+        ShotLandedThisStep = true;
+        // Reference checks: a target destroyed in flight still gets its (zero-damage) report, so every shot reports once.
+        if (!ReferenceEquals(projectile.TargetUnit, null)) Fired?.Invoke(this, projectile.TargetUnit, applied);
+        else if (!ReferenceEquals(projectile.TargetFlak, null)) FiredAtFlak?.Invoke(this, projectile.TargetFlak, applied);
     }
 
     private void RecordShot(Vector3 from)
@@ -372,35 +436,5 @@ public sealed class UnitWeapon : MonoBehaviour
         Vector3 dir = aimer.Turret != null ? aimer.Turret.forward : aimer.FiringDirection;
         dir.y = 0f;
         LastShotDirection = dir.sqrMagnitude > 1e-10f ? dir.normalized : transform.forward;
-    }
-
-    private void ShowTracer(Vector3 from, Vector3 to)
-    {
-        if (!Application.isPlaying || tracerMaterial == null) return;
-        if (tracer == null)
-        {
-            var go = new GameObject("Shot Tracer");
-            go.transform.SetParent(transform, false);
-            tracer = go.AddComponent<LineRenderer>();
-            tracer.useWorldSpace = true;
-            tracer.positionCount = 2;
-            tracer.sharedMaterial = tracerMaterial;
-            tracer.startWidth = tracerWidth;
-            tracer.endWidth = tracerWidth * 0.4f;
-            tracer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            tracer.receiveShadows = false;
-        }
-
-        tracer.SetPosition(0, from);
-        tracer.SetPosition(1, to);
-        tracer.enabled = true;
-        tracerTimer = tracerSeconds;
-    }
-
-    private void UpdateTracer(float dt)
-    {
-        if (tracer == null || !tracer.enabled) return;
-        tracerTimer -= dt;
-        if (tracerTimer <= 0f) tracer.enabled = false;
     }
 }

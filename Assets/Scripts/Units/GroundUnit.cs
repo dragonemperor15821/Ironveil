@@ -26,6 +26,7 @@ public sealed class GroundUnit : MonoBehaviour
     [SerializeField] private UnitWeapon weapon;
     [SerializeField] private UnitHealth health;
     [SerializeField] private VehicleAnimator animator;
+    private WeaponPresentation presentation;
     [Tooltip("Height of the aim point above the root (world units).")]
     [SerializeField] private float aimHeight = 0.15f;
     [Tooltip("Material of the selection ring (assigned by the prefab, so it is included in builds).")]
@@ -54,10 +55,19 @@ public sealed class GroundUnit : MonoBehaviour
     public UnitHealth Health => health;
     /// <summary>Procedural animation (wheels, suspension, recoil); optional, null for a unit without one.</summary>
     public VehicleAnimator Animator => animator;
+    /// <summary>Shot presentation (barrel tips, flashes, burst rounds, artillery elevation); added at Initialize.</summary>
+    public WeaponPresentation Presentation => presentation;
     public bool IsAlive => State != UnitState.Dead && health != null && health.CurrentHealth > 0f && this != null;
     public bool IsSelectable => State == UnitState.Ready && IsAlive;
     public bool IsSelected { get; private set; }
     public Vector3 AimPoint => transform.position + Vector3.up * aimHeight;
+    /// <summary>
+    /// The vehicle's measured size on the ground (x = width, y = length, world units), from its own meshes at
+    /// Initialize. Used for formation spacing only; collision and navigation keep the definition's footprint radius.
+    /// </summary>
+    public Vector2 HullSize { get; private set; }
+    /// <summary>Centre of the measured hull rectangle relative to the root, in the unit's own frame (x = right, y = forward).</summary>
+    public Vector2 HullCentre { get; private set; }
     public Material SelectionMaterial { get => selectionMaterial; set => selectionMaterial = value; }
     public Transform SelectionRing => ring;
 
@@ -86,17 +96,51 @@ public sealed class GroundUnit : MonoBehaviour
             throw new InvalidOperationException($"{name}: a ground unit needs a definition, GroundMover, TurretAimer, UnitWeapon and UnitHealth.");
 
         Serial = nextSerial++;
+        HullSize = MeasureHull(def.footprintRadius, out Vector2 hullCentre);
+        HullCentre = hullCentre;
         mover.Configure(def.SpeedUnity, def.hullTurnDegreesPerSecond, def.footprintRadius);
         turret.Configure(def.turretTurnDegreesPerSecond);
         weapon.Configure(this, def, turret);
         health.Configure(this, def.MaxHealth);
         if (animator != null) animator.Configure(weapon);
+        // Combat Visuals Stage 2: shot presentation (barrels, flashes, burst rounds, artillery elevation), added at runtime.
+        presentation = GetComponent<WeaponPresentation>();
+        if (presentation == null) presentation = gameObject.AddComponent<WeaponPresentation>();
+        presentation.Configure(this, turret, WeaponVisuals.For(def));
+        weapon.BindPresentation(presentation);
         health.Died -= OnDied;
         health.Died += OnDied;
         mover.Arrived -= OnArrived;
         mover.Arrived += OnArrived;
         State = UnitState.Ready;
         UnitRegistry.Register(this);
+    }
+
+    /// <summary>Width and length of the unit's meshes in its own (yaw) frame; the footprint diameter without meshes.</summary>
+    private Vector2 MeasureHull(float footprintRadius, out Vector2 centre)
+    {
+        centre = Vector2.zero;
+        bool any = false;
+        Vector3 min = Vector3.zero, max = Vector3.zero;
+        Vector3 scale = transform.lossyScale;
+        foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+        {
+            Mesh mesh = r is MeshRenderer ? r.GetComponent<MeshFilter>()?.sharedMesh : (r as SkinnedMeshRenderer)?.sharedMesh;
+            if (mesh == null) continue;
+            Bounds b = r is SkinnedMeshRenderer ? r.localBounds : mesh.bounds;
+            for (int c = 0; c < 8; c++)
+            {
+                Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1));
+                Vector3 local = Vector3.Scale(transform.InverseTransformPoint(r.transform.TransformPoint(corner)), scale);
+                if (!any) { min = max = local; any = true; }
+                else { min = Vector3.Min(min, local); max = Vector3.Max(max, local); }
+            }
+        }
+
+        float fallback = Mathf.Max(0.1f, footprintRadius * 1.8f);
+        if (!any) return new Vector2(fallback, fallback);
+        centre = new Vector2((min.x + max.x) * 0.5f, (min.z + max.z) * 0.5f);
+        return new Vector2(Mathf.Max(0.05f, max.x - min.x), Mathf.Max(0.05f, max.z - min.z));
     }
 
     /// <summary>Starts the exit sequence: not selectable until the unit reaches <paramref name="path"/>'s end and faces <paramref name="finalYaw"/>.</summary>
@@ -118,6 +162,7 @@ public sealed class GroundUnit : MonoBehaviour
         if (turret.IsFixedMount) UpdateHullAim();
         turret.Tick(deltaSeconds);
         if (animator != null) animator.Tick(deltaSeconds); // after movement, aim and fire: animates what happened this step
+        if (presentation != null) presentation.Tick(deltaSeconds); // burst rounds, gun elevation
     }
 
     /// <summary>
@@ -148,6 +193,7 @@ public sealed class GroundUnit : MonoBehaviour
     {
         if (!IsSelectable) return false;
         GroupMovement.Detach(this); // an individual order takes the unit out of any group formation
+        GroupBaseAttack.Leave(this);
         weapon.ClearForcedTarget();
         LeaveFormation();
         return mover.MoveTo(destination, maxSpeed, yaw, reverse);
@@ -166,16 +212,17 @@ public sealed class GroundUnit : MonoBehaviour
     }
 
     /// <summary>GroupMovement: steer toward the unit's (moving) formation slot.</summary>
-    internal void FollowFormation(Vector3 target, float maxSpeed, float yaw)
+    internal void FollowFormation(Vector3 target, float maxSpeed, float yaw, bool reverse = false)
     {
         if (State != UnitState.Ready) return;
-        mover.FollowTo(target, maxSpeed, yaw);
+        mover.FollowTo(target, maxSpeed, yaw, reverse);
     }
 
     /// <summary>Attack order on a hostile unit: the turret engages it and the unit closes to weapon range.</summary>
     public bool CommandAttack(GroundUnit enemy)
     {
         if (!IsSelectable || !weapon.SetForcedTarget(enemy)) return false;
+        GroupBaseAttack.Leave(this);
         GroupMovement.Detach(this);
         LeaveFormation();
         ChaseForWeapon(enemy, weapon.WeaponRangeAgainst(enemy));
@@ -187,8 +234,21 @@ public sealed class GroundUnit : MonoBehaviour
     /// (nearest first), and the unit closes to weapon range of each. False when this troop cannot damage Flaks
     /// (unresolved / zero firepower vs base) or the base has no attackable Flak.
     /// </summary>
+    /// <summary>
+    /// True while the unit is part of a GROUP base attack (GroupBaseAttack): it keeps its formation slot and never chases
+    /// a Flak on its own; it fires at Flaks within its range.
+    /// </summary>
+    public bool HoldsFormationAttack { get; private set; }
+
+    internal void SetFormationAttackHold(bool hold) => HoldsFormationAttack = hold;
+
+    /// <summary>
+    /// Single-troop attack order on a hostile base (closes to weapon range of the nearest Flak). Player orders on a
+    /// selection go through <see cref="GroupBaseAttack.Begin"/>, which keeps each group in formation.
+    /// </summary>
     public bool CommandAttackBase(BaseCombatState enemyBase)
     {
+        GroupBaseAttack.Leave(this);
         if (!IsSelectable || !weapon.SetForcedBase(enemyBase)) return false;
         GroupMovement.Detach(this);
         LeaveFormation();
@@ -290,6 +350,7 @@ public sealed class GroundUnit : MonoBehaviour
 
     private void OnDied(UnitHealth h, GroundUnit killer)
     {
+        CombatRemains.TroopDestroyed(this); // explosion + 5 s ash remains at the exact death position, before removal
         SetState(UnitState.Dead);
         Remove();
     }
@@ -315,6 +376,7 @@ public sealed class GroundUnit : MonoBehaviour
     /// <summary>Takes the unit out of the game (death, lost home base).</summary>
     public void Remove()
     {
+        GroupBaseAttack.Leave(this);
         GroupMovement.Detach(this);
         LeaveFormation();
         SetSelected(false);

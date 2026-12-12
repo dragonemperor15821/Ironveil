@@ -49,7 +49,7 @@ namespace Ironveil.Units.Tests
                 Assert.AreEqual(UnitProductionResult.StorageInsufficient, q.status, d.displayName);
                 Assert.AreEqual(StorageRefusalText.Explain("this unit", q.exceedsStorage), BaseMenuUnitProductionOption.StatusText(q), d.displayName + ": the existing message");
                 Assert.AreEqual("Needs more storage", BaseMenuUnitProductionOption.AvailabilityText(q), d.displayName);
-                Assert.AreEqual(UnitProductionResult.StorageInsufficient, UnitProductionRules.TryStart(b, d), d.displayName + ": refused");
+                Assert.AreEqual(UnitProductionResult.StorageInsufficient, UnitProductionRules.TryStartOnLine(b, d), d.displayName + ": refused");
                 Assert.AreEqual(iron, Bal(ResourceType.Iron), d.displayName + ": nothing charged");
                 Assert.AreEqual(al, Bal(ResourceType.Aluminium));
                 Assert.AreEqual(mp, Bal(ResourceType.Military));
@@ -81,14 +81,14 @@ namespace Ironveil.Units.Tests
             for (int i = 0; i < 4; i++)
             {
                 long before = Bal(ResourceType.Iron), alBefore = Bal(ResourceType.Aluminium);
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, kingTiger), "King Tiger " + (i + 1));
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, kingTiger), "King Tiger " + (i + 1));
                 Assert.AreEqual(before - 9_500_000, Bal(ResourceType.Iron), "exact Iron");
                 Assert.AreEqual(alBefore - 5_500_000, Bal(ResourceType.Aluminium), "exact Aluminium");
             }
 
             long left = Bal(ResourceType.Iron);
             Assert.Less(left, 9_500_000);
-            UnitProductionResult fifth = UnitProductionRules.TryStart(b, kingTiger);
+            UnitProductionResult fifth = UnitProductionRules.TryStartOnLine(b, kingTiger);
             Assert.AreNotEqual(UnitProductionResult.Started, fifth, "no fifth King Tiger");
             Assert.AreEqual(left, Bal(ResourceType.Iron), "the refusal charged nothing");
             Assert.AreEqual(4, UnitProductionRules.GetQueue(b).Count);
@@ -121,7 +121,7 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual(alStart + 300 * 20_000, Bal(ResourceType.Aluminium), "25 min of doubled Aluminium");
             Assert.AreEqual(UnitProductionResult.Available, UnitProductionRules.Evaluate(b, kingTiger, resources).status, "accumulated");
             long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium);
-            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, kingTiger));
+            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, kingTiger));
             Assert.AreEqual(iron - 9_500_000, Bal(ResourceType.Iron));
             Assert.AreEqual(al - 5_500_000, Bal(ResourceType.Aluminium));
 

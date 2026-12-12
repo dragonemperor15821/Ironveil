@@ -12,7 +12,7 @@ namespace Ironveil.Units.Tests
     /// <summary>
     /// Row 3 "Light" (2026-12-03): the five boxes (Pz 35(t), BT-7, T-70, Tetrarch, Breda 501), specifications held as
     /// confirmed-or-UNRESOLVED (never placeholders), per-type group sizes (Breda 501 = 27) against the shared Group Limit,
-    /// unlimited troop queueing with no Box 10 limit or fee, troop Half-Time Builds and the Box 10 TROOPS tab.
+    /// troop queueing in the shared 300-item queue with no queue fee, troop Half-Time Builds and the Box 10 window.
     /// </summary>
     public class Row3LightTroopsTests : UnitTestFixture
     {
@@ -133,7 +133,7 @@ namespace Ironveil.Units.Tests
                 UnitDefinition d = AssetDatabase.LoadAssetAtPath<UnitDefinition>(row.path);
                 Grant(ResourceType.Iron, row.iron); Grant(ResourceType.Aluminium, row.al); Grant(ResourceType.Military, row.mp); Grant(ResourceType.Fuel, row.fuel);
                 long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mp = Bal(ResourceType.Military), fuel = Bal(ResourceType.Fuel);
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, d), d.displayName);
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, d), d.displayName);
                 Assert.AreEqual(iron - row.iron, Bal(ResourceType.Iron), d.displayName); Assert.AreEqual(al - row.al, Bal(ResourceType.Aluminium));
                 Assert.AreEqual(mp - row.mp, Bal(ResourceType.Military)); Assert.AreEqual(fuel - row.fuel, Bal(ResourceType.Fuel));
             }
@@ -205,7 +205,7 @@ namespace Ironveil.Units.Tests
             {
                 BaseController other = NewBase(type);
                 long iron = Bal(ResourceType.Iron);
-                Assert.AreEqual(UnitProductionResult.BaseTypeNotAllowed, UnitProductionRules.TryStart(other, breda), type);
+                Assert.AreEqual(UnitProductionResult.BaseTypeNotAllowed, UnitProductionRules.TryStartOnLine(other, breda), type);
                 Assert.AreEqual(iron, Bal(ResourceType.Iron), type + ": nothing charged");
                 Assert.IsNull(UnitProductionRules.GetQueue(other), type + ": nothing queued");
             }
@@ -217,7 +217,7 @@ namespace Ironveil.Units.Tests
             var empty = ScriptableObject.CreateInstance<UnitEligibilityTable>();
             created.Add(empty);
             UnitEligibilityTable.Override = empty;
-            Assert.AreEqual(UnitProductionResult.ProductionRulesUndecided, UnitProductionRules.TryStart(tank, breda));
+            Assert.AreEqual(UnitProductionResult.ProductionRulesUndecided, UnitProductionRules.TryStartOnLine(tank, breda));
         }
 
         [Test]
@@ -227,7 +227,7 @@ namespace Ironveil.Units.Tests
             AllowAtTank(breda);
             GrantBredas(1);
             long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mp = Bal(ResourceType.Military), fuel = Bal(ResourceType.Fuel);
-            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, breda));
+            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, breda));
             Assert.AreEqual(iron - 95000, Bal(ResourceType.Iron));
             Assert.AreEqual(al - 35000, Bal(ResourceType.Aluminium));
             Assert.AreEqual(mp - 15, Bal(ResourceType.Military));
@@ -252,11 +252,16 @@ namespace Ironveil.Units.Tests
             enemy.Weapon.enabled = false;
             for (int i = 0; i < 200 && gunner.Weapon.ShotsFired == 0; i++) UnitSystemDriver.Tick(0.05f); // turret traverse
             Assert.AreEqual(1, gunner.Weapon.ShotsFired);
+            // Combat Visuals Stage 2: the shell flies, then the damage is applied on arrival (the reload runs meanwhile).
+            float flight = 0f;
+            for (int i = 0; i < 40 && gunner.Weapon.ShotsLanded == 0; i++) { UnitSystemDriver.Tick(0.05f); flight += 0.05f; }
+            Assert.AreEqual(1, gunner.Weapon.ShotsLanded);
             Assert.AreEqual(25f, enemy.Health.CurrentHealth, 0.001f, "30 armour - 5 firepower vs troops");
-            Run(4.9f, 0.05f);
+            Run(4.9f - flight, 0.05f);
             Assert.AreEqual(1, gunner.Weapon.ShotsFired, "reload 5 s");
             Run(0.2f, 0.05f);
             Assert.AreEqual(2, gunner.Weapon.ShotsFired);
+            for (int i = 0; i < 40 && gunner.Weapon.ShotsLanded < 2; i++) UnitSystemDriver.Tick(0.05f);
             Assert.AreEqual(20f, enemy.Health.CurrentHealth, 0.001f);
         }
 
@@ -338,19 +343,24 @@ namespace Ironveil.Units.Tests
                 Assert.AreEqual(g.Kind == null ? light : breda, m.Definition, "kinds never mix");
         }
 
-        // ------------------------------------------------------------ unlimited queue, no Box 10 limit or fee
+        // ------------------------------------------------------------ the shared queue: 300 items, no troop fee
 
         [Test]
-        public void TroopQueue_Unlimited_NoBox10LimitOrFee()
+        public void TroopQueue_SharesThe300Capacity_NoQueueFee()
         {
             BaseController b = NewBase("Tank");
             UnitDefinition cheap = TestTroop("Cheap Tank", 1, 10f);
             AllowAtTank(cheap);
+            Grant(ResourceType.Iron, ProductionQueueRules.MaxUnits + 50);
             long gold = Bal(ResourceType.Gold);
-            Queue(b, cheap, ProductionQueueRules.MaxUnits + 50);
-            Assert.AreEqual(350, UnitProductionRules.GetQueue(b).Count, "past the building limit of 300");
+            ProductionQueueManager.Pause(b); // keep every troop pending in the shared queue
+            Assert.AreEqual(ProductionQueueResult.Accepted, ProductionQueueManager.AddTroopOrder(b, cheap, ProductionQueueRules.MaxUnits).result);
+            Assert.AreEqual(ProductionQueueRules.MaxUnits, ProductionQueueManager.UsedUnits(b), "troops use the shared 300 places");
+            ProductionQueueOperation over = ProductionQueueManager.AddTroopOrder(b, cheap, 1);
+            Assert.AreEqual(ProductionQueueResult.QueueLimitReached, over.result, "item 301 is refused");
+            Assert.AreEqual(UnitProductionResult.ProductionQueueFull, over.troopStatus);
             Assert.AreEqual(gold, Bal(ResourceType.Gold), "no queue fee for troops");
-            Assert.AreEqual(0, ProductionQueueManager.UsedUnits(b), "troops never use the 300 building units");
+            ProductionQueueManager.CancelQueued(b);
             Assert.AreEqual(ProductionQueueResult.TypeUnavailable, ProductionQueueManager.AddOrder(b, ProductionType.Troop, 1, resources).result,
                 "a troop order needs its unit type (AddTroopOrder)");
             Assert.IsTrue(ProductionQueueManager.Adapter(ProductionType.Troop).IsAvailable, "the universal queue produces troops");
@@ -539,32 +549,31 @@ namespace Ironveil.Units.Tests
                 var screen = new Vector2(1280, 720);
                 var panel = new Rect(700, 100, 500, 520);
                 w.Open(b);
-                Assert.AreEqual(BaseMenuProductionQueueWindow.Tab.Flaks, w.CurrentTab, "Flaks stay the default tab");
-                w.ShowTab(BaseMenuProductionQueueWindow.Tab.Troops);
+                Assert.IsTrue(w.IsFlakSelected, "Flak stays the first picker item");
                 w.Refresh(null, screen, panel);
                 StringAssert.StartsWith("PRODUCTION QUEUE - ", w.TitleText.text);
-                Assert.IsFalse(w.AddButton.gameObject.activeInHierarchy, "the Flak controls are hidden");
-                Assert.AreEqual("PRODUCING", w.TroopStatusText.text);
-                Assert.AreEqual("BUILDING: Panzerkampfwagen 35(t) #1 - 50s left", w.TroopActiveText.text);
-                Assert.AreSame(def.artwork, w.TroopActiveIcon.sprite);
-                Assert.AreEqual("1. TROOP 1 × Panzerkampfwagen 35(t) - 55s", w.TroopRowTexts[0].text);
-                Assert.AreEqual("2. TROOP 4 × Breda 501 - 2m 20s", w.TroopRowTexts[1].text);
-                Assert.AreSame(breda.artwork, w.TroopRowIcons[1].sprite);
-                Assert.AreEqual("3. TROOP 3 × Default Tank - 1m 30s", w.TroopRowTexts[2].text);
-                Assert.AreEqual(string.Empty, w.TroopRowTexts[3].text, "a 720-pixel screen lists 3 pending rows");
-                Assert.AreEqual("+3 more orders, 3 units", w.TroopMoreText.text);
+                Assert.IsTrue(w.AddButton.gameObject.activeInHierarchy, "one add button for Flaks and troops");
+                Assert.AreEqual("RUNNING", w.StatusText.text);
+                Assert.AreEqual("12 / 300 QUEUED", w.CapacityText.text, "11 pending troops + 1 in production share the 300 places");
+                Assert.AreEqual("BUILDING: Panzerkampfwagen 35(t) #1 - 50s left", w.ActiveText.text);
+                Assert.AreSame(def.artwork, w.CurrentIcon.sprite);
+                Assert.AreEqual("1. TROOP 1 × Panzerkampfwagen 35(t) - 55s", w.QueueRowTexts[0].text);
+                Assert.AreEqual("2. TROOP 4 × Breda 501 - 2m 20s", w.QueueRowTexts[1].text);
+                Assert.AreSame(breda.artwork, w.QueueRowIcons[1].sprite);
+                Assert.AreEqual("3. TROOP 3 × Default Tank - 1m 30s", w.QueueRowTexts[2].text);
+                Assert.AreEqual(string.Empty, w.QueueRowTexts[3].text, "a 720-pixel screen lists 3 pending rows");
+                Assert.AreEqual("+3 more orders, 3 items", w.QueueMoreText.text);
                 w.Refresh(null, new Vector2(1920, 1080), new Rect(900, 100, 700, 700));
-                Assert.AreEqual("4. TROOP 1 × Panzerkampfwagen 35(t) - 55s", w.TroopRowTexts[3].text, "taller screens list 5");
-                Assert.AreEqual("+1 more order, 1 unit", w.TroopMoreText.text);
+                Assert.AreEqual("4. TROOP 1 × Panzerkampfwagen 35(t) - 55s", w.QueueRowTexts[3].text, "taller screens list 5");
+                Assert.AreEqual("+1 more order, 1 item", w.QueueMoreText.text);
                 w.Refresh(null, screen, panel);
-                Assert.AreEqual("Waiting in queue: 11 troops", w.TroopTotalText.text);
-                Assert.AreEqual("TROOPS (12)", w.TroopTabButton.GetComponentInChildren<Text>().text);
-                Assert.AreEqual("HALF TIME - 2 GOLD (50s -> 25s)", w.TroopHalfTimeText.text);
-                Assert.IsTrue(w.TroopHalfTimeButton.interactable);
+                StringAssert.StartsWith("Waiting: 11 troops - ", w.QueuedText.text);
+                Assert.AreEqual("HALF TIME - 2 GOLD (50s -> 25s)", w.HalfTimeText.text);
+                Assert.IsTrue(w.HalfTimeButton.interactable);
 
                 long gold = Bal(ResourceType.Gold);
-                w.TroopHalfTimeButton.onClick.Invoke();
-                Assert.AreEqual(HalfTimeBuildResult.Accelerated, w.LastTroopHalfTime);
+                w.HalfTimeButton.onClick.Invoke();
+                Assert.AreEqual(HalfTimeBuildResult.Accelerated, w.LastHalfTime);
                 Assert.AreEqual(gold - 2, Bal(ResourceType.Gold));
                 Assert.AreEqual(25.0, line.CurrentRemainingSeconds, 1e-6);
 
@@ -581,21 +590,19 @@ namespace Ironveil.Units.Tests
                 }
 
                 long mp = Bal(ResourceType.Military); // Military has no storage cap, so its refund is exact
-                w.TroopCancelButton.onClick.Invoke();
+                w.CancelButton.onClick.Invoke();
                 Assert.AreEqual(11, w.LastTroopsCancelled);
                 Assert.AreEqual(1, line.Count, "the troop in production finishes");
                 Assert.AreEqual(mp + 2 * 12 + 5 * 15, Bal(ResourceType.Military), "full refunds: 2 x 35(t) MP 12 + 5 x Breda MP 15");
                 w.Refresh(null, screen, panel);
-                Assert.AreEqual(string.Empty, w.TroopRowTexts[1].text);
-                Assert.IsFalse(w.TroopCancelButton.interactable, "nothing left to cancel");
+                Assert.AreEqual(string.Empty, w.QueueRowTexts[1].text);
+                Assert.IsFalse(w.CancelButton.interactable, "nothing left to cancel");
 
                 b.SetOwner("ENEMY_1");
                 w.Refresh(null, screen, panel);
-                Assert.AreEqual("NOT YOUR BASE", w.TroopStatusText.text);
-                Assert.IsFalse(w.TroopHalfTimeButton.interactable);
-
-                w.ShowTab(BaseMenuProductionQueueWindow.Tab.Flaks);
-                Assert.IsTrue(w.AddButton.gameObject.activeInHierarchy);
+                Assert.AreEqual("NOT YOUR BASE", w.StatusText.text);
+                Assert.IsFalse(w.HalfTimeButton.interactable);
+                Assert.IsFalse(w.AddButton.interactable, "not your base: nothing can be added");
                 StringAssert.StartsWith("PRODUCTION QUEUE - ", w.TitleText.text);
             }
             finally

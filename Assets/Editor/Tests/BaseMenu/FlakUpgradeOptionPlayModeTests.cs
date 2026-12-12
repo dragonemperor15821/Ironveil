@@ -182,30 +182,19 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.IsTrue(DebugOwnership.TryAssignToPlayer(owned, out string ownError), ownError);
             var otherFlaks = others.ToDictionary(x => x, x => x.GetComponentsInChildren<BuildingInstance>().Where(f => f.Type == BuildingType.Flak).ToArray());
 
-            // ---- A neutral base: both Flak boxes show the unavailable state and clicks buy nothing.
+            // ---- A neutral base never shows the player's base menu: it closes at once, nothing can be bought or queued.
+            // 2026-12-10 live-build fix: the base menu is shown ONLY for the player's own bases (BaseMenuController.IsMenuAllowed).
             BaseController neutral = others[0];
             Assert.IsFalse(neutral.IsPlayerOwned, "generated bases start neutral");
+            long goldNeutral = Gold();
             OpenOn(neutral);
             yield return Frames(2);
-            _upgrade.Cell.SetHovered(true);
-            yield return Frames(1);
-            Assert.AreEqual("FLAK UPGRADE UNAVAILABLE", _upgrade.Info.Title.text);
-            Assert.AreEqual("Not your base", Row("Availability"));
-            Assert.IsNull(Row("Cost"), "no upgrade offer");
-            long goldNeutral = Gold();
-            _upgrade.Cell.Click();
-            Assert.AreEqual(FlakUpgradeResult.NotOwned, _upgrade.LastClickResult);
-            _upgrade.Cell.SetHovered(false);
-            Rehover(_build.Cell);
-            yield return Frames(1);
-            Assert.AreEqual("TURRET CONSTRUCTION UNAVAILABLE", _build.Info.Title.text);
-            _build.Cell.Click();
-            Assert.AreEqual(FlakConstructionResult.NotOwned, _build.LastClickResult);
+            Assert.IsFalse(_controller.IsMenuVisible, "no menu on a neutral base");
+            Assert.IsFalse(_view.IsShown, "no menu panel on a neutral base");
             Assert.AreEqual(goldNeutral, Gold());
             Assert.AreEqual(1, FlakLevel(neutral));
             BaseFlakConstruction neutralQueue = BaseConstruction.GetConstructionQueue(neutral);
             Assert.IsTrue(neutralQueue == null || neutralQueue.Count == 0, "nothing queued on the neutral base");
-            _build.Cell.SetHovered(false);
 
             // ---- Base A at L1: L2 image, hover 19 Gold.
             OpenOn(a);

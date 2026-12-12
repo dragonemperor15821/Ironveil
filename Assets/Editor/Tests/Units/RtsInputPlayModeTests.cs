@@ -59,7 +59,7 @@ namespace Ironveil.Units.Tests
         /// <summary>Real production at <paramref name="b"/>: orders through UnitProductionRules, build time skipped, deployment and driving out real.</summary>
         private static IEnumerator Produce(BaseController b, IEnumerable<UnitDefinition> orders)
         {
-            foreach (UnitDefinition d in orders) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, d), d.displayName);
+            foreach (UnitDefinition d in orders) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, d), d.displayName);
             BaseUnitProduction line = UnitProductionRules.GetQueue(b);
             float start = Time.realtimeSinceStartup;
             Time.timeScale = 8f; // the troops still drive out through the real deployment path, just faster

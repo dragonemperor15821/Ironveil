@@ -8,15 +8,15 @@ using UnityEngine;
 /// system: orders still go through GroundUnit.CommandMove -> GroundMover.MoveTo (route planning around bases, river
 /// banks, terrain following).
 ///
-///   - Each troop group in the order gets ONE formation block: rows of <see cref="ColumnsFor"/> columns (5 = 3 + 2,
-///     27 = 7 rows of up to 7 ... ), facing the direction of travel (from the selection's centre to the destination).
+///   - Each troop group in the order gets ONE formation block: a symmetric count-based layout (<see cref="RowsFor"/>,
+///     e.g. 7 = 2-3-2, 27 = 5-6-5-6-5) at compact hull-based spacing (<see cref="SpacingFor"/>), facing the direction of travel (from the selection's centre to the destination).
 ///     Troops without a group form one block of their own. Slots are assigned by where the troops stand NOW relative
 ///     to the direction of travel (the foremost troops take the front row, each row left to right), so nobody crosses
 ///     the block to reach a slot when the group turns (2026-12-03, group movement).
 ///   - The plan also returns each troop's SLOT OFFSET in its block (lateral, depth) and the block centre: GroupMovement
 ///     keeps those offsets around the group's moving leader while it marches (one shared route per group), and the
 ///     resolved positions below are where the formation finally stands.
-///   - Blocks stand side by side across the direction of travel, centred on the clicked point, one pitch apart, so no
+///   - Blocks stand side by side across the direction of travel, centred on the clicked point, <see cref="GroupGap"/> apart, so no
 ///     two troops ever get the same destination.
 ///   - A slot whose ground cannot hold a unit (water, rail corridor, base footprint, steep slope, outside the map) is
 ///     moved to the nearest free valid point within <see cref="SearchRings"/> pitches; if none exists the slot is
@@ -53,16 +53,17 @@ public static class GroupFormation
         public Vector3 forward;
         /// <summary>The troop's slot relative to its block centre: x = lateral (right), y = depth (forward).</summary>
         public Vector2 offset;
-        /// <summary>Distance between neighbouring troops in this order.</summary>
+        /// <summary>Distance between neighbouring troops in a row (the closest slot spacing) in this order.</summary>
         public float pitch;
+        /// <summary>Distance between rows (front to back; at least a hull length plus clearance). 0 = <see cref="pitch"/>.</summary>
+        public float depthPitch;
     }
 
     private sealed class Block
     {
         public TroopGroups.Group group;
         public readonly List<GroundUnit> units = new List<GroundUnit>(8);
-        public int columns;
-        public int rows;
+        public Spacing spacing;
         public float width;
         public float slowest;
     }
@@ -71,16 +72,176 @@ public static class GroupFormation
     private static readonly Stack<Block> pool = new Stack<Block>();
     private static readonly List<Vector3> taken = new List<Vector3>(32);
 
-    /// <summary>Columns of a block of <paramref name="count"/> troops: about 1.5 wide per row deep (5 -> 3, 27 -> 7).</summary>
-    public static int ColumnsFor(int count) => Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(count * 1.5f)), 1, Mathf.Max(1, count));
+    /// <summary>Side-to-side gap left between neighbouring hulls (world units).</summary>
+    public const float LateralClearance = 0.22f;
+    /// <summary>Front-to-back gap left between neighbouring hulls (world units).</summary>
+    public const float DepthClearance = 0.15f;
+    /// <summary>Groups larger than this use a centred grid instead of the searched symmetric pattern.</summary>
+    public const int MaxPatternCount = 60;
 
-    /// <summary>Distance between neighbouring troops (the original move grid's spacing rule).</summary>
-    public static float PitchFor(IReadOnlyList<GroundUnit> units)
+    /// <summary>Slot spacing of a formation: <see cref="lateral"/> between neighbours in a row, <see cref="depth"/> between rows.</summary>
+    public struct Spacing
     {
-        float pitch = 0.8f;
+        public float lateral;
+        public float depth;
+        public Spacing(float lateral, float depth) { this.lateral = lateral; this.depth = depth; }
+    }
+
+    /// <summary>
+    /// COMPACT SPACING (2026-12-10): from the members' MEASURED hulls (GroundUnit.HullSize) - the widest hull plus
+    /// <see cref="LateralClearance"/> across, the longest hull plus <see cref="DepthClearance"/> between rows. Replaces
+    /// the old single pitch max(0.8, 2.4 x footprint radius) = 0.816 in both directions, which left about two hull
+    /// widths of empty ground between neighbours.
+    /// </summary>
+    public static Spacing SpacingFor(IReadOnlyList<GroundUnit> units)
+    {
+        float width = 0f, length = 0f;
         for (int i = 0; i < units.Count; i++)
-            if (units[i] != null && units[i].Definition != null) pitch = Mathf.Max(pitch, units[i].Definition.footprintRadius * 2.4f);
-        return pitch;
+        {
+            GroundUnit u = units[i];
+            if (u == null) continue;
+            Vector2 hull = u.HullSize;
+            if (hull.x <= 0f || hull.y <= 0f) { float d = (u.Definition != null ? u.Definition.footprintRadius : 0.34f) * 1.8f; hull = new Vector2(d, d); }
+            width = Mathf.Max(width, hull.x);
+            length = Mathf.Max(length, hull.y);
+        }
+
+        if (width <= 0f) width = length = 0.6f;
+        return new Spacing(width + LateralClearance, length + DepthClearance);
+    }
+
+    /// <summary>The closest distance between two neighbouring slots (the lateral spacing).</summary>
+    public static float PitchFor(IReadOnlyList<GroundUnit> units) => SpacingFor(units).lateral;
+
+    /// <summary>Gap between two groups' blocks standing side by side (keeps groups visibly separate).</summary>
+    public static float GroupGap(Spacing sp) => Mathf.Max(sp.depth, sp.lateral * 2f);
+
+    // ------------------------------------------------------------------ symmetric count-based layouts
+
+    private static readonly Dictionary<int, int[]> patternCache = new Dictionary<int, int[]>();
+    private static readonly List<int> patternScratch = new List<int>(16);
+
+    /// <summary>
+    /// SYMMETRIC FORMATIONS (2026-12-10): the vehicles per row, front to back, for a group of <paramref name="count"/>.
+    /// Every row is centred and the sequence is a palindrome whose neighbouring rows differ by at most one, so the
+    /// layout is symmetric left-right AND front-back about the group centre, and rows of alternating size interleave
+    /// (hexagonal look). Among those, the most compact one with a front at least as broad as the block is deep is
+    /// chosen: 1 = [1], 2 = [2], 3 = [3], 4 = [2,2], 5 = [2,1,2], 6 = [3,3], 7 = [2,3,2] (one centre vehicle and six
+    /// round it), 9 = [3,3,3], 10 = [3,4,3], 12 = [4,4,4], 15 = [5,5,5], 27 = [5,6,5,6,5]. Pure; cached per count.
+    /// </summary>
+    public static int[] RowsFor(int count)
+    {
+        count = Mathf.Max(1, count);
+        if (patternCache.TryGetValue(count, out int[] cached)) return cached;
+        int[] best = null;
+        if (count <= MaxPatternCount)
+        {
+            float bestScore = float.PositiveInfinity;
+            int maxRows = Mathf.Min(count, 14);
+            for (int rows = 1; rows <= maxRows; rows++)
+            {
+                patternScratch.Clear();
+                SearchPattern(count, rows, (rows + 1) / 2, patternScratch, ref best, ref bestScore);
+            }
+        }
+
+        if (best == null)
+        {
+            // Large blocks: a centred grid about 1.5 x as wide as deep (the last row centred).
+            int columns = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(count * 1.5f)), 1, count);
+            int rows = (count + columns - 1) / columns;
+            best = new int[rows];
+            for (int r = 0; r < rows; r++) best[r] = Mathf.Min(columns, count - r * columns);
+        }
+
+        patternCache[count] = best;
+        return best;
+    }
+
+    private static void SearchPattern(int count, int rows, int half, List<int> prefix, ref int[] best, ref float bestScore)
+    {
+        // Weighted total so far: rows mirrored into the back half count twice, the middle row (odd row count) once.
+        int sum = 0;
+        for (int i = 0; i < prefix.Count; i++) sum += i < rows / 2 ? 2 * prefix[i] : prefix[i];
+        if (sum > count) return;
+        if (prefix.Count == half)
+        {
+            if (sum != count) return;
+            int[] full = new int[rows];
+            for (int i = 0; i < half; i++) full[i] = prefix[i];
+            for (int i = half; i < rows; i++) full[i] = prefix[rows - 1 - i];
+            float score = PatternScore(full, count);
+            if (score < bestScore - 1e-5f) { bestScore = score; best = full; }
+            return;
+        }
+
+        int lo = 1, hi = 16;
+        if (prefix.Count > 0) { lo = Mathf.Max(1, prefix[prefix.Count - 1] - 1); hi = prefix[prefix.Count - 1] + 1; }
+        for (int c = lo; c <= hi; c++)
+        {
+            if (sum + (prefix.Count < rows / 2 ? 2 * c : c) > count) break;
+            prefix.Add(c);
+            SearchPattern(count, rows, half, prefix, ref best, ref bestScore);
+            prefix.RemoveAt(prefix.Count - 1);
+        }
+    }
+
+    /// <summary>Compactness (bounding half-diagonal at nominal spacing) plus penalties: a front narrower than the block
+    /// is deep, a very long thin line, equal neighbouring rows (a little), a lone vehicle at the front of a big group.</summary>
+    private static float PatternScore(int[] rows, int count)
+    {
+        const float lateral = 0.52f, depth = 0.75f;
+        int widest = 0, equal = 0;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            widest = Mathf.Max(widest, rows[i]);
+            if (i > 0 && rows[i] == rows[i - 1]) equal++;
+        }
+
+        float w = (widest - 1) * lateral, d = (rows.Length - 1) * depth;
+        float aspect = (w + lateral) / (d + depth);
+        float score = Mathf.Sqrt(w * w + d * d) * 0.5f;
+        score += 0.5f * Mathf.Max(0f, 1f - aspect) + 0.3f * Mathf.Max(0f, aspect - 2.5f) + 0.04f * equal;
+        if (count > 4 && Mathf.Min(rows[0], rows[rows.Length - 1]) == 1) score += 0.4f;
+        return score;
+    }
+
+    /// <summary>
+    /// Offset of slot <paramref name="index"/> in a formation of <paramref name="count"/> (x = lateral to the right,
+    /// y = depth forward), centred on the group centre. Slot order: rows from the front, each row left to right. Pure.
+    /// </summary>
+    public static Vector2 SlotOffset(int count, int index, Spacing sp)
+    {
+        int[] rows = RowsFor(count);
+        int row = 0, start = 0;
+        while (row < rows.Length - 1 && index >= start + rows[row]) { start += rows[row]; row++; }
+        int col = index - start;
+        float lateral = (col - (rows[row] - 1) * 0.5f) * sp.lateral;
+        float depth = ((rows.Length - 1) * 0.5f - row) * sp.depth;
+        return new Vector2(lateral, depth);
+    }
+
+    /// <summary>World position of slot <paramref name="index"/> around <paramref name="centre"/> facing <paramref name="forward"/>.</summary>
+    public static Vector3 SlotPosition(Vector3 centre, Vector3 forward, Vector3 right, Spacing sp, int count, int index)
+    {
+        Vector2 o = SlotOffset(count, index, sp);
+        return centre + right * o.x + forward * o.y;
+    }
+
+    /// <summary>Front row of a formation of <paramref name="count"/>: its depth ahead of the centre and its half width.</summary>
+    public static void FrontRow(int count, Spacing sp, out float depthAhead, out float halfWidth)
+    {
+        int[] rows = RowsFor(count);
+        depthAhead = (rows.Length - 1) * 0.5f * sp.depth;
+        halfWidth = (rows[0] - 1) * 0.5f * sp.lateral;
+    }
+
+    /// <summary>Width of a formation of <paramref name="count"/> (outer slot centres, plus one lateral spacing).</summary>
+    public static float WidthOf(int count, Spacing sp)
+    {
+        int widest = 0;
+        foreach (int r in RowsFor(count)) widest = Mathf.Max(widest, r);
+        return widest * sp.lateral;
     }
 
     /// <summary>
@@ -119,7 +280,6 @@ public static class GroupFormation
         if (reverse) forward = -forward;
         Vector3 right = new Vector3(forward.z, 0f, -forward.x);
         float yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
-        float pitch = PitchFor(units);
 
         // One block per group, in group-number order; ungrouped troops share one block at the end.
         for (int i = 0; i < units.Count; i++)
@@ -142,17 +302,17 @@ public static class GroupFormation
         }
 
         blocks.Sort((x, y) => Number(x).CompareTo(Number(y)));
-        float total = 0f;
+        float total = 0f, gap = 0f;
         foreach (Block b in blocks)
         {
-            b.columns = ColumnsFor(b.units.Count);
-            b.rows = (b.units.Count + b.columns - 1) / b.columns;
-            OrderBySlot(b.units, b.columns, forward, right);
-            b.width = b.columns * pitch;
+            b.spacing = SpacingFor(b.units);
+            OrderBySlot(b.units, forward, right);
+            b.width = WidthOf(b.units.Count, b.spacing);
             total += b.width;
+            gap = Mathf.Max(gap, GroupGap(b.spacing));
         }
 
-        total += pitch * (blocks.Count - 1); // one pitch between neighbouring blocks
+        total += gap * (blocks.Count - 1); // a clear gap between neighbouring groups' blocks
         taken.Clear();
         UnitDeploymentSettings s = UnitDeploymentSettings.Current;
         float x = -total * 0.5f;
@@ -162,14 +322,14 @@ public static class GroupFormation
             Vector3 blockCentre = destination + right * (x + b.width * 0.5f);
             for (int k = 0; k < b.units.Count; k++)
             {
-                Vector3 slot = SlotPosition(blockCentre, forward, right, pitch, b.columns, b.rows, b.units.Count, k);
+                Vector3 slot = SlotPosition(blockCentre, forward, right, b.spacing, b.units.Count, k);
                 Vector3 rel = slot - blockCentre;
-                Vector3 p = Resolve(slot, b.units[k].Definition != null ? b.units[k].Definition.footprintRadius : 0.34f, pitch, s);
+                Vector3 p = Resolve(slot, b.units[k].Definition != null ? b.units[k].Definition.footprintRadius : 0.34f, b.spacing.lateral, s);
                 taken.Add(p);
                 output.Add(new Assignment
                 {
                     unit = b.units[k], position = p, maxSpeed = b.slowest, yaw = yaw, reverse = reverse,
-                    group = b.group, block = blockIndex, blockCentre = blockCentre, forward = forward, pitch = pitch,
+                    group = b.group, block = blockIndex, blockCentre = blockCentre, forward = forward, pitch = b.spacing.lateral, depthPitch = b.spacing.depth,
                     offset = new Vector2(Vector3.Dot(rel, right), Vector3.Dot(rel, forward)),
                 });
             }
@@ -177,40 +337,30 @@ public static class GroupFormation
             blockIndex++;
 
             if (b.group != null) b.group.SetAnchor(blockCentre, forward);
-            x += b.width + pitch;
+            x += b.width + gap;
         }
     }
 
     /// <summary>
-    /// Sorts a block's troops into slot order (slot k = row k / columns from the front, column k % columns from the
-    /// left; a short last row is centred, so its troops are ordered left to right among themselves): the troops furthest
-    /// along <paramref name="forward"/> fill the front row and each row is ordered by its troops' lateral position. The
-    /// formation therefore keeps the troops' current relative arrangement instead of swapping them across the block.
-    /// Pure apart from reading positions.
+    /// Sorts a block's troops into slot order (<see cref="SlotOffset"/>: rows of <see cref="RowsFor"/> from the front,
+    /// each row left to right): the troops furthest along <paramref name="forward"/> fill the front row and each row is
+    /// ordered by its troops' lateral position, so the formation keeps the troops' current relative arrangement
+    /// instead of swapping them across the block. Pure apart from reading positions.
     /// </summary>
-    public static void OrderBySlot(List<GroundUnit> units, int columns, Vector3 forward, Vector3 right)
+    public static void OrderBySlot(List<GroundUnit> units, Vector3 forward, Vector3 right)
     {
         if (units.Count <= 1) return;
         units.Sort((a, b) => Vector3.Dot(b.transform.position, forward).CompareTo(Vector3.Dot(a.transform.position, forward)));
-        for (int start = 0; start < units.Count; start += columns)
+        int[] rows = RowsFor(units.Count);
+        int start = 0;
+        foreach (int n in rows)
         {
-            int n = Mathf.Min(columns, units.Count - start);
-            units.Sort(start, n, Comparer<GroundUnit>.Create((a, b) =>
+            int take = Mathf.Min(n, units.Count - start);
+            if (take <= 0) break;
+            units.Sort(start, take, Comparer<GroundUnit>.Create((a, b) =>
                 Vector3.Dot(a.transform.position, right).CompareTo(Vector3.Dot(b.transform.position, right))));
+            start += take;
         }
-    }
-
-    /// <summary>
-    /// Position <paramref name="index"/> of a block of <paramref name="count"/> troops centred on <paramref name="centre"/>:
-    /// row by row from the front, each row centred (a short last row stays in the middle). Pure.
-    /// </summary>
-    public static Vector3 SlotPosition(Vector3 centre, Vector3 forward, Vector3 right, float pitch, int columns, int rows, int count, int index)
-    {
-        int row = index / columns, col = index % columns;
-        int inRow = Mathf.Min(columns, count - row * columns);
-        float lateral = (col - (inRow - 1) * 0.5f) * pitch;
-        float depth = ((rows - 1) * 0.5f - row) * pitch; // front row ahead of the centre
-        return centre + right * lateral + forward * depth;
     }
 
     /// <summary>
@@ -226,10 +376,10 @@ public static class GroupFormation
         if (index < 0) return false;
         Vector3 forward = g.AnchorForward;
         Vector3 right = new Vector3(forward.z, 0f, -forward.x);
-        float pitch = PitchFor(g.Members);
+        Spacing sp = SpacingFor(g.Members);
+        float pitch = sp.lateral;
         int count = Mathf.Max(g.Count, index + 1);
-        int columns = ColumnsFor(count), rows = (count + columns - 1) / columns;
-        Vector3 p = SlotPosition(g.AnchorPosition, forward, right, pitch, columns, rows, count, index);
+        Vector3 p = SlotPosition(g.AnchorPosition, forward, right, sp, count, index);
         taken.Clear();
         for (int i = 0; i < g.Members.Count; i++)
             if (g.Members[i] != null && g.Members[i] != unit) taken.Add(g.Members[i].Mover != null && g.Members[i].Mover.IsMoving ? g.Members[i].Mover.Destination : g.Members[i].transform.position);

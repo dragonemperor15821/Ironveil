@@ -287,12 +287,17 @@ public sealed class BaseMenuController : MonoBehaviour
 
         // Destroyed without an unregister callback.
         if (!ReferenceEquals(selected, null) && !IsAlive(selected)) CloseImmediately();
+        // Only the local player's own bases have a menu: a menu whose base changed owner (captured, converted) closes.
+        if (!ReferenceEquals(selected, null) && !IsMenuAllowed(selected)) CloseImmediately();
         if (!ReferenceEquals(pending, null) && !IsAlive(pending)) { pending = null; if (State == MenuState.PendingOpen) SetState(MenuState.Closed); }
         if (!ReferenceEquals(switchCandidate, null) && !IsAlive(switchCandidate)) { switchCandidate = null; switchTimer = 0f; }
 
         UpdateAnchor(cam);
 
         BaseInteractionTarget hovered = hover != null ? hover.CurrentTarget : null;
+        // Enemy and neutral bases never open, keep open or switch the player's base menu (ownership, not visibility:
+        // the same for concealed and revealed enemy bases, every base type).
+        if (hovered != null && !IsMenuAllowed(hovered)) hovered = null;
 
         // Refinement phase 2: menus open only over a base's central activation region. Once a menu is shown, the
         // whole selected base (Flak arcs, walls, cranes) keeps it open, so moving from the base to its menu does not
@@ -540,6 +545,16 @@ public sealed class BaseMenuController : MonoBehaviour
         PointerRegion previous = Region;
         Region = next;
         RegionChanged?.Invoke(previous, next);
+    }
+
+    /// <summary>
+    /// True when <paramref name="target"/> may show the base menu: a base owned by the local player
+    /// (BaseController.IsPlayerOwned). Enemy (NPC_ENEMY) and neutral bases never do.
+    /// </summary>
+    public static bool IsMenuAllowed(BaseInteractionTarget target)
+    {
+        BaseController c = target != null && target.Context != null ? target.Context.Controller : null;
+        return c != null && c.IsPlayerOwned;
     }
 
     private static bool IsAlive(BaseInteractionTarget target)

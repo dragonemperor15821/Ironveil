@@ -173,7 +173,7 @@ namespace Ironveil.Units.Tests
             for (int i = 0; i < 3; i++)
             {
                 foreach (UnitCost cost in t28.costs) Assert.IsTrue(resources.Ledger.TryAddAboveCapacity(cost.resource, cost.amount, out _));
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(home, t28));
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(home, t28));
             }
 
             BaseUnitProduction line = UnitProductionRules.GetQueue(home);
@@ -207,12 +207,15 @@ namespace Ironveil.Units.Tests
             foreach (GroundUnit u in units) u.Weapon.enabled = true;
             GroundUnit runner = Target(targetDef, Ground(centre0 + lateral * 7f));
             int unalignedShots = 0;
-            System.Action<UnitWeapon, GroundUnit, float> onFired = (w, v, a) =>
+            // Measured as the shell LEAVES the barrel (ShotLaunched): Fired is raised at impact (projectiles), when the
+            // target has moved on and may be gone.
+            System.Action<UnitWeapon, CombatProjectile> onFired = (w, p) =>
             {
                 GroundUnit shooter = w.GetComponent<GroundUnit>();
-                if (HullError(shooter, v) > t28.aimToleranceDegrees + 0.5f) unalignedShots++;
+                GroundUnit v = p.TargetUnit;
+                if (v != null && HullError(shooter, v) > t28.aimToleranceDegrees + 0.5f) unalignedShots++;
             };
-            foreach (GroundUnit u in units) u.Weapon.Fired += onFired;
+            foreach (GroundUnit u in units) u.Weapon.ShotLaunched += onFired;
             float marchEnd = Time.realtimeSinceStartup + 120f;
             Time.timeScale = 2f;
             while (GroupMovement.FormationOf(units[0]) != null)
@@ -271,7 +274,9 @@ namespace Ironveil.Units.Tests
             Assert.Greater(reloadFrames, 10, "reload frames observed");
             Assert.LessOrEqual(reloadDrift, t28.aimToleranceDegrees + 0.01f, "kept facing the target through every reload");
             Assert.Less(settledMax - settledMin, 0.05f, "and holds a steady heading once settled");
-            Assert.Less(Vector3.Distance(pos0, a0.transform.position), 0.01f, "aiming never moved the vehicle");
+            // Hull clearance (2026-12-11): a T28 next to its group mates may be nudged aside (never driven) to turn its whole
+            // hull without overlapping them - bounded by half a hull length.
+            Assert.LessOrEqual(Vector3.Distance(pos0, a0.transform.position), a0.Mover.MaxAimDisplacement + 0.01f, "aiming never drove the vehicle (hull-clearance nudge within the T28's cap only)");
             Object.Destroy(still.gameObject);
             yield return null;
 
@@ -279,6 +284,7 @@ namespace Ironveil.Units.Tests
             GroundUnit circler = Target(targetDef, Ground(pos0 + a0.transform.forward * 7f));
             float angle = 0f, maxLateError = 0f, maxReloadError = 0f, lastSign = 0f;
             int reversals = 0, shotsMoving = 0, reloadSamples = 0;
+            bool locked = false;
             int before = a0.Weapon.ShotsFired;
             unalignedShots = 0;
             Vector3 baseFwd = a0.transform.forward;
@@ -292,7 +298,10 @@ namespace Ironveil.Units.Tests
                 float yaw = a0.transform.eulerAngles.y;
                 float step = Mathf.DeltaAngle(prevYaw, yaw);
                 prevYaw = yaw;
-                if (Mathf.Abs(step) > 1e-3f)
+                // Counted once the hull has first locked on: before that it may still be finishing the previous phase's
+                // turn (frame timing), which is not oscillation.
+                if (!locked && HullError(a0, circler) <= t28.aimToleranceDegrees) locked = true;
+                if (locked && Mathf.Abs(step) > 1e-3f)
                 {
                     if (lastSign != 0f && Mathf.Sign(step) != lastSign) reversals++;
                     lastSign = Mathf.Sign(step);
@@ -317,7 +326,7 @@ namespace Ironveil.Units.Tests
             Assert.Greater(reloadSamples, 30);
             Assert.Less(maxReloadError, 3f, "and keeps tracking it during the reload");
             Assert.AreEqual(0, reversals, "turned one way only (no oscillation)");
-            Assert.Less(Vector3.Distance(pos0, a0.transform.position), 0.01f, "the tracking never moved the vehicle");
+            Assert.LessOrEqual(Vector3.Distance(pos0, a0.transform.position), a0.Mover.MaxAimDisplacement + 0.01f, "the tracking never drove the vehicle (hull-clearance nudge within the T28's cap only)");
             Object.Destroy(circler.gameObject);
             yield return null;
 
@@ -345,11 +354,11 @@ namespace Ironveil.Units.Tests
             for (int i = 0; i < units.Count; i++)
             {
                 Assert.Greater(units[i].Weapon.ShotsFired - shotsBefore[i], 1, units[i].name + " fired in the group fight");
-                Assert.Less(Vector3.Distance(slots[i], units[i].transform.position), 0.01f, units[i].name + " held its slot");
+                Assert.LessOrEqual(Vector3.Distance(slots[i], units[i].transform.position), units[i].Mover.MaxAimDisplacement + GroundMover.ParkedSlotTolerance, units[i].name + " held its slot (hull-clearance nudge within the T28's cap only)");
             }
 
             Assert.AreEqual(0, unalignedShots, "every group shot left aligned with its hull");
-            foreach (GroundUnit u in units) u.Weapon.Fired -= onFired;
+            foreach (GroundUnit u in units) u.Weapon.ShotLaunched -= onFired;
             Object.Destroy(crossA.gameObject);
             Object.Destroy(crossB.gameObject);
             if (selection != null) Object.Destroy(selection.gameObject);

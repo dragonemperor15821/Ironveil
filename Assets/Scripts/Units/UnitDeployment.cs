@@ -89,6 +89,39 @@ public static class UnitDeployment
         return true;
     }
 
+    /// <summary>
+    /// Horizontal radius, from the base root, of the troop deployment area of a base built from
+    /// <paramref name="foundation"/> at <paramref name="lossyScale"/>: the gate spawn point, the exit point and every
+    /// ORIGINAL formation slot (BaseFormation's primary + overflow block, 98 slots with the defaults; more than the
+    /// troop capacity), each widened by the largest catalog vehicle's footprint radius. Same exit and slot geometry as
+    /// <see cref="TryGetExitRoute(BaseController, float, UnitDeploymentSettings, out TroopExitRoute)"/> and BaseFormation
+    /// (largest vehicle), evaluated in the base's own frame, so it does not depend on position or yaw. Used by world
+    /// generation to keep NPC Flak away from the Home Base deployment area. False without a foundation.
+    /// </summary>
+    public static bool TryGetDeploymentAreaRadius(BaseFoundation foundation, Vector3 lossyScale, UnitDeploymentSettings s, out float radius)
+    {
+        radius = 0f;
+        if (foundation == null || s == null) return false;
+        VehicleMetrics m = VehicleMetrics.Largest();
+        FlakArcLayout.Parameters p = foundation.FlakLayout;
+        float frontZ = p.frontLimitZ > 0f ? p.frontLimitZ : 0.5f;
+        float sx = Mathf.Max(1e-4f, Mathf.Abs(lossyScale.x)), sz = Mathf.Max(1e-4f, Mathf.Abs(lossyScale.z));
+        float half = m.halfLength / sz;
+        float cx = p.centre.x;
+        Vector3 spawn = new Vector3(cx * sx, 0f, (frontZ - s.doorSetbackLocal + s.doorGapLocal + half) * sz);
+        Vector3 exit = new Vector3(cx * sx, 0f, (frontZ + s.exitClearanceLocal + half) * sz);
+        Vector3 forward = foundation.FrontLocal.sqrMagnitude > 0f ? foundation.FrontLocal : Vector3.forward;
+        forward.y = 0f;
+        forward = forward.sqrMagnitude > 1e-8f ? forward.normalized : Vector3.forward;
+        var route = new TroopExitRoute { spawn = spawn, exit = exit, forward = forward, right = Vector3.Cross(Vector3.up, forward) };
+        BaseFormation.Geometry g = BaseFormation.ComputeGeometry(s, m);
+        BaseFormation.BuildOriginalCells(route, g, s, cells);
+        float r = Mathf.Max(spawn.magnitude, exit.magnitude);
+        foreach (Vector3Int c in cells) r = Mathf.Max(r, BaseFormation.CellPosition(route, g, c.x, c.y, c.z).magnitude);
+        radius = r + m.footprintRadius;
+        return true;
+    }
+
     private static Vector3 Grounded(Vector3 p)
     {
         if (GroundNavigation.TrySampleGround(p, out float h, out _)) p.y = h;

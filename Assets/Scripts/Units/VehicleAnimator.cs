@@ -134,9 +134,9 @@ public sealed class VehicleAnimator : MonoBehaviour
     public void Configure(UnitWeapon unitWeapon)
     {
         CaptureRest();
-        if (weapon != null) { weapon.Fired -= OnFired; weapon.FiredAtFlak -= OnFiredAtFlak; }
+        if (weapon != null) weapon.ShotLaunched -= OnShotLaunched;
         weapon = unitWeapon;
-        if (weapon != null) { weapon.Fired += OnFired; weapon.FiredAtFlak += OnFiredAtFlak; }
+        if (weapon != null) weapon.ShotLaunched += OnShotLaunched; // recoil when the shot leaves the barrel
         hullRenderer = hull != null ? hull.GetComponent<Renderer>() : null;
         hasLast = false;
         pitch = pitchVelocity = roll = rollVelocity = 0f;
@@ -146,7 +146,7 @@ public sealed class VehicleAnimator : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (weapon != null) { weapon.Fired -= OnFired; weapon.FiredAtFlak -= OnFiredAtFlak; }
+        if (weapon != null) weapon.ShotLaunched -= OnShotLaunched;
     }
 
     private void CaptureRest()
@@ -174,9 +174,7 @@ public sealed class VehicleAnimator : MonoBehaviour
         }
     }
 
-    private void OnFiredAtFlak(UnitWeapon w, FlakHealth flak, float damage) => OnFired(w, null, damage); // same recoil
-
-    private void OnFired(UnitWeapon w, GroundUnit target, float damage)
+    private void OnShotLaunched(UnitWeapon w, CombatProjectile shot)
     {
         recoilTimer = recoilSeconds;
         pitchVelocity += recoilPitchKick * springFrequency * 2f; // rock back (nose up)

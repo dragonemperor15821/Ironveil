@@ -4,6 +4,11 @@ using Ironveil.Economy;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
+// The editor tests drive the troop line and the Flak executor directly (TryStartOnLine, TryStartFlakConstruction):
+// those are internal so that no game script outside this assembly reaches them, and EntryPointAuditTests checks that
+// no game script inside it does either (except the shared production queue's own adapters).
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Assembly-CSharp-Editor")]
+
 /// <summary>Outcome of evaluating or starting a unit production.</summary>
 public enum UnitProductionResult
 {
@@ -32,6 +37,13 @@ public enum UnitProductionResult
     ProductionRulesUndecided,
     /// <summary>Row 3 click while this troop is in production: the cancel prompt was offered, nothing was queued.</summary>
     CancelOffered,
+    /// <summary>The base's shared production queue (Flaks + troops, 300 items) has no room for the requested quantity.</summary>
+    ProductionQueueFull,
+    /// <summary>The unit never uses the shared production queue (APC / Conquest Truck): it is produced directly.</summary>
+    NotInSharedQueue,
+    /// <summary>The unit uses the shared production queue (ProductionQueueManager.AddTroopOrder), so it can never be
+    /// started directly on the troop line: only APC / Conquest Truck production bypasses the queue.</summary>
+    UseSharedQueue,
 }
 
 /// <summary>Read-only evaluation of one production at one base (what the menu shows, what a start checks).</summary>
@@ -79,8 +91,9 @@ public struct UnitProductionQuote
 /// Order of checks: definition, specification completeness (UnitDefinition.CanBeProduced: a unit registered with
 /// unresolved costs or combat values is never produced with placeholders), prefab, base, production rules decided
 /// (an entry in the UnitEligibilityTable; none = ProductionRulesUndecided, fail closed), base eligibility (the base's type vs the central UnitEligibilityTable),
-/// ownership, resources. There is deliberately NO queue-size limit (user decision 2026-12-03, for every troop
-/// type): a base queues as many units as the player can pay for, each charged in full when it is added. Accepting an
+/// ownership, resources. This class sets no queue-size limit of its own: troops reach production through the base's
+/// SHARED production queue (ProductionQueueManager.AddTroopOrder), whose single 300-item capacity is shared with the
+/// Flaks (2026-12-12); TryStart below is the direct path kept for units outside that queue (APC / Conquest Truck). Accepting an
 /// order never consults troop capacity; capacity (TroopGroups: Group Limit x troops per group) only decides when the
 /// head order may ENTER production (BaseUnitProduction.Tick), so a full army pauses the queue instead of refusing it. Resources use the existing ResourceManager exactly like Flak construction:
 /// a price above storage capacity that the player does not already hold is StorageInsufficient; otherwise any
@@ -174,11 +187,27 @@ public static class UnitProductionRules
         TryStart(controller, definition, ResourceManager.Instance, expectedQueued);
 
     /// <summary>
-    /// Starts ONE production at the base: checks everything, spends every cost atomically, appends the order to the
-    /// base's queue. <paramref name="expectedQueued"/> (when &gt;= 0) is the queue length the caller showed; a different
-    /// live value means a stale view and nothing happens.
+    /// Starts ONE production DIRECTLY on the base's troop line - only for units that never use the shared production
+    /// queue (APC / Conquest Truck, ProductionQueueRules.UsesSharedQueue false). Every other troop is refused with
+    /// UseSharedQueue before anything is checked or charged: it must go through ProductionQueueManager.AddTroopOrder so
+    /// it counts against the 300 items shared with the Flaks. <paramref name="expectedQueued"/> (when &gt;= 0) is the
+    /// line length the caller showed; a different live value means a stale view and nothing happens.
     /// </summary>
     public static UnitProductionResult TryStart(BaseController controller, UnitDefinition definition, ResourceManager resources, int expectedQueued = -1)
+    {
+        if (definition != null && ProductionQueueRules.UsesSharedQueue(definition)) return UnitProductionResult.UseSharedQueue;
+        return TryStartOnLine(controller, definition, resources, expectedQueued);
+    }
+
+    /// <summary>Editor tests only: TryStart without the shared-queue refusal (drives the troop line directly).</summary>
+    internal static UnitProductionResult TryStartOnLine(BaseController controller, UnitDefinition definition, int expectedQueued = -1) =>
+        TryStartOnLine(controller, definition, ResourceManager.Instance, expectedQueued);
+
+    /// <summary>
+    /// The direct start itself: checks everything, spends every cost atomically, appends the order to the base's troop
+    /// line. Reached in game code only through TryStart (excluded units).
+    /// </summary>
+    internal static UnitProductionResult TryStartOnLine(BaseController controller, UnitDefinition definition, ResourceManager resources, int expectedQueued = -1)
     {
         UnitProductionQuote q = Evaluate(controller, definition, resources);
         if (q.status != UnitProductionResult.Available) return q.status;

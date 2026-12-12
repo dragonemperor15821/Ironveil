@@ -310,6 +310,32 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
             result = quote.status;
             SetFeedback(controller, StatusText(quote));
         }
+        else if (!ProductionQueueRules.UsesSharedQueue(definition))
+        {
+            // APC / Conquest Truck: never in the shared production queue (and never using its 300 places). Produced
+            // directly on the base's troop line with the unit's existing rules, costs and time.
+            result = UnitProductionRules.TryStart(controller, definition, shownQueued);
+            switch (result)
+            {
+                case UnitProductionResult.Started:
+                    guardBase = controller;
+                    guardUntil = Time.realtimeSinceStartup + ClickGuardSeconds;
+                    BaseUnitProduction line = UnitProductionRules.GetQueue(controller);
+                    bool first = line != null && line.Count == 1;
+                    SetFeedback(controller, first
+                        ? $"Production started: {definition.displayName}, {FlakBuildOptionConfig.FormatDuration(Mathf.RoundToInt(definition.productionSeconds))} (not in the shared queue)."
+                        : $"Queued on the troop line: {definition.displayName} (paid; not in the shared queue).");
+                    break;
+                case UnitProductionResult.StaleRequest:
+                    SetFeedback(controller, "The production queue had already changed; nothing was produced.");
+                    break;
+                default:
+                    UnitProductionQuote after = UnitProductionRules.Evaluate(controller, definition);
+                    after.status = result;
+                    SetFeedback(controller, "Production not started: " + StatusText(after));
+                    break;
+            }
+        }
         else
         {
             ProductionQueueOperation op = ProductionQueueManager.AddTroopOrder(controller, definition, 1, shownQueued);
@@ -402,12 +428,12 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         ResourceManager res = ResourceManager.Instance;
         var balances = new System.Text.StringBuilder();
         foreach (UnitCost c in definition.costs) balances.Append(Balance(res, c.resource)).Append(',');
-        string key = $"{selected?.BaseId}|{quote.status}|{quote.queuedCount}|{quote.productionState}|{quote.troopsOccupied}|{quote.troopCapacity}|{quote.groupsInUse}|{quote.availableForUnit}|{balances}|{(long)System.Math.Ceiling(quote.currentRemainingSeconds)}|{feedback}|{panel}|{screen}";
+        string key = $"{selected?.BaseId}|{quote.status}|{quote.queuedCount}|{quote.productionState}|{quote.troopsOccupied}|{quote.troopCapacity}|{quote.groupsInUse}|{quote.availableForUnit}|{balances}|{(long)System.Math.Ceiling(quote.currentRemainingSeconds)}|{feedback}|{panel}|{screen}|{ProductionQueueManager.UsedUnits(selectedBase)}";
         if (!force && info.IsShown && key == shownKey) return;
 
         string shownFeedback = ReferenceEquals(feedbackBase, selectedBase) ? feedback : null;
         info.Show(BuildContent(definition, quote, res, selected != null ? selected.BaseName : null, selected != null ? selected.BaseId : null,
-            shownFeedback, rows, UnitProductionRules.GetQueue(selectedBase)), CellScreenRect(), panel, screen, BaseMenuFlakBuildOption.InfoWidth(panel.height));
+            shownFeedback, rows, UnitProductionRules.GetQueue(selectedBase), selectedBase != null ? ProductionQueueManager.UsedUnits(selectedBase) : -1), CellScreenRect(), panel, screen, BaseMenuFlakBuildOption.InfoWidth(panel.height));
         shownKey = key;
     }
 
@@ -608,9 +634,20 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
             case UnitProductionResult.SpecificationsUnresolved:
                 return "Not producible yet: specification incomplete (" + UnitDefinition.FieldNames(q.definition != null ? q.definition.MissingForProduction : UnitSpecField.None) + " unresolved).";
             case UnitProductionResult.ProductionRulesUndecided: return "Not producible yet: which base types may produce this unit has not been decided.";
+            case UnitProductionResult.ProductionQueueFull: return BaseMenuFlakBuildOption.ProductionQueueFullText;
+            case UnitProductionResult.NotInSharedQueue: return "Produced directly at the base, not through the shared production queue.";
+            case UnitProductionResult.UseSharedQueue: return "Produced through the shared production queue.";
             default: return q.status.ToString();
         }
     }
+
+    /// <summary>
+    /// True when a click that would otherwise produce is refused because the base's shared production queue (300 items,
+    /// Flaks + troops) is full. Never for the APC / Conquest Truck, which is produced outside the queue. Pure.
+    /// </summary>
+    public static bool SharedQueueFull(UnitDefinition def, UnitProductionResult status, int sharedQueueUsed) =>
+        status == UnitProductionResult.Available && sharedQueueUsed >= ProductionQueueRules.MaxUnits &&
+        ProductionQueueRules.UsesSharedQueue(def);
 
     /// <summary>Short availability value for the hover panel. Pure; used by tests.</summary>
     public static string AvailabilityText(UnitProductionQuote q)
@@ -629,6 +666,7 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
             case UnitProductionResult.NotOwned: return "Not your base";
             case UnitProductionResult.BaseDestroyed:
             case UnitProductionResult.InvalidBase: return "Base destroyed";
+            case UnitProductionResult.ProductionQueueFull: return "Queue full";
             default: return "Unavailable";
         }
     }
@@ -779,7 +817,7 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
     /// the availability of a click. Statistics outside the card (speed, ranges, reload, group size) are not shown.
     /// </summary>
     public static BaseMenuInfoPanel.Content BuildContent(UnitDefinition def, UnitProductionQuote q, ResourceManager res, string baseName,
-        string baseId, string feedback, List<KeyValuePair<string, string>> rowBuffer, BaseUnitProduction queue = null)
+        string baseId, string feedback, List<KeyValuePair<string, string>> rowBuffer, BaseUnitProduction queue = null, int sharedQueueUsed = -1)
     {
         rowBuffer.Clear();
         string identity = string.IsNullOrEmpty(baseName) ? baseId : string.IsNullOrEmpty(baseId) ? baseName : $"{baseName} ({baseId})";
@@ -807,11 +845,14 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         if (q.queuedCount > 0)
         {
             // The base's whole queue (shared by every troop type, FIFO): what is being built now, the queue's size and
-            // total time, and its order. There is no queue limit, so these are counts, never "x / max".
+            // total time, and its order (troop counts; the shared Flak + troop capacity is the "Shared queue" row).
             BaseUnitProduction.Order current = queue != null ? queue.Current : null;
             string currentName = current != null && current.Definition != null ? current.Definition.displayName + ": " : string.Empty;
             string state = ProductionStateText(q);
-            rowBuffer.Add(new KeyValuePair<string, string>("In production", state ?? $"{currentName}{FlakBuildOptionConfig.FormatRemaining(q.currentRemainingSeconds)} left"));
+            // No troop on the line (a Flak or nothing is in production): say so rather than "0s left".
+            rowBuffer.Add(new KeyValuePair<string, string>("In production", state ?? (current == null
+                ? "No troop right now"
+                : $"{currentName}{FlakBuildOptionConfig.FormatRemaining(q.currentRemainingSeconds)} left")));
             string units = q.queuedCount == 1 ? "1 unit" : ResourceHudFormat.Amount(q.queuedCount) + " units";
             rowBuffer.Add(new KeyValuePair<string, string>("Queue", $"{units}, all done in {HalfTimeBuilds.FormatDuration(q.queueRemainingSeconds)}"));
             if (q.queuedOfThisUnit != q.queuedCount)
@@ -819,7 +860,13 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
             string order = QueueOrderText(queue);
             if (order.Length > 0) rowBuffer.Add(new KeyValuePair<string, string>("Queue order", order));
         }
-        rowBuffer.Add(new KeyValuePair<string, string>("Availability", AvailabilityText(q)));
+        // Flaks and troops share one production queue (300 items); the APC / Conquest Truck is produced outside it.
+        if (sharedQueueUsed >= 0 && q.status != UnitProductionResult.BaseTypeNotAllowed)
+            rowBuffer.Add(new KeyValuePair<string, string>(BaseMenuFlakBuildOption.SharedQueueLabel,
+                ProductionQueueRules.UsesSharedQueue(def) ? BaseMenuFlakBuildOption.SharedQueueText(sharedQueueUsed) : "Not used (produced directly)"));
+        rowBuffer.Add(new KeyValuePair<string, string>("Availability", SharedQueueFull(def, q.status, sharedQueueUsed)
+            ? AvailabilityText(new UnitProductionQuote { status = UnitProductionResult.ProductionQueueFull })
+            : AvailabilityText(q)));
         return content;
     }
 }

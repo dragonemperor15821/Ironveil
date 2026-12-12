@@ -91,6 +91,7 @@ public sealed class UnitSelectionController : MonoBehaviour
     {
         if (instance != null && instance != this) { Destroy(this); return; }
         instance = this;
+        EnsureIndicator(); // group labels show from the start, before anything is selected
     }
 
     private void OnDestroy()
@@ -283,15 +284,23 @@ public sealed class UnitSelectionController : MonoBehaviour
         EnsureIndicator();
     }
 
-    /// <summary>The group indicator drawn for this selection (created with the first selected troop).</summary>
-    public GroupSelectionIndicator Indicator { get; private set; }
+    /// <summary>
+    /// The group indicators: always-visible group labels and the selected groups' green areas. Created with the
+    /// controller (2026-12-10; it used to appear only with the first selection, so no labels showed before one).
+    /// </summary>
+    public GroupSelectionIndicator Indicator
+    {
+        get { EnsureIndicator(); return indicator; }
+    }
+
+    private GroupSelectionIndicator indicator;
 
     private void EnsureIndicator()
     {
-        if (Indicator != null) return;
-        Indicator = GetComponent<GroupSelectionIndicator>();
-        if (Indicator == null) Indicator = gameObject.AddComponent<GroupSelectionIndicator>();
-        Indicator.Bind(this);
+        if (indicator != null) return;
+        indicator = GetComponent<GroupSelectionIndicator>();
+        if (indicator == null) indicator = gameObject.AddComponent<GroupSelectionIndicator>();
+        indicator.Bind(this);
     }
 
     // ------------------------------------------------------------------ orders
@@ -310,38 +319,34 @@ public sealed class UnitSelectionController : MonoBehaviour
             return any;
         }
 
-        // Combat Phase 1: a right click on a hostile base (its menu activation region, the same picking as the hover
-        // menu) is an attack order on the base's Flaks for every selected troop that can damage them.
+        // A right click ON a hostile base's actual structures (BaseClickTest: its meshes, not the oversized base-menu
+        // hover region) is an attack order on the base's Flaks; anywhere else - including open ground right next to a
+        // base - is an ordinary ground move. A base click no troop can carry out issues nothing (never a move instead).
         BaseCombatState enemyBase = PickHostileBase(cam, screen);
-        if (enemyBase != null && CommandAttackBase(enemyBase)) return true;
+        if (enemyBase != null) return CommandAttackBase(enemyBase);
 
         return TryGroundPoint(cam, screen, out Vector3 point) && CommandMove(point);
     }
 
     /// <summary>
-    /// Attack order on a hostile base: each selected troop able to damage Flaks engages the base's surviving Flaks.
-    /// Troops that cannot (unresolved / zero firepower vs base) are not ordered. True when at least one troop was.
+    /// Attack order on a hostile base: every selected GROUP attacks as one formation (GroupBaseAttack - shape kept, front
+    /// row stops at the group's weapon range, groups side by side). Troops that cannot damage Flaks are not ordered; a
+    /// group with no valid formation position is reported (GroupBaseAttack.LastFailures), never sent vehicle by vehicle.
+    /// True when at least one troop was ordered.
     /// </summary>
     public bool CommandAttackBase(BaseCombatState enemyBase)
     {
         Prune();
         if (enemyBase == null || selected.Count == 0) return false;
-        bool any = false;
+        if (GroupBaseAttack.Begin(selected, enemyBase) == 0) return false;
         foreach (GroundUnit u in selected)
-            if (u.CommandAttackBase(enemyBase)) { any = true; OrderIssued?.Invoke(u, enemyBase.transform.position); }
-        return any;
+            if (u != null && u.HoldsFormationAttack && u.Weapon.ForcedBase == enemyBase) OrderIssued?.Invoke(u, enemyBase.transform.position);
+        return true;
     }
 
-    /// <summary>The combat state of the hostile (to the player) base under a screen position, or null.</summary>
-    public static BaseCombatState PickHostileBase(Camera cam, Vector2 screen)
-    {
-        BaseHoverController hover = BaseHoverController.Instance;
-        if (cam == null || hover == null) return null;
-        BaseInteractionTarget t = hover.Pick(cam.ScreenPointToRay(screen), out _);
-        BaseController b = t != null ? t.GetComponent<BaseController>() : null;
-        if (b == null || !UnitCombatRules.IsHostile(BaseController.PlayerOwnerId, b.OwnerId)) return null;
-        return BaseCombatState.For(b);
-    }
+    /// <summary>The combat state of the hostile (to the player) base whose actual structures are under a screen position, or null.</summary>
+    public static BaseCombatState PickHostileBase(Camera cam, Vector2 screen) =>
+        cam != null ? BaseClickTest.PickHostileBase(cam.ScreenPointToRay(screen)) : null;
 
     /// <summary>
     /// Sends the selection to <paramref name="destination"/>: GroupFormation lays out one block per troop group, side by

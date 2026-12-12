@@ -52,6 +52,26 @@ public static class GroupMovement
     public const float AvoidPitches = 0.9f;
     /// <summary>At this many pitches the yielding member has slowed to its crawl speed.</summary>
     public const float AvoidStopPitches = 0.62f;
+    /// <summary>Members beside each other are pushed apart below this fraction of the side-by-side spacing.</summary>
+    public const float SideSeparation = 0.85f;
+    /// <summary>
+    /// Settling: a member held up this long by another vehicle's hull (VehicleHullSpacing) counts as arrived, so a slot
+    /// occupied by a vehicle outside the formation never keeps the formation open; it stops short instead of overlapping.
+    /// </summary>
+    public const float HullHoldArriveSeconds = 1.5f;
+    /// <summary>
+    /// Marching: while a member has been held up by a hull for this long, the leader does not stop for it (it keeps at
+    /// least <see cref="HullHeldLeaderFactor"/> of its pace), so two groups meeting head-on move their slots past each
+    /// other and the members pass around instead of waiting for each other for ever.
+    /// </summary>
+    public const float HullHeldLeaderSeconds = 0.3f;
+    /// <summary>Settling: a member held up by a hull this long may swap its final slot with a mate (SwapHeldSlots).</summary>
+    public const float HullSwapSeconds = 0.4f;
+    /// <summary>Settling: a slot this close behind a member is backed into rather than turned round to.</summary>
+    public const float SettleReverseDistance = 1.2f;
+    /// <summary>Slot swaps made while settling (tests, diagnostics).</summary>
+    public static int SlotSwaps { get; private set; }
+    public const float HullHeldLeaderFactor = 0.4f;
 
     private static readonly Vector2[] Squeeze = { new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(0f, 0f) };
 
@@ -84,6 +104,8 @@ public static class GroupMovement
         public Vector3 Heading { get; internal set; } = Vector3.forward;
         public Vector3 Right => new Vector3(Heading.z, 0f, -Heading.x);
         public float Pitch { get; internal set; }
+        /// <summary>Row spacing (front to back); local avoidance keeps at least this fraction of it between mates.</summary>
+        public float DepthPitch { get; internal set; }
         /// <summary>The leader's cruise speed (CruiseFactor x the slowest member).</summary>
         public float CruiseSpeed { get; internal set; }
         /// <summary>The leader's speed in the last step (lower while turning or waiting for stragglers).</summary>
@@ -169,6 +191,7 @@ public static class GroupMovement
             centre /= f.members.Count;
             f.Group = first.group;
             f.Pitch = first.pitch;
+            f.DepthPitch = first.depthPitch > 0f ? first.depthPitch : first.pitch;
             f.finalCentre = first.blockCentre;
             f.finalYaw = first.yaw;
             f.CruiseSpeed = (float.IsInfinity(slowest) ? 1f : slowest) * CruiseFactor;
@@ -223,7 +246,15 @@ public static class GroupMovement
             if (i >= formations.Count) continue;
             Formation f = formations[i];
             if (Step(f, deltaSeconds)) continue;
-            foreach (GroundUnit u in f.members) if (!ReferenceEquals(u, null)) byUnit.Remove(u);
+            foreach (GroundUnit u in f.members)
+            {
+                if (ReferenceEquals(u, null)) continue;
+                byUnit.Remove(u);
+                // A member counted as arrived because a hull held it (HullHoldArriveSeconds) stops where it stands, short
+                // of its slot, instead of following a formation that no longer exists.
+                if (u != null && u.Mover != null && u.Mover.IsFollowingFormation && u.Mover.HullBlockedSeconds >= HullHoldArriveSeconds) u.Mover.Stop();
+            }
+
             formations.RemoveAt(i);
             Recycle(f);
             changed = true;
@@ -265,6 +296,7 @@ public static class GroupMovement
         if (recheck) f.slotTimer = SlotCheckInterval;
 
         float yaw = Mathf.Atan2(f.Heading.x, f.Heading.z) * Mathf.Rad2Deg;
+        if (f.LeaderArrived) SwapHeldSlots(f);
         bool allArrived = true;
         for (int i = 0; i < f.members.Count; i++)
         {
@@ -272,12 +304,18 @@ public static class GroupMovement
             if (f.LeaderArrived)
             {
                 Vector3 final = f.finals[i];
-                float settle = Avoid(f, i, ref final) * (u.Mover != null ? u.Mover.Speed : 1f);
-                u.FollowFormation(final, settle, f.finalYaw);
+                // Settling: avoidance may only slow the member, never move its target - a pushed target would be
+                // reached and taken as "arrived", leaving the member short of its slot (seen at the compact spacing).
+                Vector3 probe = final;
+                float settle = Avoid(f, i, ref probe) * (u.Mover != null ? u.Mover.Speed : 1f);
+                // Hull clearance: a slot a short way BEHIND the vehicle is backed into (GroundMover reverse cone) instead
+                // of pivoting round among its parked neighbours, which their hulls would refuse.
+                u.FollowFormation(final, settle, f.finalYaw, reverse: FlatDistance(u.transform.position, final) < SettleReverseDistance);
                 // A fixed-gun vehicle (T28) standing in its slot while its hull aims at a target has arrived: its final
                 // facing waits for the aim (GroundMover hull aim) and resumes when the target is gone, so the formation
                 // must not stay open for as long as the fight lasts. Every other unit: unchanged.
-                if (u.Mover.IsDriving || (u.Mover.IsMoving && !u.Mover.IsAimingHull)) allArrived = false;
+                bool heldByHull = u.Mover.HullBlockedSeconds >= HullHoldArriveSeconds;
+                if (!heldByHull && (u.Mover.IsDriving || (u.Mover.IsMoving && !u.Mover.IsAimingHull))) allArrived = false;
                 continue;
             }
 
@@ -315,32 +353,93 @@ public static class GroupMovement
         if (length < 1e-4f) return 1f;
         dir /= length;
         Vector3 right = new Vector3(dir.z, 0f, -dir.x);
-        float near = AvoidPitches * f.Pitch, stop = AvoidStopPitches * f.Pitch;
+        float avoid = Mathf.Max(f.Pitch, f.DepthPitch); // hull lengths, not just the side-by-side spacing
+        float near = AvoidPitches * avoid, stop = AvoidStopPitches * avoid;
         float factor = 1f;
         Vector3 push = Vector3.zero;
+        // Final approach: slots never overlap (GroupFormation spacing), so a mate already PARKED in its own final slot
+        // cannot block this member's last stretch into its slot - it is ignored, otherwise the compact side-by-side
+        // spacing (closer than the avoidance radius) pushes the member away from its slot for ever.
+        bool finalApproach = f.LeaderArrived && length < near * 1.5f;
         for (int j = 0; j < f.members.Count; j++)
         {
             if (j == i) continue;
+            if (finalApproach && IsParked(f, j)) continue;
             Vector3 v = f.members[j].transform.position - p;
             v.y = 0f;
             float d = v.magnitude;
             if (d >= near || d < 1e-5f) continue;
             Vector3 vn = v / d;
-            if (Vector3.Dot(vn, dir) < 0.35f) continue; // beside or behind: no conflict
+            if (Vector3.Dot(vn, dir) < 0.35f)
+            {
+                // Beside or behind: no slowing, but never closer than SideSeparation x the row spacing (about a hull
+                // width plus clearance): a gentle sideways push apart, needed at the compact spacing.
+                // Marching only: once the leader has arrived every member settles into its own non-overlapping slot.
+                float sep = SideSeparation * f.Pitch;
+                if (!f.LeaderArrived && d < sep) push -= vn * (1f - d / sep);
+                continue;
+            }
             float k = Mathf.Clamp01((d - stop) / (near - stop));
             factor = Mathf.Min(factor, Mathf.Max(0.2f, k));
             float side = Vector3.Dot(vn, right);
             push += (side > 0.15f ? -right : right) * (1f - k); // away from the mate; dead ahead: keep right
         }
 
-        if (push.sqrMagnitude > 0f) aim = p + dir * Mathf.Min(length, f.Pitch) + push.normalized * f.Pitch;
+        // Push in proportion to how close the conflicts are (at most one spacing), so a slight side overlap only nudges.
+        if (push.sqrMagnitude > 0f) aim = p + dir * Mathf.Min(length, f.Pitch) + Vector3.ClampMagnitude(push, 1f) * f.Pitch;
         return factor;
+    }
+
+    /// <summary>
+    /// Settling (hull clearance): two members that hold each other up on the way to their slots - crossing paths
+    /// inside a compact block, where the gap between hulls is narrower than a hull - swap their final slots when that
+    /// shortens their combined way. The layout is unchanged; only who stands where. At most one swap per step.
+    /// </summary>
+    private static void SwapHeldSlots(Formation f)
+    {
+        for (int i = 0; i < f.members.Count; i++)
+        {
+            GroundUnit a = f.members[i];
+            if (a == null || a.Mover == null || a.Mover.HullBlockedSeconds < HullSwapSeconds) continue;
+            for (int j = 0; j < f.members.Count; j++)
+            {
+                GroundUnit b = f.members[j];
+                if (j == i || b == null || b.Mover == null || IsParked(f, j) && b.Mover.HullBlockedSeconds <= 0f) continue;
+                if (a.Definition != b.Definition) continue; // same vehicle type: the slots fit either
+                float now = FlatDistance(a.transform.position, f.finals[i]) + FlatDistance(b.transform.position, f.finals[j]);
+                float swapped = FlatDistance(a.transform.position, f.finals[j]) + FlatDistance(b.transform.position, f.finals[i]);
+                if (swapped >= now - 0.05f) continue;
+                (f.finals[i], f.finals[j]) = (f.finals[j], f.finals[i]);
+                (f.offsets[i], f.offsets[j]) = (f.offsets[j], f.offsets[i]);
+                (f.squeeze[i], f.squeeze[j]) = (f.squeeze[j], f.squeeze[i]);
+                SlotSwaps++;
+                return;
+            }
+        }
+    }
+
+    private static float FlatDistance(Vector3 a, Vector3 b)
+    {
+        float dx = a.x - b.x, dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
+
+    /// <summary>Member <paramref name="j"/> stands still in its final slot.</summary>
+    private static bool IsParked(Formation f, int j)
+    {
+        GroundUnit u = f.members[j];
+        if (u == null || (u.Mover != null && u.Mover.IsDriving)) return false;
+        Vector3 d = f.finals[j] - u.transform.position;
+        d.y = 0f;
+        return d.sqrMagnitude < 0.1f * 0.1f;
     }
 
     private static void AdvanceLeader(Formation f, float dt, float slotError)
     {
         float slow = LagSlowPitches * f.Pitch, hold = LagHoldPitches * f.Pitch;
         float lagFactor = slotError <= slow ? 1f : slotError >= hold ? 0f : 1f - (slotError - slow) / (hold - slow);
+        for (int i = 0; i < f.members.Count && lagFactor < HullHeldLeaderFactor; i++)
+            if (f.members[i] != null && f.members[i].Mover.HullBlockedSeconds >= HullHeldLeaderSeconds) lagFactor = HullHeldLeaderFactor;
 
         Vector3 target = f.route[f.leg];
         Vector3 to = target - f.Leader;
@@ -438,7 +537,7 @@ public static class GroupMovement
 
         var members = new List<GroundUnit>(n);
         foreach (int i in order) members.Add(f.members[i]);
-        int columns = GroupFormation.ColumnsFor(n), rows = (n + columns - 1) / columns;
+        GroupFormation.Spacing sp = GroupFormation.SpacingFor(members);
         Vector3 finalForward = FinalForward(f), finalRight = new Vector3(finalForward.z, 0f, -finalForward.x);
         UnitDeploymentSettings s = UnitDeploymentSettings.Current;
         f.members.Clear();
@@ -447,8 +546,7 @@ public static class GroupMovement
         f.squeeze.Clear();
         for (int k = 0; k < n; k++)
         {
-            Vector3 rel = GroupFormation.SlotPosition(Vector3.zero, Vector3.forward, Vector3.right, f.Pitch, columns, rows, n, k);
-            var offset = new Vector2(rel.x, rel.z);
+            Vector2 offset = GroupFormation.SlotOffset(n, k, sp); // the symmetric layout for the new count
             GroundUnit u = members[k];
             Vector3 final = f.finalCentre + finalRight * offset.x + finalForward * offset.y;
             float r = u.Definition != null ? u.Definition.footprintRadius : f.radius;

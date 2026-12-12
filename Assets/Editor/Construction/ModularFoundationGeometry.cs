@@ -92,7 +92,22 @@ public static class ModularFoundationGeometry
     /// scale = prefab scale * instanceScale, slot at the origin with no yaw.
     /// </summary>
     public static bool TryModelFootprint(GameObject prefab, float instanceScale, out Vector2 size,
-        out Vector2 centreOffset, out float height, out float minY, float facingYawOffset = 0f)
+        out Vector2 centreOffset, out float height, out float minY, float facingYawOffset = 0f) =>
+        TryModelFootprintAt(SamplingOrigin, prefab, instanceScale, out size, out centreOffset, out height, out minY, facingYawOffset);
+
+    /// <summary>
+    /// <see cref="TryModelFootprint"/> measured at the world origin instead of <see cref="SamplingOrigin"/>. Renderer bounds
+    /// are single-precision world AABBs: at 20000 they are only good to ~0.002 (4% of a 0.05 Flak footprint), and a model
+    /// made of several part renderers (the rigged Flak prefabs, Combat Visuals 2026-12-09) picks that rounding up once per
+    /// part. For fit checks of small models. The stored foundation footprints and the builder keep using
+    /// <see cref="TryModelFootprint"/>, so they stay bit-identical.
+    /// </summary>
+    public static bool TryModelFootprintPrecise(GameObject prefab, float instanceScale, out Vector2 size,
+        out Vector2 centreOffset, out float height, out float minY, float facingYawOffset = 0f) =>
+        TryModelFootprintAt(Vector3.zero, prefab, instanceScale, out size, out centreOffset, out height, out minY, facingYawOffset);
+
+    private static bool TryModelFootprintAt(Vector3 origin, GameObject prefab, float instanceScale, out Vector2 size,
+        out Vector2 centreOffset, out float height, out float minY, float facingYawOffset)
     {
         size = Vector2.zero;
         centreOffset = Vector2.zero;
@@ -102,7 +117,7 @@ public static class ModularFoundationGeometry
 
         GameObject go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
         go.hideFlags = HideFlags.HideAndDontSave;
-        go.transform.SetPositionAndRotation(SamplingOrigin,
+        go.transform.SetPositionAndRotation(origin,
             Quaternion.Euler(0f, facingYawOffset, 0f) * prefab.transform.localRotation);
         go.transform.localScale = prefab.transform.localScale * instanceScale;
         bool any = TryCombinedBounds(go, true, out Bounds b);
@@ -110,9 +125,9 @@ public static class ModularFoundationGeometry
         if (!any) return false;
 
         size = new Vector2(b.size.x, b.size.z);
-        centreOffset = new Vector2(b.center.x - SamplingOrigin.x, b.center.z - SamplingOrigin.z);
+        centreOffset = new Vector2(b.center.x - origin.x, b.center.z - origin.z);
         height = b.size.y;
-        minY = b.min.y - SamplingOrigin.y;
+        minY = b.min.y - origin.y;
         return true;
     }
 

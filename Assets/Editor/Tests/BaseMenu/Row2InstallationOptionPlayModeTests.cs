@@ -120,24 +120,19 @@ namespace Ironveil.BaseMenu.Tests
 
             BaseMenuBuildingUpgradeOption office = all.Single(o => o.BuildingType == BuildingType.MilitaryOffice);
 
-            // ---- Neutral base: price visible, purchase refused.
+            // ---- A neutral base never shows the player's base menu: it closes at once, nothing can be bought.
+            // 2026-12-10 live-build fix: the base menu is shown ONLY for the player's own bases (BaseMenuController.IsMenuAllowed).
             Assert.IsFalse(other.IsPlayerOwned);
+            long gold = Gold();
             OpenOn(other);
             yield return Frames(2);
-            BaseMenuBuildingUpgradeOption jammer = boxes[0];
-            Assert.AreEqual("BUILD - 39 GOLD", Badge(jammer));
-            jammer.Cell.SetHovered(true);
-            yield return Frames(1);
-            Assert.AreEqual("JAMMER TOWER UPGRADE UNAVAILABLE", jammer.Info.Title.text);
-            Assert.AreEqual("Not your base", Row(jammer, "Availability"));
-            long gold = Gold();
-            jammer.Cell.Click();
-            Assert.AreEqual(BuildingUpgradeResult.NotOwned, jammer.LastClickResult);
+            Assert.IsFalse(_controller.IsMenuVisible, "no menu on a neutral base");
+            Assert.IsFalse(_view.IsShown, "no menu panel on a neutral base");
             Assert.AreEqual(gold, Gold());
-            jammer.Cell.SetHovered(false);
 
             // ---- Captured: Jammer / Sight offer the 39 Gold build with the L1 image and preview.
             Assert.IsTrue(DebugOwnership.TryAssignToPlayer(other, out string ownError), ownError);
+            OpenOn(other);
             yield return Frames(2);
             Assert.AreEqual("BUILD - FREE", Badge(office), "Box 1 unchanged on the same base");
             foreach (BaseMenuBuildingUpgradeOption box in boxes.Take(2))

@@ -21,8 +21,12 @@ using UnityEngine;
 /// charges each Flak when it starts.
 ///
 /// UNIVERSAL QUEUE (2026-12-03): the same queue holds troop orders.
-///   AddTroopOrder   checks the unit rules (UnitProductionRules.Evaluate) and charges the troop's full price for the
-///                   whole quantity at once (all or nothing), records a per-unit price snapshot, no fee, no limit.
+/// SHARED CAPACITY (2026-12-12): Flaks and troops share ONE 300-item capacity (BaseProductionQueue.UsedUnits); every
+/// add of either kind is checked against it before anything is charged. APC / Conquest Truck never enter the queue
+/// (ProductionQueueRules.UsesSharedQueue).
+///   AddTroopOrder   checks the unit rules (UnitProductionRules.Evaluate) and the shared capacity, then charges the
+///                   troop's full price for the whole quantity at once (all or nothing), records a per-unit price
+///                   snapshot; no queue fee.
 ///   Process         ONE item in production per base, Flak or troop, in queue order. A troop the Group Limit cannot
 ///                   take yet stays pending (GroupCapacity; nothing charged again) and the next item may start.
 ///   CancelActive    cancels the item in production (Phase 4): removes it from its executor, releases its Flak
@@ -155,11 +159,14 @@ public static class ProductionQueueManager
     /// <summary>Read-only: can <paramref name="quantity"/> troops of <paramref name="unit"/> be added (rules and the full price)?</summary>
     public static UnitProductionResult EvaluateTroopAdd(BaseController controller, UnitDefinition unit, int quantity, ResourceManager resources)
     {
+        if (unit != null && !ProductionQueueRules.UsesSharedQueue(unit)) return UnitProductionResult.NotInSharedQueue;
         UnitProductionQuote q = UnitProductionRules.Evaluate(controller, unit, resources);
         if (q.status != UnitProductionResult.Available && q.status != UnitProductionResult.InsufficientResources &&
             q.status != UnitProductionResult.StorageInsufficient) return q.status;
         if (q.status == UnitProductionResult.StorageInsufficient) return q.status; // one troop already exceeds storage
         if (quantity <= 0) return UnitProductionResult.StaleRequest;
+        // One shared capacity: troops and Flaks together never exceed 300 items.
+        if ((long)UsedUnits(controller) + quantity > ProductionQueueRules.MaxUnits) return UnitProductionResult.ProductionQueueFull;
         foreach (UnitCost cost in unit.costs)
             if (!resources.CanSpend(cost.resource, cost.amount * quantity)) return UnitProductionResult.InsufficientResources;
         return UnitProductionResult.Available;
@@ -171,7 +178,7 @@ public static class ProductionQueueManager
     /// <summary>
     /// Adds <paramref name="quantity"/> troops of <paramref name="unit"/> to the universal queue: every unit rule is
     /// checked first, then the full price of the whole quantity is spent at once (all or nothing; nothing is charged or
-    /// queued when anything is refused). No queue fee and no queue limit. The queue is processed at once, so on an idle
+    /// queued when anything is refused). No queue fee; the shared 300-item capacity applies. The queue is processed at once, so on an idle
     /// base the first troop enters production immediately. <paramref name="expectedQueued"/> (when &gt;= 0) is the
     /// <see cref="TroopsQueued"/> count the caller showed: a different live value is a stale click and nothing happens.
     /// </summary>
@@ -180,6 +187,8 @@ public static class ProductionQueueManager
     {
         var op = new ProductionQueueOperation { result = ProductionQueueResult.TroopRefused };
         op.troopStatus = EvaluateTroopAdd(controller, unit, quantity, resources);
+        if (op.troopStatus == UnitProductionResult.ProductionQueueFull) op.result = ProductionQueueResult.QueueLimitReached;
+        else if (op.troopStatus == UnitProductionResult.NotInSharedQueue) op.result = ProductionQueueResult.ExcludedFromQueue;
         if (op.troopStatus != UnitProductionResult.Available) return op;
         if (expectedQueued >= 0 && expectedQueued != TroopsQueued(controller)) { op.troopStatus = UnitProductionResult.StaleRequest; return op; }
 
@@ -589,8 +598,8 @@ public static class ProductionQueueManager
     ///   2. a base the player no longer owns is cleared (ownership policy);
     ///   3. with a unit in production: RUNNING (one at a time);
     ///   4. manual pause: MANUALLY PAUSED (nothing new starts);
-    ///   5. older work in the construction system (Box 2): WAITING FOR EXISTING CONSTRUCTION;
-    ///   6. otherwise check the orders in queue order and start exactly one, or AUTOMATICALLY PAUSED with the reason.
+    ///   5. otherwise check the orders in queue order and start exactly one, or AUTOMATICALLY PAUSED with the reason;
+    ///      an order whose executor holds work outside the queue waits for it (WAITING FOR EXISTING CONSTRUCTION).
     /// The only order ever passed over is a troop waiting for group capacity (it stays pending, paid once); nothing
     /// else is skipped and no order is ever deleted here.
     /// </summary>
@@ -619,21 +628,30 @@ public static class ProductionQueueManager
         {
             SetState(queue, ProductionQueueState.ManuallyPaused, default);
         }
-        else if (BusyWithOtherWork(controller))
-        {
-            SetState(queue, ProductionQueueState.WaitingForExistingConstruction, default);
-        }
         else
         {
             // In queue order. A troop the Group Limit cannot take yet stays pending and the next order is tried; any
             // other block pauses the queue at that order (orders are never skipped for resources or limits).
+            // Work outside the queue (direct Flak construction, or a troop line busy with an excluded unit such as the
+            // Conquest Truck) holds only the orders that need THAT executor: a Flak order waits at its place (WAITING
+            // FOR EXISTING CONSTRUCTION); troop orders stay pending while the troop line is busy, so later Flaks may
+            // proceed, exactly as a troop waiting for group capacity does.
             ProductionStartCheck capacityWait = default;
-            bool waitingTroop = false, decided = false;
+            bool waitingTroop = false, waitingOther = false, decided = false;
             for (int i = 0; i < queue.Orders.Count && !decided; i++)
             {
                 ProductionOrder head = queue.Orders[i];
                 if (head.remaining <= 0) continue;
                 IProductionAdapter adapter = Adapter(head.type);
+                if (adapter != null && adapter.IsAvailable && adapter.IsBusyWithOtherWork(controller, null))
+                {
+                    waitingOther = true;
+                    if (head.type == ProductionType.Troop) continue;
+                    SetState(queue, ProductionQueueState.WaitingForExistingConstruction, default);
+                    decided = true;
+                    break;
+                }
+
                 if (adapter == null || !adapter.IsAvailable)
                 {
                     SetState(queue, ProductionQueueState.AutomaticallyPaused, new ProductionStartCheck
@@ -670,7 +688,11 @@ public static class ProductionQueueManager
                 }
             }
 
-            if (!decided) SetState(queue, ProductionQueueState.AutomaticallyPaused, capacityWait);
+            if (!decided)
+            {
+                if (waitingOther && !waitingTroop) SetState(queue, ProductionQueueState.WaitingForExistingConstruction, default);
+                else SetState(queue, ProductionQueueState.AutomaticallyPaused, capacityWait);
+            }
         }
 
         if (changed || queue.State != before || queue.PauseText != beforeText) queue.RaiseChanged();
@@ -700,10 +722,6 @@ public static class ProductionQueueManager
         if (order != null && order.remaining == 0) queue.RemoveOrder(order);
         return true;
     }
-
-    /// <summary>True while either executor holds work the universal queue did not hand over (direct API calls, old orders).</summary>
-    private static bool BusyWithOtherWork(BaseController controller) =>
-        Adapter(ProductionType.Flak).IsBusyWithOtherWork(controller, null) || Adapter(ProductionType.Troop).IsBusyWithOtherWork(controller, null);
 
     private static void ConsumeOneUnit(ProductionOrder order)
     {

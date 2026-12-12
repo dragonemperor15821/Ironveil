@@ -889,8 +889,13 @@ public static class ModularFoundationValidator
                 }
             }
 
-            Check(target.RendererCount == renderersBefore + 3 && contains,
-                $"hover target picks up constructed buildings after re-Bind (renderers {renderersBefore} -> {target.RendererCount}); reserved-footprint marker excluded from hover");
+            // One renderer per mesh of each constructed building (the hover target counts mesh geometry, inactive included).
+            // The rigged Flak prefabs (Combat Visuals 2026-12-09) are three part renderers each, so the count is derived
+            // from the buildings themselves rather than assumed to be one per building.
+            int added = state.Slots.Where(s => s.IsOccupied)
+                .Sum(s => s.Occupant.GetComponentsInChildren<Renderer>(true).Count(r => r is MeshRenderer || r is SkinnedMeshRenderer));
+            Check(target.RendererCount == renderersBefore + added && contains,
+                $"hover target picks up constructed buildings after re-Bind (renderers {renderersBefore} -> {target.RendererCount}, +{added} from {state.Slots.Count(s => s.IsOccupied)} buildings); reserved-footprint marker excluded from hover");
             Info($"hover bounds before {V(hoverBefore.size)} after {V(hoverAfter.size)} (world, @6.5)");
 
             // B) Every building type at every registered level fits its slot with the right scale.

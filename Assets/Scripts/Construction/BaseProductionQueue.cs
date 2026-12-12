@@ -68,18 +68,33 @@ public sealed class BaseProductionQueue : MonoBehaviour
     public string LastFailure { get; internal set; }
 
     /// <summary>
-    /// Units counted against the 300 limit: every unstarted FLAK plus the Flak in production. Troops never count
-    /// (no troop queue limit).
+    /// Items counted against the SHARED 300 limit (2026-12-12): every unstarted Flak and every unstarted troop of every
+    /// order, plus the one item (Flak or troop) in production. Computed from the orders themselves on every call, so
+    /// it can never drift: adding, cancelling, removing or completing an item changes it exactly once.
     /// </summary>
     public int UsedUnits
     {
         get
         {
-            int used = HasActive && activeType == ProductionType.Flak ? 1 : 0;
-            for (int i = 0; i < orders.Count; i++) if (orders[i].type == ProductionType.Flak) used += orders[i].remaining;
+            int used = HasActive ? 1 : 0;
+            for (int i = 0; i < orders.Count; i++) used += Math.Max(0, orders[i].remaining);
             return used;
         }
     }
+
+    /// <summary>Flaks holding shared capacity: unstarted Flaks plus the Flak in production.</summary>
+    public int UsedFlakUnits
+    {
+        get
+        {
+            int used = HasActive && activeType == ProductionType.Flak ? 1 : 0;
+            for (int i = 0; i < orders.Count; i++) if (orders[i].type == ProductionType.Flak) used += Math.Max(0, orders[i].remaining);
+            return used;
+        }
+    }
+
+    /// <summary>Troops holding shared capacity: unstarted troops plus the troop in production.</summary>
+    public int UsedTroopUnits => UsedUnits - UsedFlakUnits;
 
     /// <summary>Unstarted troops of every troop order (or of <paramref name="unit"/> only).</summary>
     public int PendingTroops(UnitDefinition unit = null)

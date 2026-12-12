@@ -428,10 +428,12 @@ public static class BaseConstruction
     }
 
     /// <summary>
+    /// Internal (2026-12-12): game code starts a Flak only through the shared production queue (FlakQueueAdapter), so
+    /// every Flak counts against the 300 items shared with the troops; the editor tests reach it directly.
     /// Starts ONE Flak construction on the base with the shared resources and the project's Flak
     /// definition (see the overload).
     /// </summary>
-    public static FlakConstructionResult TryStartFlakConstruction(BaseController controller, int expectedFlakNumber = 0)
+    internal static FlakConstructionResult TryStartFlakConstruction(BaseController controller, int expectedFlakNumber = 0)
     {
         return TryStartFlakConstruction(controller, ProjectFlakDefinition(), ResourceManager.Instance, expectedFlakNumber);
     }
@@ -446,7 +448,7 @@ public static class BaseConstruction
     /// Optional purchase guard: the Flak number the caller showed. When not 0 and the next number
     /// differs (a repeated click that was already served), nothing is bought.
     /// </param>
-    public static FlakConstructionResult TryStartFlakConstruction(BaseController controller, BuildingDefinition flakDefinition,
+    internal static FlakConstructionResult TryStartFlakConstruction(BaseController controller, BuildingDefinition flakDefinition,
         ResourceManager resources, int expectedFlakNumber = 0)
     {
         FlakConstructionQuote quote = EvaluateFlakConstruction(controller, flakDefinition, resources);

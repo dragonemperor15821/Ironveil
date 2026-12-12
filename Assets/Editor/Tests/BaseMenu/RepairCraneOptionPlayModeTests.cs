@@ -101,18 +101,19 @@ namespace Ironveil.BaseMenu.Tests
             Assert.IsTrue(crane.TryBind());
             Assert.AreSame(BaseMenuView.Instance.GetSlot(1, 6), crane.Cell, "Row 2, Box 7 (column 6)");
 
+            // A neutral Naval base never shows the player's base menu: it closes at once, nothing can be bought.
+            // 2026-12-10 live-build fix: the base menu is shown ONLY for the player's own bases (BaseMenuController.IsMenuAllowed).
             FrameCamera(naval);
-            Invoke(_controller, "Open", naval.GetComponent<BaseInteractionTarget>());
-            Assert.AreSame(naval, _controller.SelectedContext.Controller);
-            yield return Frames(2);
-            Assert.AreEqual("BUILD - 100 GOLD", Badge(crane));
             long gold = Gold();
-            crane.Cell.Click();
-            Assert.AreEqual(BuildingUpgradeResult.NotOwned, crane.LastClickResult, "neutral base refused");
+            Invoke(_controller, "Open", naval.GetComponent<BaseInteractionTarget>());
+            yield return Frames(2);
+            Assert.IsFalse(_controller.IsMenuVisible, "no menu on a neutral base");
             Assert.AreEqual(gold, Gold());
 
             Assert.IsTrue(DebugOwnership.TryAssignToPlayer(naval, out string ownError), ownError);
             if (Gold() < 300) Assert.IsTrue(_resources.Ledger.TryAdd(ResourceType.Gold, 300 - Gold()));
+            Invoke(_controller, "Open", naval.GetComponent<BaseInteractionTarget>());
+            Assert.AreSame(naval, _controller.SelectedContext.Controller);
             yield return Frames(2);
 
             Assert.AreEqual("BUILD - 100 GOLD", Badge(crane));

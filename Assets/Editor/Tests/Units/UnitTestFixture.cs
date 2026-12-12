@@ -33,6 +33,8 @@ namespace Ironveil.Units.Tests
             def = AssetDatabase.LoadAssetAtPath<UnitDefinition>(DefinitionPath);
             Assert.IsNotNull(def);
             UnitRegistry.Clear();
+            CombatProjectiles.Clear(); // Combat Visuals Stage 2: no shell from an earlier test lands in this one
+            CombatEffects.ResetCounters();
             UnitEligibilityTable.Override = null;
             GroundNavigation.TestWorld = new GroundNavigation.TestWorldOverride { bounds = new Rect(-100000f, -100000f, 200000f, 200000f) };
             GroundNavigation.Invalidate();
@@ -57,6 +59,7 @@ namespace Ironveil.Units.Tests
                 if (b.transform.parent == null) created.Add(b.gameObject);
             foreach (Object o in created) if (o != null) Object.DestroyImmediate(o);
             created.Clear();
+            CombatProjectiles.Clear();
             UnitRegistry.Clear();
             TroopGroups.Clear();
             TroopGroups.GroupLimitOverride = null;
@@ -119,6 +122,16 @@ namespace Ironveil.Units.Tests
             UnitEligibilityTable.Override = table;
         }
 
+        /// <summary>
+        /// Combat Visuals Stage 2: shots are projectiles that apply their damage on arrival. Stops the shooters firing and
+        /// steps until every shot in flight has landed (at most 5 s).
+        /// </summary>
+        protected static void LandInFlight(params GroundUnit[] shooters)
+        {
+            foreach (GroundUnit s in shooters) if (s != null) s.Weapon.enabled = false;
+            for (int i = 0; i < 250 && CombatProjectiles.Active.Count > 0; i++) UnitSystemDriver.Tick(0.02f);
+        }
+
         protected static void Run(float seconds, float step = 0.25f)
         {
             for (float t = 0f; t < seconds; t += step) UnitSystemDriver.Tick(step);
@@ -126,7 +139,7 @@ namespace Ironveil.Units.Tests
 
         protected static void Queue(BaseController b, UnitDefinition d, int n)
         {
-            for (int i = 0; i < n; i++) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, d), $"order {i + 1} of {n}");
+            for (int i = 0; i < n; i++) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, d), $"order {i + 1} of {n}");
         }
 
         protected static bool Settled(BaseUnitProduction line) =>

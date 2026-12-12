@@ -37,6 +37,7 @@ public sealed class ProductionQueueOptionConfig : ScriptableObject
     [Header("Hover text")]
     [TextArea(2, 5)]
     public string description =
-        "Queue production for this base. Orders run one unit at a time through the existing construction system. " +
-        "Queue fee: 1 Gold per 10 units (rounded up), refunded proportionally for unstarted units you remove.";
+        "Queue Flaks and troops for this base. They share one queue of 300 items and are built one at a time. " +
+        "Queue fee (Flaks only): 1 Gold per 10 (rounded up), refunded proportionally for unstarted Flaks you remove; " +
+        "troops are paid in full when queued.";
 }

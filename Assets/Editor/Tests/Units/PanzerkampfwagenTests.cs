@@ -226,7 +226,7 @@ namespace Ironveil.Units.Tests
                 BaseController b = NewBase(type);
                 long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mp = Bal(ResourceType.Military), fuel = Bal(ResourceType.Fuel);
                 bool heli = HeliTypes.Contains(type);
-                UnitProductionResult r = UnitProductionRules.TryStart(b, def);
+                UnitProductionResult r = UnitProductionRules.TryStartOnLine(b, def);
                 if (heli)
                 {
                     Assert.AreEqual(UnitProductionResult.BaseTypeNotAllowed, r, type);
@@ -262,7 +262,7 @@ namespace Ironveil.Units.Tests
             UseProjectResources();
             BaseController b = NewBase("Tank");
             long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mp = Bal(ResourceType.Military), fuel = Bal(ResourceType.Fuel);
-            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, def));
+            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, def));
             Assert.AreEqual(iron - 300000, Bal(ResourceType.Iron));
             Assert.AreEqual(al - 15000, Bal(ResourceType.Aluminium));
             Assert.AreEqual(mp - 12, Bal(ResourceType.Military));
@@ -294,7 +294,7 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual(UnitProductionResult.InsufficientResources, q.status);
             Assert.AreEqual(ResourceType.Fuel, q.missing.Single().Key);
             Assert.AreEqual(1, q.missing.Single().Value);
-            Assert.AreEqual(UnitProductionResult.InsufficientResources, UnitProductionRules.TryStart(b, def));
+            Assert.AreEqual(UnitProductionResult.InsufficientResources, UnitProductionRules.TryStartOnLine(b, def));
             Assert.AreEqual(iron, Bal(ResourceType.Iron));
             Assert.IsNull(UnitProductionRules.GetQueue(b));
         }
@@ -303,11 +303,11 @@ namespace Ironveil.Units.Tests
         public void Production_NotOwned_AndStaleMenuView()
         {
             UseProjectResources();
-            Assert.AreEqual(UnitProductionResult.NotOwned, UnitProductionRules.TryStart(NewBase("Tank", "ENEMY_1"), def));
+            Assert.AreEqual(UnitProductionResult.NotOwned, UnitProductionRules.TryStartOnLine(NewBase("Tank", "ENEMY_1"), def));
             BaseController b = NewBase("Tank");
-            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, def));
-            Assert.AreEqual(UnitProductionResult.StaleRequest, UnitProductionRules.TryStart(b, def, expectedQueued: 0), "stale menu view");
-            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, def, expectedQueued: 1));
+            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, def));
+            Assert.AreEqual(UnitProductionResult.StaleRequest, UnitProductionRules.TryStartOnLine(b, def, expectedQueued: 0), "stale menu view");
+            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, def, expectedQueued: 1));
             Assert.AreEqual(2, UnitProductionRules.GetQueue(b).Count);
         }
 
@@ -317,7 +317,7 @@ namespace Ironveil.Units.Tests
             UseProjectResources();
             BaseController b = NewBase("Tank");
             long iron = Bal(ResourceType.Iron);
-            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, def));
+            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, def));
             b.SetOwner("ENEMY_1");
             Assert.AreEqual(0, UnitProductionRules.GetQueue(b).Count);
             Assert.AreEqual(iron, Bal(ResourceType.Iron));

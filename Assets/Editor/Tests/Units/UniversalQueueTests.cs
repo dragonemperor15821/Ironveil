@@ -9,7 +9,7 @@ namespace Ironveil.Units.Tests
 {
     /// <summary>
     /// UNIVERSAL QUEUE, CANCEL, HALF TIME AND HUD USAGE (2026-12-03): one queue per base for Flaks and troops, processed
-    /// in order one item at a time; troops paid when added, unlimited, no fee; a troop the Group Limit cannot take stays
+    /// in order one item at a time; troops paid when added, no fee, sharing the 300-item capacity with Flaks; a troop the Group Limit cannot take stays
     /// pending (never charged again) while later items proceed; cancelling the item in production refunds 90% above
     /// storage capacity, atomically; one Half-Time Build mechanism; Military / Economy "used / total".
     /// </summary>
@@ -83,20 +83,23 @@ namespace Ironveil.Units.Tests
         }
 
         [Test]
-        public void TroopQueue_Unlimited_NoFee_DoesNotUseTheFlakCapacity()
+        public void TroopQueue_NoFee_SharesTheOneCapacityWithFlaks()
         {
             BaseController b = RichBase();
             UnitDefinition cheap = TestTroop("Cheap Troop", 1, 10f);
             AllowAtTank(cheap);
             long gold = Bal(ResourceType.Gold);
-            ProductionQueueOperation op = ProductionQueueManager.AddTroopOrder(b, cheap, 450);
-            Assert.AreEqual(ProductionQueueResult.Accepted, op.result, "far beyond 300: troops have no queue limit");
+            ProductionQueueOperation op = ProductionQueueManager.AddTroopOrder(b, cheap, 200);
+            Assert.AreEqual(ProductionQueueResult.Accepted, op.result);
             Assert.AreEqual(0, op.feeCharged);
             Assert.AreEqual(gold, Bal(ResourceType.Gold), "no queue fee for troops");
-            Assert.AreEqual(450, ProductionQueueManager.TroopsQueued(b));
-            Assert.AreEqual(0, ProductionQueueManager.UsedUnits(b), "the 300-unit capacity counts Flaks only");
-            Assert.IsTrue(ProductionQueueManager.AddOrder(b, ProductionType.Flak, 300).Succeeded, "all 300 Flak units still free");
+            Assert.AreEqual(200, ProductionQueueManager.TroopsQueued(b));
+            Assert.AreEqual(200, ProductionQueueManager.UsedUnits(b), "troops use the shared capacity");
+            Assert.AreEqual(ProductionQueueResult.QueueLimitReached, ProductionQueueManager.AddOrder(b, ProductionType.Flak, 101).result, "only 100 places left for Flaks");
+            Assert.IsTrue(ProductionQueueManager.AddOrder(b, ProductionType.Flak, 100).Succeeded, "200 troops + 100 Flaks = 300");
+            Assert.AreEqual(300, ProductionQueueManager.UsedUnits(b));
             Assert.AreEqual(ProductionQueueResult.QueueLimitReached, ProductionQueueManager.AddOrder(b, ProductionType.Flak, 1).result);
+            Assert.AreEqual(ProductionQueueResult.QueueLimitReached, ProductionQueueManager.AddTroopOrder(b, cheap, 1).result);
         }
 
         [Test]
@@ -104,7 +107,7 @@ namespace Ironveil.Units.Tests
         {
             BaseController b = NewBase("Tank");
             long iron = Bal(ResourceType.Iron);
-            ProductionQueueOperation op = ProductionQueueManager.AddTroopOrder(b, def, 1000);
+            ProductionQueueOperation op = ProductionQueueManager.AddTroopOrder(b, def, 300);
             Assert.AreEqual(ProductionQueueResult.TroopRefused, op.result);
             Assert.AreEqual(UnitProductionResult.InsufficientResources, op.troopStatus);
             Assert.AreEqual(iron, Bal(ResourceType.Iron));

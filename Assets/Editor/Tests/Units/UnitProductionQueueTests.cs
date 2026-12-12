@@ -113,21 +113,25 @@ namespace Ironveil.Units.Tests
             for (float t = 0f; t < seconds; t += step) UnitSystemDriver.Tick(step);
         }
 
-        // ------------------------------------------------------------ no limit
+        // ------------------------------------------------------------ the only limit: the shared queue (2026-12-12)
 
         [Test]
-        public void NoQueueLimitExists_InTheRulesOrTheResults()
+        public void OnlyTheSharedQueueLimits_TheProductionLineHasNoCapOfItsOwn()
         {
-            Assert.IsFalse(Enum.GetNames(typeof(UnitProductionResult)).Any(n => n.IndexOf("Queue", StringComparison.OrdinalIgnoreCase) >= 0 && n != nameof(UnitProductionResult.StaleRequest)),
-                "no queue-full result");
+            // The troop line (UnitProductionRules) has no maximum of its own; the one limit is the shared Flak + troop
+            // production queue (ProductionQueueRules.MaxUnits), reported as ProductionQueueFull.
             foreach (FieldInfo f in typeof(UnitProductionRules).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
                 StringAssert.DoesNotContain("max", f.Name.ToLowerInvariant(), "no maximum constant on the production rules: " + f.Name);
             foreach (UnitProductionResult r in Enum.GetValues(typeof(UnitProductionResult)))
             {
                 var q = new UnitProductionQuote { status = r, missing = new List<KeyValuePair<ResourceType, long>>(), exceedsStorage = new List<KeyValuePair<ResourceType, long>>() };
-                StringAssert.DoesNotContain("queue full", BaseMenuUnitProductionOption.StatusText(q).ToLowerInvariant(), r.ToString());
-                StringAssert.DoesNotContain("queue full", BaseMenuUnitProductionOption.AvailabilityText(q).ToLowerInvariant(), r.ToString());
+                bool full = BaseMenuUnitProductionOption.StatusText(q).ToLowerInvariant().Contains("queue full");
+                Assert.AreEqual(r == UnitProductionResult.ProductionQueueFull, full, r + ": only the shared-queue result says the queue is full");
             }
+
+            var fullQuote = new UnitProductionQuote { status = UnitProductionResult.ProductionQueueFull };
+            StringAssert.Contains("share one queue of 300", BaseMenuUnitProductionOption.StatusText(fullQuote));
+            Assert.AreEqual("Queue full", BaseMenuUnitProductionOption.AvailabilityText(fullQuote));
         }
 
         [Test]
@@ -143,7 +147,7 @@ namespace Ironveil.Units.Tests
 
             for (int i = 0; i < n; i++)
             {
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, def, expectedQueued: i), "order " + (i + 1));
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, def, expectedQueued: i), "order " + (i + 1));
                 Assert.AreEqual(iron - 300000L * (i + 1), Bal(ResourceType.Iron), "charged when added, order " + (i + 1));
             }
 
@@ -183,7 +187,7 @@ namespace Ironveil.Units.Tests
             Assert.IsTrue(resources.TrySpend(ResourceType.Fuel, Bal(ResourceType.Fuel) - (20 * 17 + 5), out _), "Fuel for exactly 17 tanks");
             BaseController b = NewBase("Tank");
             int started = 0;
-            while (UnitProductionRules.TryStart(b, def) == UnitProductionResult.Started) started++;
+            while (UnitProductionRules.TryStartOnLine(b, def) == UnitProductionResult.Started) started++;
             Assert.AreEqual(17, started);
             Assert.AreEqual(UnitProductionResult.InsufficientResources, UnitProductionRules.Evaluate(b, def).status);
             Assert.AreEqual(5, Bal(ResourceType.Fuel), "the refused order charged nothing");
@@ -200,7 +204,7 @@ namespace Ironveil.Units.Tests
             AllowAtTank(a, c);
             BaseController b = NewBase("Tank");
             UnitDefinition[] order = { a, a, c, a };
-            foreach (UnitDefinition d in order) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, d));
+            foreach (UnitDefinition d in order) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, d));
 
             BaseUnitProduction queue = UnitProductionRules.GetQueue(b);
             Assert.AreEqual(3, queue.BatchCount);
@@ -240,7 +244,7 @@ namespace Ironveil.Units.Tests
             UnitDefinition a = TestTroop("Test Troop A", 10, 5f);
             AllowAtTank(a);
             BaseController b = NewBase("Tank");
-            for (int i = 0; i < 3; i++) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, a));
+            for (int i = 0; i < 3; i++) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, a));
             BaseUnitProduction queue = UnitProductionRules.GetQueue(b);
             Assert.AreEqual(1, queue.Tick(15.0), "a long frame finishes every timer but only one unit fits on the gate");
             Assert.AreEqual(2, queue.Count);
@@ -262,7 +266,7 @@ namespace Ironveil.Units.Tests
             long iron = Bal(ResourceType.Iron);
 
             var watch = Stopwatch.StartNew();
-            for (int i = 0; i < n; i++) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, i % 1000 == 999 ? c : a));
+            for (int i = 0; i < n; i++) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, i % 1000 == 999 ? c : a));
             long addMs = watch.ElapsedMilliseconds;
 
             BaseUnitProduction queue = UnitProductionRules.GetQueue(b);
@@ -309,7 +313,7 @@ namespace Ironveil.Units.Tests
             Grant(ResourceType.Military, 12L * 300);
             Grant(ResourceType.Fuel, 20L * 300);
             BaseController b = NewBase("Tank");
-            for (int i = 0; i < 300; i++) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, def));
+            for (int i = 0; i < 300; i++) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, def));
             BaseUnitProduction queue = UnitProductionRules.GetQueue(b);
 
             Assert.AreEqual("0:55  +299", BaseMenuUnitProductionOption.ProgressLabel(queue.CurrentRemainingSeconds, queue.Count - 1));
@@ -325,7 +329,7 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual("Click to produce", Row("Availability"), "a long queue never blocks production");
             Assert.IsFalse(content.rows.Any(r => r.Key == "Of this unit"), "only shown when other types are queued");
 
-            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, c));
+            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, c));
             content = BaseMenuUnitProductionOption.BuildContent(def, UnitProductionRules.Evaluate(b, def), resources, "Tank Base", b.BaseId, null, rows, queue);
             Assert.AreEqual("301 units, all done in 4h 35m 30s", Row("Queue"));
             Assert.AreEqual("300", Row("Of this unit"));
@@ -351,7 +355,7 @@ namespace Ironveil.Units.Tests
                 foreach (int capacity in new[] { 1, 5 })
                 {
                     asset.unitsPerGroup = capacity;
-                    for (int i = 0; i < 12; i++) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, a), $"group capacity {capacity}, order {i + 1}");
+                    for (int i = 0; i < 12; i++) Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, a), $"group capacity {capacity}, order {i + 1}");
                 }
             }
             finally

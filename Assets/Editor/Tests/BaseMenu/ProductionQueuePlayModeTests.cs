@@ -141,7 +141,7 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual(queue.ActiveToken, BaseConstruction.GetConstructionQueue(target).Current.SlotId);
             Assert.AreEqual(3, BaseConstruction.GetConstructionQueue(target).Current.FlakNumber);
             yield return Frames(1);
-            Assert.AreEqual("20 / 300 Flaks", option.Window.CapacityText.text);
+            Assert.AreEqual("20 / 300 QUEUED", option.Window.CapacityText.text);
             Assert.AreEqual("RUNNING", option.Window.StatusText.text);
             StringAssert.StartsWith("BUILDING: Flak #3", option.Window.ActiveText.text);
             Assert.AreEqual("20 / 300", option.StripText.text);

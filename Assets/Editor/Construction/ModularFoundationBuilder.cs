@@ -156,7 +156,8 @@ public static class ModularFoundationBuilder
             // (the former L2, export f96e9d7a), L4 = the existing L6 Base Turret model (reused, not duplicated).
             // Higher levels get facing offset 0 (all three have barrels along +Z, the slot front axis).
             higherLevels = new[] { 2, 3, 4 },
-            higherModels = new[] { "Assets/Prefabs/Buildings/Level 2/Level 2 Flak.prefab", "Assets/Prefabs/Buildings/Level 3/Level 3 Flak.prefab", Tripo + "L6 Base Turret/mecha_tank_3d_model.fbx" },
+            // L4: the rigged prefab variant of the L6 Base Turret FBX (Combat Visuals Flak mesh preparation, FlakModelBuilder).
+            higherModels = new[] { "Assets/Prefabs/Buildings/Level 2/Level 2 Flak.prefab", "Assets/Prefabs/Buildings/Level 3/Level 3 Flak.prefab", "Assets/Prefabs/Buildings/Level 4/Level 4 Flak.prefab" },
             // L1 barrels run along the model's local +X; the original L6 turret's run along +Z
             // (the existing convention: barrels on the slot/front axis). -90 maps +X onto +Z.
             level1FacingYawOffset = -90f,

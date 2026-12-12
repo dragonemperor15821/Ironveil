@@ -204,7 +204,7 @@ namespace Ironveil.Units.Tests
             UnitDefinition tetrarch = Load("Assets/Data/Units/WW2/Light Tanks/Tetrarch.asset");
             UnitDefinition breda = Load("Assets/Data/Units/WW2/Light Troops/Breda 501.asset");
             foreach (UnitDefinition d in new[] { breda, pz, bt7, t70, tetrarch, pz })
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(home, d), d.displayName);
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(home, d), d.displayName);
             BaseUnitProduction line = UnitProductionRules.GetQueue(home);
             Time.timeScale = 8f;
             float ps = Time.realtimeSinceStartup;

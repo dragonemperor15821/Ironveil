@@ -100,9 +100,14 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual(g.Members.Min(m => m.Mover.Speed) * GroupMovement.CruiseFactor, f.CruiseSpeed, 1e-5f, "the slowest member sets the pace");
             Assert.IsTrue(g.Members.All(m => m.Mover.IsFollowingFormation || !m.Mover.IsMoving), "members follow their slots, no private route");
 
-            // March: once assembled, every member stays within one pitch of its slot and nobody bunches.
+            // March: once assembled, every member stays within one pitch of its slot on the straight legs and nobody
+            // bunches. While the shared route bends (the formation heading turns, and 2 s after) the outer members swing
+            // wider than their slots: there the turn test's lag limit applies (2026-12-11: deployment now leaves every
+            // vehicle exactly on its formation spot, so the group assembles before the bend around the base and the
+            // bend is measured too; the bend lag is the same with the hull rule off).
             float pitch = f.Pitch;
-            float worstMarching = 0f, minSpacing = float.MaxValue;
+            float worstMarching = 0f, worstBend = 0f, minSpacing = float.MaxValue, sinceBend = 99f;
+            var headings = new Queue<Vector3>();
             bool assembled = false;
             int steps = 0;
             while (GroupMovement.FormationOf(g.Members[0]) != null && steps++ < 1200)
@@ -111,13 +116,21 @@ namespace Ironveil.Units.Tests
                 if (f.LeaderArrived || GroupMovement.FormationOf(g.Members[0]) == null) break;
                 float err = WorstSlotError(f);
                 if (!assembled && err < 0.5f * pitch) assembled = true;
-                if (assembled && f.CurrentSpeed > 0f) worstMarching = Mathf.Max(worstMarching, err);
+                headings.Enqueue(f.Heading);
+                Vector3 headingAgo = headings.Count > 4 ? headings.Dequeue() : headings.Peek(); // 1 s ago
+                sinceBend = Vector3.Angle(f.Heading, headingAgo) > 2f ? 0f : sinceBend + 0.25f;
+                if (assembled && f.CurrentSpeed > 0f)
+                {
+                    if (sinceBend < 2f) worstBend = Mathf.Max(worstBend, err);
+                    else worstMarching = Mathf.Max(worstMarching, err);
+                }
                 minSpacing = Mathf.Min(minSpacing, MinSpacing(g.Members));
             }
 
-            Debug.Log($"[GroupMovement] marching slot error max {worstMarching:0.000} (pitch {pitch:0.000}), min spacing {minSpacing:0.000}, steps {steps}");
+            Debug.Log($"[GroupMovement] marching slot error max {worstMarching:0.000} on straight legs (pitch {pitch:0.000}), {worstBend:0.000} in the bend (lag limit {LagLimit(pitch):0.000}), min spacing {minSpacing:0.000}, steps {steps}");
             Assert.IsTrue(assembled, "the formation assembled");
             Assert.Less(worstMarching, pitch, "members held their formation offsets while marching");
+            Assert.Less(worstBend, LagLimit(pitch), "members followed the formation through the bend");
             Assert.Greater(minSpacing, pitch * 0.55f, "no bunching or driving through each other (assembly and march)");
 
             Run(30f);
@@ -159,6 +172,12 @@ namespace Ironveil.Units.Tests
             Debug.Log($"[GroupMovement] turn: worst slot error while moving {worst:0.000} (pitch {pitch:0.000})");
             Assert.Less(worst, LagLimit(pitch), "the leader never runs away from its members during the turn");
             Run(40f);
+            if (GroupMovement.FormationOf(g.Members[0]) != null)
+                foreach (GroundUnit m in g.Members)
+                {
+                    GroupMovement.Formation ff = GroupMovement.FormationOf(m);
+                    Debug.Log($"[TurnStuck] {m.name} at {m.transform.position} driving {m.Mover.IsDriving} moving {m.Mover.IsMoving} final {(ff != null ? ff.Finals[ff.IndexOf(m)].ToString() : "-")} leaderArrived {(ff != null && ff.LeaderArrived)}");
+                }
             Assert.IsNull(GroupMovement.FormationOf(g.Members[0]));
             Vector3 meanForward = g.Members.Aggregate(Vector3.zero, (a, m) => a + m.transform.forward).normalized;
             Assert.Greater(Vector3.Dot(meanForward, Vector3.right), 0.9f, "the group faces the new direction");
@@ -191,11 +210,13 @@ namespace Ironveil.Units.Tests
             Assert.AreSame(f, GroupMovement.FormationOf(survivors[0]), "the march continues");
             Assert.AreEqual(4, f.Members.Count, "the destroyed vehicle left the formation");
             Assert.AreEqual(4, f.Offsets.Distinct().Count());
-            Assert.AreEqual(GroupFormation.ColumnsFor(4), f.Offsets.Select(o => Mathf.Round(o.x * 100f)).Distinct().Count(), "re-laid out as a block of four");
+            Assert.AreEqual(GroupFormation.RowsFor(4).Max(), f.Offsets.Select(o => Mathf.Round(o.x * 100f)).Distinct().Count(), "re-laid out as the symmetric layout of four");
 
             Run(60f);
             Assert.IsNull(GroupMovement.FormationOf(survivors[0]), "the smaller formation arrived");
-            Assert.Greater(MinSpacing(survivors), f.Pitch * 0.85f);
+            // Each vehicle stops within GroundMover's 0.06 arrival tolerance of its slot: neighbours stand at least the
+            // spacing minus both tolerances apart (compact spacing 2026-12-10; still far wider than any hull).
+            Assert.Greater(MinSpacing(survivors), GroupFormation.PitchFor(survivors) - 0.13f);
         }
 
         [Test]
@@ -269,8 +290,8 @@ namespace Ironveil.Units.Tests
         public void OrderBySlot_KeepsTheCurrentArrangement_FrontRowIsTheForemost()
         {
             var units = new List<GroundUnit>();
-            // Two rows facing +z: three in front (z = 2), two behind (z = 0); listed in scrambled order.
-            Vector3[] at = { new Vector3(1f, 0f, 0f), new Vector3(-1f, 0f, 2f), new Vector3(1f, 0f, 2f), new Vector3(-1f, 0f, 0f), new Vector3(0f, 0f, 2f) };
+            // Five = rows 2-1-2 facing +z: two in front (z = 2), one in the middle (z = 1), two behind (z = 0); scrambled.
+            Vector3[] at = { new Vector3(1f, 0f, 0f), new Vector3(-1f, 0f, 2f), new Vector3(1f, 0f, 2f), new Vector3(-1f, 0f, 0f), new Vector3(0f, 0f, 1f) };
             foreach (Vector3 p in at)
             {
                 var go = new GameObject("slot probe");
@@ -279,9 +300,10 @@ namespace Ironveil.Units.Tests
                 units.Add(go.AddComponent<GroundUnit>());
             }
 
-            GroupFormation.OrderBySlot(units, 3, Vector3.forward, Vector3.right);
-            CollectionAssert.AreEqual(new[] { at[1], at[4], at[2], at[3], at[0] }, units.Select(u => u.transform.position).ToArray(),
-                "front row left to right, then the back row left to right");
+            CollectionAssert.AreEqual(new[] { 2, 1, 2 }, GroupFormation.RowsFor(5));
+            GroupFormation.OrderBySlot(units, Vector3.forward, Vector3.right);
+            CollectionAssert.AreEqual(new[] { at[1], at[2], at[4], at[3], at[0] }, units.Select(u => u.transform.position).ToArray(),
+                "front row left to right, the middle, then the back row left to right");
         }
 
         [Test]

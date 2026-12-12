@@ -164,24 +164,22 @@ namespace Ironveil.BaseMenu.Tests
             BaseMenuBuildingUpgradeOption factory = options.Single(x => x.BuildingType == BuildingType.FactoryRefinery);
             BaseMenuBuildingUpgradeOption command = options.Single(x => x.BuildingType == BuildingType.BaseCommand);
 
-            // ---- Box 4 on a neutral base: unavailable, nothing bought.
+            // ---- A neutral base never shows the player's base menu: it closes at once, nothing can be bought.
+            // 2026-12-10 live-build fix: the base menu is shown ONLY for the player's own bases (BaseMenuController.IsMenuAllowed).
             Assert.IsFalse(other.IsPlayerOwned, "generated bases start neutral");
+            long goldNeutral = Bal(ResourceType.Gold);
             OpenOn(other);
             yield return Frames(2);
-            Assert.IsTrue(_view.IsShown);
-            military.Cell.SetHovered(true);
-            yield return Frames(1);
-            Assert.AreEqual("MILITARY CENTRAL UPGRADE UNAVAILABLE", military.Info.Title.text);
-            Assert.AreEqual("Not your base", Row(military, "Availability"));
-            long goldNeutral = Bal(ResourceType.Gold);
-            military.Cell.Click();
-            Assert.AreEqual(BuildingUpgradeResult.NotOwned, military.LastClickResult);
+            Assert.IsFalse(_controller.IsMenuVisible, "no menu on a neutral base");
+            Assert.IsFalse(_view.IsShown, "no menu panel on a neutral base");
             Assert.AreEqual(goldNeutral, Bal(ResourceType.Gold));
             Assert.AreEqual(1, BuildingUpgrades.CurrentLevel(other, BuildingType.MilitaryCentral));
 
             // ---- Captured (existing debug ownership API): L1 image, hover shows 5 Gold; a click buys exactly one level.
             Assert.IsTrue(DebugOwnership.TryAssignToPlayer(other, out string ownError), ownError);
+            OpenOn(other);
             yield return Frames(2);
+            Assert.IsTrue(_view.IsShown, "the menu opens once the base is the player's");
             Assert.AreEqual(1, military.ShownLevel);
             Assert.AreSame(military.Config.ArtworkForLevel(1), military.Icon.sprite, "cell shows the current level");
             military.Cell.SetHovered(true);

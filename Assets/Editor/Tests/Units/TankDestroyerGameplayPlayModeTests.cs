@@ -147,7 +147,7 @@ namespace Ironveil.Units.Tests
             {
                 foreach (UnitCost cost in d.costs) Assert.IsTrue(resources.Ledger.TryAddAboveCapacity(cost.resource, cost.amount, out _));
                 var before = d.costs.ToDictionary(k => k.resource, k => { resources.TryGetBalance(k.resource, out long v); return v; });
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(home, d), d.displayName);
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(home, d), d.displayName);
                 foreach (UnitCost uc in d.costs)
                 {
                     resources.TryGetBalance(uc.resource, out long after);
@@ -193,12 +193,14 @@ namespace Ironveil.Units.Tests
             foreach (GroundUnit u in jts) u.Weapon.enabled = true;
             GroundUnit runner = Target(targetDef, Ground(centre0 + lateral * 7f));
             int unaligned = 0, shots = 0;
-            System.Action<UnitWeapon, GroundUnit, float> onFired = (w, v, a) =>
+            // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (aim, muzzle, target, carried damage).
+            System.Action<UnitWeapon, CombatProjectile> onFired = (w, shot) =>
             {
+                GroundUnit v = shot.TargetUnit; float a = shot.Damage;
                 shots++;
                 if (MuzzleError(w.GetComponent<GroundUnit>(), v) > jt.aimToleranceDegrees + 0.5f) unaligned++;
             };
-            foreach (GroundUnit u in jts) u.Weapon.Fired += onFired;
+            foreach (GroundUnit u in jts) u.Weapon.ShotLaunched += onFired;
             var prevTurret = jts.Select(u => u.Turret.LocalYaw).ToArray();
             float maxTurretRate = 0f, maxTurretOffForward = 0f;
             float marchEnd = Time.realtimeSinceStartup + 240f;
@@ -228,7 +230,7 @@ namespace Ironveil.Units.Tests
             Assert.Greater(maxTurretOffForward, 45f, "the turrets traversed off the hull's heading to track the side target while driving");
             Assert.LessOrEqual(maxTurretRate, 90f * 1.01f + 1f, "turret traverse never above 90 deg/s");
             foreach (GroundUnit u in jts) Assert.Less(Flat(u.transform.position - destination).magnitude, 3f, u.name + " arrived with the formation");
-            foreach (GroundUnit u in jts) u.Weapon.Fired -= onFired;
+            foreach (GroundUnit u in jts) u.Weapon.ShotLaunched -= onFired;
 
             // ---- 3. each model: stationary target to the side, then a circling target
             foreach (UnitDefinition d in new[] { m18, m10, jp4, jt })
@@ -241,15 +243,20 @@ namespace Ironveil.Units.Tests
                 float hullYaw0 = a0.transform.eulerAngles.y;
                 Vector3 side = Quaternion.Euler(0f, 100f, 0f) * a0.transform.forward;
                 GroundUnit still = Target(targetDef, Ground(pos0 + side * 6f));
+                // The turret may still point where it tracked the march target; the traverse time follows from the
+                // ACTUAL starting error, not an assumed ~100 deg (the member picked depends on the formation order).
+                float startError = MuzzleError(a0, still);
                 float maxRate = 0f, prevYaw = a0.Turret.LocalYaw, firstShotAt = -1f;
                 int shots0 = a0.Weapon.ShotsFired, unalignedShots = 0;
-                System.Action<UnitWeapon, GroundUnit, float> check = (w, v, dmg) =>
+                // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (aim, muzzle, target, carried damage).
+                System.Action<UnitWeapon, CombatProjectile> check = (w, shot) =>
                 {
+                    GroundUnit v = shot.TargetUnit; float dmg = shot.Damage;
                     if (MuzzleError(a0, v) > d.aimToleranceDegrees + 0.5f) unalignedShots++;
                     Assert.Less(Vector3.Distance(w.LastShotOrigin, a0.Turret.Muzzle.position), 1e-3f, n + ": the shot leaves the muzzle");
                     Assert.AreEqual(d.firepower, dmg, 1e-3f, n + ": effective firepower against a heavy tank");
                 };
-                a0.Weapon.Fired += check;
+                a0.Weapon.ShotLaunched += check;
                 float t0 = Time.time;
                 while (Time.time - t0 < 6f)
                 {
@@ -262,9 +269,11 @@ namespace Ironveil.Units.Tests
                     if (Time.frameCount % 5 == 0) Capture("2_stationary_" + d.unitId, pos0, 5f);
                 }
 
-                Debug.Log($"[Row 7 gameplay] {n} stationary: first shot after {firstShotAt:0.00} s, max turret rate {maxRate:0.0} deg/s, shots {a0.Weapon.ShotsFired - shots0}");
+                Debug.Log($"[Row 7 gameplay] {n} stationary: start error {startError:0.0} deg, first shot after {firstShotAt:0.00} s, max turret rate {maxRate:0.0} deg/s, shots {a0.Weapon.ShotsFired - shots0}");
                 Assert.Greater(a0.Weapon.ShotsFired - shots0, 1, n + ": fired, reloaded, fired again");
-                Assert.Greater(firstShotAt, 0.8f, n + ": the first shot waited for the smooth traverse (~100 deg at 90 deg/s)");
+                float traverse = Mathf.Max(0f, startError - d.aimToleranceDegrees) / 90f;
+                Assert.Greater(firstShotAt, traverse * 0.9f, $"{n}: the first shot waited for the smooth traverse ({startError:0} deg at 90 deg/s)");
+                if (startError > 45f) Assert.Greater(firstShotAt, 0.4f, n + ": a wide traverse is never instant");
                 Assert.LessOrEqual(maxRate, 90f * 1.01f + 1f, n + ": never above 90 deg/s (smooth, no snap)");
                 Assert.LessOrEqual(MuzzleError(a0, still), d.aimToleranceDegrees, n + ": turret on the target");
                 Assert.Less(Vector3.Distance(pos0, a0.transform.position), 0.01f, n + ": aiming never moved the vehicle");
@@ -292,7 +301,7 @@ namespace Ironveil.Units.Tests
                 Assert.GreaterOrEqual(a0.Weapon.ShotsFired - before, Mathf.FloorToInt(8f / d.reloadSeconds), n + ": keeps firing on its reload while tracking");
                 Assert.Less(maxErr, 3f, n + ": the turret keeps on the moving target");
                 Assert.AreEqual(0, unalignedShots, n + ": every shot aligned");
-                a0.Weapon.Fired -= check;
+                a0.Weapon.ShotLaunched -= check;
                 Object.Destroy(circler.gameObject);
                 yield return null;
             }
@@ -309,11 +318,13 @@ namespace Ironveil.Units.Tests
             GroundUnit rightT = Target(targetDef, Ground(c + fwd * 3f + right * 7f));
             var before4 = m18s.Select(u => u.Weapon.ShotsFired).ToList();
             int maxDistinct = 0, groupUnaligned = 0;
-            System.Action<UnitWeapon, GroundUnit, float> groupCheck = (w, v, dmg) =>
+            // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (aim, muzzle, target, carried damage).
+            System.Action<UnitWeapon, CombatProjectile> groupCheck = (w, shot) =>
             {
+                GroundUnit v = shot.TargetUnit; float dmg = shot.Damage;
                 if (MuzzleError(w.GetComponent<GroundUnit>(), v) > m18.aimToleranceDegrees + 0.5f) groupUnaligned++;
             };
-            foreach (GroundUnit u in m18s) u.Weapon.Fired += groupCheck;
+            foreach (GroundUnit u in m18s) u.Weapon.ShotLaunched += groupCheck;
             float tg = Time.time;
             while (Time.time - tg < 8f)
             {
@@ -341,7 +352,7 @@ namespace Ironveil.Units.Tests
                 Assert.AreEqual(0f, Mathf.DeltaAngle(hullYaws[i], m18s[i].transform.eulerAngles.y), 0.05f, m18s[i].name + ": hull unturned");
             }
 
-            foreach (GroundUnit u in m18s) u.Weapon.Fired -= groupCheck;
+            foreach (GroundUnit u in m18s) u.Weapon.ShotLaunched -= groupCheck;
             Object.Destroy(leftT.gameObject);
             Object.Destroy(rightT.gameObject);
             if (selection != null) Object.Destroy(selection.gameObject);

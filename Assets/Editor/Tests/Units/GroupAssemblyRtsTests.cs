@@ -150,7 +150,7 @@ namespace Ironveil.Units.Tests
                 GrantFor(d, 1);
                 bool expected = d == breda ? type == "Tank" : lightAllowed.Contains(type);
                 var before = d.costs.ToDictionary(c => c.resource, c => Bal(c.resource));
-                UnitProductionResult r = UnitProductionRules.TryStart(b, d);
+                UnitProductionResult r = UnitProductionRules.TryStartOnLine(b, d);
                 string at = $"{d.displayName} at a {type} Base";
                 if (expected)
                 {
@@ -336,7 +336,7 @@ namespace Ironveil.Units.Tests
             s.Indicator.Rebuild(c);
             GroupSelectionIndicator.Entry entry = s.Indicator.Visible.Single();
             Assert.AreSame(bredaGroup, entry.group);
-            Assert.AreEqual($"GROUP {bredaGroup.Number}\n3 / 27", entry.label, "one label: the group and its strength");
+            Assert.AreEqual("BREDA 501\n3 BREDA 501", entry.label, "one label: the troop's short name, then its vehicle count (2026-12-10 format)");
             Assert.GreaterOrEqual(entry.outline.Count, 3, "an outline polygon");
             foreach (GroundUnit m in bredaGroup.Members)
                 Assert.IsTrue(Inside(entry.outline, m.transform.position), m.name + " lies inside its group's outline");
@@ -524,7 +524,10 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual(2, mine.Select(GroupMovement.FormationOf).Distinct().Count(), "one formation per group (mixed + Breda)");
             List<Vector3> destinations = mine.Select(u => { GroupMovement.Formation f = GroupMovement.FormationOf(u); return f.Finals[f.IndexOf(u)]; }).ToList();
             float pitch = GroupFormation.PitchFor(mine);
-            Assert.IsTrue(NoneCloser(destinations, pitch * 0.9f, out string detail), "no stacking: " + detail);
+            // Destinations of two groups (different hulls): within a block the slots are its own lateral spacing apart,
+            // so the bound is the narrower group's spacing (2026-12-10 compact, hull-based spacing).
+            float minPitch = mine.GroupBy(TroopGroups.GroupOf).Min(gr => GroupFormation.PitchFor(gr.ToList()));
+            Assert.IsTrue(NoneCloser(destinations, minPitch * 0.9f, out string detail), "no stacking: " + detail);
             Assert.Less(Flat(destinations.Aggregate(Vector3.zero, (a, d) => a + d) / destinations.Count - target), 2f * pitch, "around the clicked point");
 
             // Two groups (mixed + Breda) form two blocks: members of one group are closer to each other than to the other block's centre.

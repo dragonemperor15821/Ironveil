@@ -53,7 +53,17 @@ namespace Ironveil.Units.Tests
 
         private static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
 
-        private static float MuzzleError(GroundUnit u, GroundUnit target) =>
+        // Measured in the VEHICLE's plane (the up of the gun's mount, which includes the model's terrain tilt), the frame the
+        // aimer aims in. A flat-world angle is not meaningful once ballistic guns elevate (Combat Visuals Stage 2): on a
+        // tilted vehicle an elevated bore's flat heading shifts by about atan(tan(elevation) x sin(tilt)), e.g. ~11 degrees at
+        // 45 degrees elevation on an 11 degree slope, although the gun is trained exactly on the target.
+        private static float MuzzleError(GroundUnit u, GroundUnit target)
+        {
+            Vector3 up = u.Turret.Gun != null && u.Turret.Gun.parent != null ? u.Turret.Gun.parent.up : u.transform.up;
+            return Vector3.Angle(Vector3.ProjectOnPlane(u.Turret.Muzzle.forward, up), Vector3.ProjectOnPlane(target.AimPoint - u.Turret.Muzzle.position, up));
+        }
+
+        private static float FlatMuzzleError(GroundUnit u, GroundUnit target) =>
             Vector3.Angle(Flat(u.Turret.Muzzle.forward), Flat(target.AimPoint - u.Turret.Muzzle.position));
 
         private static float Damage(GroundUnit t) => t.Health.MaxHealth - t.Health.CurrentHealth;
@@ -152,7 +162,7 @@ namespace Ironveil.Units.Tests
             {
                 foreach (UnitCost cost in d.costs) Assert.IsTrue(resources.Ledger.TryAddAboveCapacity(cost.resource, cost.amount, out _));
                 var before = d.costs.ToDictionary(k => k.resource, k => { resources.TryGetBalance(k.resource, out long v); return v; });
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(home, d), d.displayName);
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(home, d), d.displayName);
                 foreach (UnitCost uc in d.costs)
                 {
                     resources.TryGetBalance(uc.resource, out long after);
@@ -173,7 +183,20 @@ namespace Ironveil.Units.Tests
 
             BaseUnitProduction.UnitProduced -= onProduced;
             Assert.AreEqual(order.Length, units.Count, "all produced");
-            yield return WaitUntil(() => units.All(u => u.State == UnitState.Ready), 300f, "deployment");
+            // A troop destroyed before it reaches Ready can never deploy: fail at once with who, where and by what, instead
+            // of waiting for the timeout (e.g. NPC Flak in reach of the Home Base deployment area).
+            // Every troop destroyed before Ready is reported individually: identity, serial, the state immediately before
+            // destruction, position, lethal hit and source, and the Flak picture at that moment (TroopLossLog).
+            using (var losses = new TroopLossLog(units, home.transform.position, before => before != UnitState.Ready))
+            {
+                yield return WaitUntil(() =>
+                {
+                    if (losses.Count > 0 || units.Any(u => u == null || !u.IsAlive))
+                        Assert.Fail($"{Mathf.Max(losses.Count, units.Count(u => u == null || !u.IsAlive))} of {units.Count} produced troops were destroyed before deployment completed:\n" +
+                                    losses.Report());
+                    return units.All(u => u.State == UnitState.Ready);
+                }, 120f, "deployment");
+            }
             Time.timeScale = 1f;
             foreach (GroundUnit u in units) u.Weapon.enabled = false;
             List<GroundUnit> sds = units.Where(u => u.Definition == sdkfz).ToList();
@@ -214,14 +237,19 @@ namespace Ironveil.Units.Tests
                 GroundUnit valid = Target(rail ? trainDef : boatDef, Ground(pos0 + Quaternion.Euler(0f, 100f, 0f) * fwd0 * 6f));
                 float maxRate = 0f, prevYaw = a0.Turret.LocalYaw, firstShotAt = -1f;
                 int shots0 = a0.Weapon.ShotsFired, unaligned = 0, wrong = 0;
-                System.Action<UnitWeapon, GroundUnit, float> check = (w, v, dmg) =>
+                // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (aim, muzzle, target, carried damage).
+                System.Action<UnitWeapon, CombatProjectile> check = (w, shot) =>
                 {
+                    GroundUnit v = shot.TargetUnit; float dmg = shot.Damage;
                     if (v != valid) wrong++;
                     if (MuzzleError(a0, v) > TerrainTolerance) unaligned++;
+                    Debug.Log($"[Rail/Naval aim] {n}: vehicle-frame error {MuzzleError(a0, v):0.00} deg, flat-world error {FlatMuzzleError(a0, v):0.00} deg, " +
+                              $"aimer error {a0.Turret.AimErrorDegrees:0.00} deg, mount tilt {Vector3.Angle(a0.Turret.Gun.parent.up, Vector3.up):0.00} deg, " +
+                              $"gun elevation {Quaternion.Angle(Quaternion.identity, a0.Turret.Gun.localRotation):0.0} deg");
                     Assert.Less(Vector3.Distance(w.LastShotOrigin, a0.Turret.Muzzle.position), 1e-3f, n + ": the shot leaves the muzzle");
                     Assert.AreEqual(rail ? d.firepowerVsRail : d.firepowerVsNaval, dmg, 1e-3f, n + ": exact damage");
                 };
-                a0.Weapon.Fired += check;
+                a0.Weapon.ShotLaunched += check;
                 float t0 = Time.time;
                 while (Time.time - t0 < Mathf.Max(8f, d.reloadSeconds * 2f + 3f))
                 {
@@ -229,7 +257,7 @@ namespace Ironveil.Units.Tests
                     Assert.IsTrue(a0.Weapon.Target == null || a0.Weapon.Target == valid, n + ": never selects an invalid target");
                     if (d.HasFixedGun)
                     {
-                        Assert.AreEqual(Quaternion.identity, a0.Turret.Gun.localRotation, n + ": the gun never rotates on the hull");
+                        MountAssert.OnlyElevated(Quaternion.identity, a0.Turret.Gun.localRotation, MountAssert.MaxElevation(a0), n + ": the gun never traverses on the hull (elevation only)");
                     }
                     else
                     {
@@ -263,7 +291,7 @@ namespace Ironveil.Units.Tests
                     Assert.Less(Vector3.Distance(pos0, a0.transform.position), 0.01f, n + ": aiming never moved the vehicle");
                 }
 
-                a0.Weapon.Fired -= check;
+                a0.Weapon.ShotLaunched -= check;
                 foreach (GroundUnit t in invalid) Object.Destroy(t.gameObject);
                 Object.Destroy(valid.gameObject);
                 yield return null;
@@ -283,13 +311,15 @@ namespace Ironveil.Units.Tests
             GroundUnit train = Target(trainDef, Ground(centre0 + lateral * 7f));
             GroundUnit boat = Target(boatDef, Ground(centre0 - lateral * 5f));
             int marchShots = 0, marchUnaligned = 0, marchWrong = 0;
-            System.Action<UnitWeapon, GroundUnit, float> onFired = (w, v, a) =>
+            // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (aim, muzzle, target, carried damage).
+            System.Action<UnitWeapon, CombatProjectile> onFired = (w, shot) =>
             {
+                GroundUnit v = shot.TargetUnit; float a = shot.Damage;
                 marchShots++;
                 if (v != train) marchWrong++;
                 if (MuzzleError(w.GetComponent<GroundUnit>(), v) > TerrainTolerance) marchUnaligned++;
             };
-            foreach (GroundUnit u in sds) u.Weapon.Fired += onFired;
+            foreach (GroundUnit u in sds) u.Weapon.ShotLaunched += onFired;
             float maxOff = 0f;
             float marchEnd = Time.realtimeSinceStartup + 240f;
             Time.timeScale = 2f;
@@ -318,7 +348,7 @@ namespace Ironveil.Units.Tests
             Assert.Greater(maxOff, 45f, "the mounts traversed off the hull heading to track the train");
             Assert.AreEqual(0f, Damage(boat), "the boat untouched");
             foreach (GroundUnit u in sds) Assert.Less(Flat(u.transform.position - destination).magnitude, 4f, u.name + " arrived with the formation");
-            foreach (GroundUnit u in sds) u.Weapon.Fired -= onFired;
+            foreach (GroundUnit u in sds) u.Weapon.ShotLaunched -= onFired;
             Object.Destroy(train.gameObject);
             Object.Destroy(boat.gameObject);
             yield return null;
@@ -341,12 +371,14 @@ namespace Ironveil.Units.Tests
             GroundUnit middleTrain = Target(trainDef, Ground(mc + mf * 5f));
             var before4 = m40s.Select(u => u.Weapon.ShotsFired).ToList();
             int maxDistinct = 0, groupUnaligned = 0, groupWrong = 0;
-            System.Action<UnitWeapon, GroundUnit, float> groupCheck = (w, v, dmg) =>
+            // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (aim, muzzle, target, carried damage).
+            System.Action<UnitWeapon, CombatProjectile> groupCheck = (w, shot) =>
             {
+                GroundUnit v = shot.TargetUnit; float dmg = shot.Damage;
                 if (v == middleTrain) groupWrong++;
                 if (MuzzleError(w.GetComponent<GroundUnit>(), v) > TerrainTolerance) groupUnaligned++;
             };
-            foreach (GroundUnit u in m40s) u.Weapon.Fired += groupCheck;
+            foreach (GroundUnit u in m40s) u.Weapon.ShotLaunched += groupCheck;
             float tg = Time.time;
             while (Time.time - tg < 12f)
             {
@@ -354,7 +386,7 @@ namespace Ironveil.Units.Tests
                 maxDistinct = Mathf.Max(maxDistinct, m40s.Where(u => u.Weapon.Target != null).Select(u => u.Weapon.Target).Distinct().Count());
                 foreach (GroundUnit u in m40s)
                 {
-                    Assert.AreEqual(Quaternion.identity, u.Turret.Gun.localRotation, "M40: the gun never rotates on the hull");
+                    MountAssert.OnlyElevated(Quaternion.identity, u.Turret.Gun.localRotation, MountAssert.MaxElevation(u), "M40: the gun never traverses on the hull (elevation only)");
                     Assert.IsTrue(u.Weapon.Target != middleTrain, "M40 never selects the train");
                 }
 
@@ -380,7 +412,7 @@ namespace Ironveil.Units.Tests
                     Assert.LessOrEqual(MuzzleError(m40s[i], m40s[i].Weapon.Target), TerrainTolerance, m40s[i].name + ": hull on its own boat");
             }
 
-            foreach (GroundUnit u in m40s) u.Weapon.Fired -= groupCheck;
+            foreach (GroundUnit u in m40s) u.Weapon.ShotLaunched -= groupCheck;
             Object.Destroy(leftBoat.gameObject);
             Object.Destroy(rightBoat.gameObject);
             Object.Destroy(middleTrain.gameObject);

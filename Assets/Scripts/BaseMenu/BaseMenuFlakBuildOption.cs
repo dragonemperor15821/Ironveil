@@ -393,6 +393,7 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             result = op.Succeeded ? FlakConstructionResult.Started
                 : op.result == ProductionQueueResult.NotOwned ? FlakConstructionResult.NotOwned
                 : op.result == ProductionQueueResult.NotInitialised ? FlakConstructionResult.NotInitialised
+                : op.result == ProductionQueueResult.QueueLimitReached ? FlakConstructionResult.ProductionQueueFull
                 : FlakConstructionResult.SpendFailed;
             switch (result)
             {
@@ -495,7 +496,7 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
         // Whole seconds in the key, so the countdown refreshes once per second.
         string key = $"{selected?.BaseId}|{quote.status}|{quote.flakNumber}|{quote.builtCount}|{quote.queuedCount}|{quote.flakLevel}|" +
                      $"{quote.concreteBalance}|{quote.ironBalance}|{quote.aluminiumBalance}|{(long)System.Math.Ceiling(quote.currentRemainingSeconds)}|" +
-                     $"{feedback}|{panel}|{screen}";
+                     $"{feedback}|{panel}|{screen}|{ProductionQueueManager.UsedUnits(selectedBase)}";
         if (!force && info.IsShown && key == shownKey && ReferenceEquals(selectedBase, shownKeyBase))
         {
             return; // nothing changed: skip the layout rebuild
@@ -503,7 +504,7 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
 
         string shownFeedback = ReferenceEquals(feedbackBase, selectedBase) ? feedback : null;
         info.Show(BuildContent(config, quote, selected != null ? selected.BaseName : null, selected != null ? selected.BaseId : null,
-            shownFeedback, rows), CellScreenRect(), panel, screen, InfoWidth(panel.height));
+            shownFeedback, rows, selectedBase != null ? ProductionQueueManager.UsedUnits(selectedBase) : -1), CellScreenRect(), panel, screen, InfoWidth(panel.height));
         shownKey = key;
         shownKeyBase = selectedBase;
     }
@@ -588,6 +589,7 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             case FlakConstructionResult.StorageInsufficient: return StorageRefusalText.Explain("this turret", q.exceedsStorage);
             case FlakConstructionResult.RebuildNotEligible: return $"Turret #{FlakConstructionRules.RebuildFlak} can only be rebuilt when attacks have left the base with one turret.";
             case FlakConstructionResult.NotOwned: return "Unavailable: you do not control this base. Capture it to build turrets.";
+            case FlakConstructionResult.ProductionQueueFull: return ProductionQueueFullText;
             default: return q.status.ToString();
         }
     }
@@ -607,13 +609,14 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             case FlakConstructionResult.StorageInsufficient: return "Needs more storage";
             case FlakConstructionResult.RebuildNotEligible: return "Rebuild only";
             case FlakConstructionResult.NotOwned: return "Not your base";
+            case FlakConstructionResult.ProductionQueueFull: return "Queue full";
             default: return "Unavailable";
         }
     }
 
     /// <summary>Hover text for a construction quote. Pure; used by tests.</summary>
     public static BaseMenuInfoPanel.Content BuildContent(FlakBuildOptionConfig config, FlakConstructionQuote q, string baseName,
-        string baseId, string feedback, List<KeyValuePair<string, string>> rowBuffer)
+        string baseId, string feedback, List<KeyValuePair<string, string>> rowBuffer, int sharedQueueUsed = -1)
     {
         rowBuffer.Clear();
         bool hasBase = q.status != FlakConstructionResult.InvalidBase && q.status != FlakConstructionResult.NotInitialised;
@@ -686,7 +689,28 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             }
         }
 
-        rowBuffer.Add(new KeyValuePair<string, string>("Availability", AvailabilityText(q)));
+        // Flaks and troops share one production queue: show how much of its capacity is in use.
+        if (sharedQueueUsed >= 0 && hasBase)
+            rowBuffer.Add(new KeyValuePair<string, string>(SharedQueueLabel, SharedQueueText(sharedQueueUsed)));
+        // A full shared queue refuses the click (ProductionQueueFull) even when everything else allows a Flak.
+        rowBuffer.Add(new KeyValuePair<string, string>("Availability",
+            q.status == FlakConstructionResult.Available && sharedQueueUsed >= ProductionQueueRules.MaxUnits
+                ? AvailabilityText(new FlakConstructionQuote { status = FlakConstructionResult.ProductionQueueFull })
+                : AvailabilityText(q)));
         return content;
     }
+
+    /// <summary>Hover row label for the shared production queue (Box 2 and every troop box).</summary>
+    public const string SharedQueueLabel = "Shared queue";
+
+    /// <summary>"65 / 300 (Flaks + troops)" or "300 / 300 - FULL" (pure).</summary>
+    public static string SharedQueueText(int used) =>
+        used >= ProductionQueueRules.MaxUnits
+            ? $"{used} / {ProductionQueueRules.MaxUnits} - FULL"
+            : $"{used} / {ProductionQueueRules.MaxUnits} (Flaks + troops)";
+
+    /// <summary>Refusal text when the shared queue has no room (pure).</summary>
+    public static readonly string ProductionQueueFullText =
+        $"PRODUCTION QUEUE FULL: Flaks and troops share one queue of {ProductionQueueRules.MaxUnits} items per base. " +
+        "Cancel queued items or wait for production to finish.";
 }

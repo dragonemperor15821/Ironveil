@@ -12,10 +12,11 @@ using UnityEngine;
 ///
 /// REVEALED: everything is drawn as authored (wrecks keep their own wreck tint).
 ///
-/// Vision seam for the later Sight Tower / Jammer phase (not implemented here): a source calls
-/// <see cref="SetRevealed"/>(source, true) while it sees the base, and a Jammer calls <see cref="SetJammed"/>; the base
-/// is visible while at least one reveal source exists and no jammer does. <see cref="DebugRevealAll"/> is a developer
-/// override (Tools/IRONVEIL/Combat menu). No vision source exists yet, so every enemy base is concealed in play.
+/// Vision seam: a source calls <see cref="SetRevealed"/>(source, true) while it sees the base, and a Jammer calls
+/// <see cref="SetJammed"/>; the base is visible while at least one reveal source exists and no jammer does.
+/// <see cref="DebugRevealAll"/> is a developer override (Tools/IRONVEIL/Combat menu). Sources since Combat Visuals
+/// Stage 3: FogOfWar.VisionToken (friendly vision reaches the footprint) and CombatReveal.Token (temporary, after the
+/// base's Flaks fire).
 ///
 /// The player's own bases never get this component. Building changes (a construction or an upgrade swap on an enemy
 /// base) are followed through BuildingSlot.OccupancyVersion, checked in LateUpdate (one integer compare per base).
@@ -72,6 +73,41 @@ public sealed class EnemyBaseConcealment : MonoBehaviour
     }
 
     public BaseController Controller => controller;
+
+    /// <summary>Every live enemy base concealment (Stage 3 vision checks them against friendly vision).</summary>
+    public static IReadOnlyList<EnemyBaseConcealment> All => all;
+
+    /// <summary>Fallback footprint radius (measured median base half-extent, world units) when no renderer is found.</summary>
+    public const float DefaultFootprintRadius = 4.3f;
+    private float footprintRadius = -1f;
+    private Vector3 footprintMeasuredAt;
+
+    /// <summary>
+    /// Horizontal footprint radius of the base (world units): the farthest XZ extent of its base model renderers from the
+    /// base centre. Measured once (again if the base moved, e.g. a regenerated world).
+    /// </summary>
+    public float FootprintRadius
+    {
+        get
+        {
+            Vector3 centre = controller != null ? controller.transform.position : transform.position;
+            if (footprintRadius > 0f && footprintMeasuredAt == centre) return footprintRadius;
+            float r = 0f;
+            if (!applied) Apply(true);
+            foreach (Renderer rd in baseModel)
+            {
+                if (rd == null) continue;
+                Bounds b = rd.bounds;
+                r = Mathf.Max(r, Mathf.Abs(b.min.x - centre.x), Mathf.Abs(b.max.x - centre.x));
+                r = Mathf.Max(r, Mathf.Abs(b.min.z - centre.z), Mathf.Abs(b.max.z - centre.z));
+            }
+
+            footprintRadius = r > 0.5f ? r : DefaultFootprintRadius;
+            footprintMeasuredAt = centre;
+            return footprintRadius;
+        }
+    }
+
     public bool IsJammed => jammers.Count > 0;
     /// <summary>True while the player can see the base's real contents.</summary>
     public bool IsVisibleToPlayer => debugRevealAll || (revealers.Count > 0 && jammers.Count == 0) || (controller != null && controller.IsPlayerOwned);

@@ -156,7 +156,7 @@ namespace Ironveil.BaseMenu.Tests
                     w.Refresh(null, screen, panel);
                     AssertNoClippedText(w, res + " active + waiting");
                     StringAssert.StartsWith("BUILDING: Flak #3", w.ActiveText.text);
-                    StringAssert.StartsWith("Waiting in queue: 46 Flaks", w.QueuedText.text);
+                    StringAssert.StartsWith("Waiting: 46 Flaks - ", w.QueuedText.text);
                     Assert.IsFalse(string.IsNullOrEmpty(w.LimitText.text), "the 28-Flak warning is shown for an oversized selection");
 
                     ProductionQueueManager.Pause(b); w.Refresh(null, screen, panel);
@@ -278,7 +278,7 @@ namespace Ironveil.BaseMenu.Tests
                 for (int i = 0; i < 11; i++) ProductionQueueManager.AddOrder(b, ProductionType.Flak, 1, _resources);
                 w.Refresh(null, screen, panel);
                 // Universal queue (2026-12-03): pending orders are listed, at most QueueRows rows, then one "+N more" line.
-                Assert.AreEqual("Waiting in queue: 12 Flaks", w.QueuedText.text);
+                StringAssert.StartsWith("Waiting: 12 Flaks - ", w.QueuedText.text);
                 float capped = w.Root.sizeDelta.y;
                 Assert.Greater(capped, one, "pending orders are listed");
                 for (int i = 0; i < 3; i++) ProductionQueueManager.AddOrder(b, ProductionType.Flak, 1, _resources); // stays under the 28-Flak warning

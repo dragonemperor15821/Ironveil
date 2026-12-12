@@ -207,7 +207,7 @@ namespace Ironveil.Units.Tests
             TroopGroups.GroupLimitOverride = null; // edit-mode scene without a Home Base: Group Limit undefined
             BaseController b = NewBase("Tank");
             long iron = Bal(ResourceType.Iron);
-            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, def), "the queue still accepts orders");
+            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, def), "the queue still accepts orders");
             Assert.AreEqual(iron - 300000, Bal(ResourceType.Iron));
             BaseUnitProduction line = UnitProductionRules.GetQueue(b);
             Assert.AreEqual(0, line.Tick(1000.0));

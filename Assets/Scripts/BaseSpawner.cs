@@ -794,6 +794,24 @@ public class BaseSpawner : MonoBehaviour
     [SerializeField]
     private bool spawnPlayerHomeBase = false;
 
+    [Tooltip(
+        "Extra distance, beyond the maximum Flak reach (L4 outer edge) plus the Home Base troop deployment area " +
+        "radius, that every NPC base keeps from the Home Base. The Home Base is placed after the standard bases, so " +
+        "they are never moved; a Home Base site closer than this to any of them is rejected.")]
+    [SerializeField, Min(0f)]
+    private float homeBaseFlakSafetyMargin = DefaultHomeBaseFlakSafetyMargin;
+
+    public const float DefaultHomeBaseFlakSafetyMargin = 4f;
+
+    /// <summary>
+    /// Horizontal distance every NPC base root keeps from the Home Base root in the last generation: maximum Flak
+    /// reach (L4 outer edge, world units) + deployment area radius + safety margin. 0 when no Home Base was attempted.
+    /// </summary>
+    public float LastHomeBaseNpcClearance { get; private set; }
+    /// <summary>The deployment area radius used for <see cref="LastHomeBaseNpcClearance"/>.</summary>
+    public float LastHomeBaseDeploymentRadius { get; private set; }
+    public float HomeBaseFlakSafetyMargin => homeBaseFlakSafetyMargin;
+
     /// <summary>Name of the GameObject of the spawned Home Base (keeps the GeneratedBase_ prefix so regeneration clears it).</summary>
     public const string HomeBaseObjectName = "GeneratedBase_HomeBase";
     private const string HomeBaseTypeName = "Tank";
@@ -1693,6 +1711,26 @@ public class BaseSpawner : MonoBehaviour
             return;
         }
 
+        // NPC Flak must not reach the Home Base troop deployment area: every NPC base (all standard bases, already
+        // placed and never moved) keeps max Flak reach + deployment radius + margin from the Home Base root. Flak
+        // engages by 3D distance from its base root, so a horizontal clearance is the conservative test.
+        LastHomeBaseNpcClearance = 0f;
+        LastHomeBaseDeploymentRadius = 0f;
+        Vector3 homeScale = Vector3.Scale(transform.lossyScale, tank.prefab.transform.localScale * baseSpawnScale); // as TryInstantiateRequest scales it
+        if (!UnitDeployment.TryGetDeploymentAreaRadius(tank.prefab.GetComponent<BaseFoundation>(), homeScale,
+                UnitDeploymentSettings.Current, out float deploymentRadius))
+        {
+            lastHomeBaseFailure = "the Tank prefab has no BaseFoundation, so the deployment area protected from NPC Flak is unknown";
+            Debug.LogError("BaseSpawner: Home Base not placed: " + lastHomeBaseFailure + ".", this);
+            return;
+        }
+
+        float npcClearance = FlakLevelRanges.GetRangeUnity(FlakUpgradeRules.MaxLevel).Maximum + deploymentRadius + homeBaseFlakSafetyMargin;
+        LastHomeBaseDeploymentRadius = deploymentRadius;
+        LastHomeBaseNpcClearance = npcClearance;
+        float npcClearanceSqr = npcClearance * npcClearance;
+        int standardBaseCount = placedPositions.Count;
+
         BaseRequest request = new BaseRequest
         {
             baseName = HomeBaseTypeName,
@@ -1708,6 +1746,13 @@ public class BaseSpawner : MonoBehaviour
             {
                 string reason = string.IsNullOrEmpty(validation.rejectReason) ? "rejected" : validation.rejectReason;
                 rejectReasons[reason] = rejectReasons.TryGetValue(reason, out int n) ? n + 1 : 1;
+                continue;
+            }
+
+            if (WithinNpcFlakReach(pose.position, standardBaseCount, npcClearanceSqr))
+            {
+                const string flakReason = "deployment area within NPC Flak reach";
+                rejectReasons[flakReason] = rejectReasons.TryGetValue(flakReason, out int n) ? n + 1 : 1;
                 continue;
             }
 
@@ -1757,14 +1802,28 @@ public class BaseSpawner : MonoBehaviour
             lastHomeBase = controller;
             if (verboseLogging)
             {
-                Debug.Log($"BaseSpawner: Home Base placed after {attempt + 1} attempt(s) at {pose.position:F2}.", this);
+                Debug.Log($"BaseSpawner: Home Base placed after {attempt + 1} attempt(s) at {pose.position:F2}; every NPC base at least " +
+                          $"{npcClearance:0.00} away (Flak L4 reach + deployment radius {deploymentRadius:0.00} + margin {homeBaseFlakSafetyMargin:0.00}).", this);
             }
             return;
         }
 
-        lastHomeBaseFailure = "no valid land site: " + string.Join(", ", rejectReasons.Select(r => $"{r.Key} x{r.Value}"));
+        lastHomeBaseFailure = "no valid land site clear of NPC Flak reach (" + npcClearance.ToString("0.00") + "): " +
+                              string.Join(", ", rejectReasons.Select(r => $"{r.Key} x{r.Value}"));
         Debug.LogError("BaseSpawner: Home Base not placed after " + attemptsPerBase + " attempts; no fallback position is used. " +
                        lastHomeBaseFailure, this);
+    }
+
+    /// <summary>True when a standard (NPC) base root lies closer than the clearance (horizontal) to the site.</summary>
+    private bool WithinNpcFlakReach(Vector3 site, int standardBaseCount, float clearanceSqr)
+    {
+        for (int i = 0; i < standardBaseCount; i++)
+        {
+            float dx = placedPositions[i].x - site.x, dz = placedPositions[i].z - site.z;
+            if (dx * dx + dz * dz < clearanceSqr) return true;
+        }
+
+        return false;
     }
 
     private void CreateClusters()

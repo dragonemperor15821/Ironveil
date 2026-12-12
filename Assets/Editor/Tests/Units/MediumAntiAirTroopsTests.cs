@@ -202,7 +202,7 @@ namespace Ironveil.Units.Tests
                 AllowAtTank(d);
                 GrantFor(d, 1);
                 long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mp = Bal(ResourceType.Military), fuel = Bal(ResourceType.Fuel);
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, d), row.name);
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, d), row.name);
                 Assert.AreEqual(iron - row.iron, Bal(ResourceType.Iron), row.name);
                 Assert.AreEqual(al - row.al, Bal(ResourceType.Aluminium), row.name);
                 Assert.AreEqual(mp - row.mp, Bal(ResourceType.Military), row.name);
@@ -277,9 +277,12 @@ namespace Ironveil.Units.Tests
                         t += dt;
                         float now = Damage(target);
                         if (gun.Weapon.FiredThisStep) shotTimes.Add(t);
-                        else Assert.AreEqual(last, now, 1e-3f, $"{row.name}: no damage between firing events");
+                        // Combat Visuals Stage 2: damage lands with the projectile, so it changes only on a landing step
+                        if (!gun.Weapon.ShotLandedThisStep) Assert.AreEqual(last, now, 1e-3f, $"{row.name}: no damage between firing events");
                         last = now;
                     }
+
+                    LandInFlight(gun);
 
                     string n = $"{row.name} vs {domain}";
                     Assert.GreaterOrEqual(shotTimes.Count, 2, n);
@@ -319,17 +322,19 @@ namespace Ironveil.Units.Tests
             // 700 hit points vs Wirbelwind's 350 per firing event: exactly two shots, 0.75 s apart.
             GroundUnit gun = Spawn(wirbelwind, BaseController.PlayerOwnerId, Far);
             GroundUnit heli = AirTarget(UnitDomain.Helicopter, Far + new Vector3(0f, 0f, 6f), 700f);
-            float t = 0f, first = -1f;
+            float t = 0f, first = -1f, second = -1f;
             while (heli != null && heli.IsAlive && t < 5f)
             {
                 UnitSystemDriver.Tick(0.01f);
                 t += 0.01f;
                 if (first < 0f && gun.Weapon.ShotsFired == 1) first = t;
+                if (second < 0f && gun.Weapon.ShotsFired == 2) second = t;
             }
 
             Assert.IsTrue(heli == null || !heli.IsAlive, "destroyed");
             Assert.AreEqual(2, gun.Weapon.ShotsFired, "350 + 350 = 700");
-            Assert.AreEqual(0.75f, t - first, 0.011f, "the second shot one reload interval after the first");
+            // Combat Visuals Stage 2: the kill comes when the second shot LANDS; the shots themselves are a reload apart.
+            Assert.AreEqual(0.75f, second - first, 0.011f, "the second shot one reload interval after the first");
         }
 
         // ------------------------------------------------------------ ranges
@@ -588,6 +593,7 @@ namespace Ironveil.Units.Tests
             enemy.Weapon.enabled = false;
             UnitRegistry.InvalidateGrid();
             for (int i = 0; i < 100 && pz.Weapon.ShotsFired == 0; i++) UnitSystemDriver.Tick(0.05f);
+            LandInFlight(pz); // the shell lands (Combat Visuals Stage 2)
             Assert.AreEqual(1, pz.Weapon.ShotsFired);
             Assert.IsFalse(enemy != null && enemy.IsAlive, "450 firepower one-shots 100 armour");
         }

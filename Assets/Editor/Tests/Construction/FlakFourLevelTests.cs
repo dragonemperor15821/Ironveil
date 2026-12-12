@@ -24,6 +24,8 @@ namespace Ironveil.Construction.Tests
         private const string L1PrefabGuid = "a7117640cc68c364c9e22dcab487dbd3";
         private const string L3PrefabGuid = "6aca80d623f285245887de604db6575f"; // the former "Level 2 Flak" prefab
         private const string L4ModelGuid = "39b746d7ee7015d438bccec3b335becf";  // the L6 Base Turret FBX
+        // Combat Visuals Flak mesh preparation (2026-12-09): L4 is a prefab variant of that same FBX, holding the split parts.
+        private const string L4PrefabPath = "Assets/Prefabs/Buildings/Level 4/Level 4 Flak.prefab";
         private const float ReservedFootprint = 0.05f;
 
         private BuildingDefinition _flak;
@@ -50,8 +52,10 @@ namespace Ironveil.Construction.Tests
             Assert.AreEqual(L2PrefabPath, AssetDatabase.GetAssetPath(_flak.GetPrefab(2)));
             Assert.AreEqual(L3PrefabPath, AssetDatabase.GetAssetPath(_flak.GetPrefab(3)));
             Assert.AreEqual(L3PrefabGuid, AssetDatabase.AssetPathToGUID(L3PrefabPath), "L3 = the existing former-L2 prefab, moved, not duplicated");
-            Assert.AreEqual(L4ModelPath, AssetDatabase.GetAssetPath(_flak.GetPrefab(4)));
+            Assert.AreEqual(L4PrefabPath, AssetDatabase.GetAssetPath(_flak.GetPrefab(4)));
             Assert.AreEqual(L4ModelGuid, AssetDatabase.AssetPathToGUID(L4ModelPath), "L4 = the existing L6 Base Turret model");
+            Assert.AreEqual(L4ModelPath, AssetDatabase.GetAssetPath(PrefabUtility.GetCorrespondingObjectFromOriginalSource(_flak.GetPrefab(4))),
+                "the L4 prefab is a variant of the L6 Base Turret FBX");
 
             // Each level's prefab is a variant of the expected source model.
             Assert.AreEqual(L2FbxPath, AssetDatabase.GetAssetPath(PrefabUtility.GetCorrespondingObjectFromOriginalSource(_flak.GetPrefab(2))), "L2 = the NEW Tripo export");
@@ -72,7 +76,9 @@ namespace Ironveil.Construction.Tests
         {
             foreach (BuildingDefinition.LevelModel lv in _flak.Levels)
             {
-                Assert.IsTrue(ModularFoundationGeometry.TryModelFootprint(lv.prefab, _flak.InstanceScale, out Vector2 size, out Vector2 off,
+                // Measured precisely (at the origin): the rigged Flak prefabs are several part renderers, and at the shared
+                // sampling point (20000) float rounding adds ~0.0008 per part to a 0.05 footprint.
+                Assert.IsTrue(ModularFoundationGeometry.TryModelFootprintPrecise(lv.prefab, _flak.InstanceScale, out Vector2 size, out Vector2 off,
                     out _, out float minY, lv.facingYawOffset), "L" + lv.level);
                 Vector2 effective = size + 2f * new Vector2(Mathf.Abs(off.x), Mathf.Abs(off.y));
                 Assert.LessOrEqual(effective.x, ReservedFootprint + 1e-5f, "L" + lv.level + " width");
@@ -104,7 +110,7 @@ namespace Ironveil.Construction.Tests
         {
             ModularFoundationBuilder.BuildingSpec spec = ModularFoundationBuilder.Buildings.Single(s => s.type == BuildingType.Flak);
             CollectionAssert.AreEqual(new[] { 2, 3, 4 }, spec.higherLevels);
-            CollectionAssert.AreEqual(new[] { L2PrefabPath, L3PrefabPath, L4ModelPath }, spec.higherModels);
+            CollectionAssert.AreEqual(new[] { L2PrefabPath, L3PrefabPath, L4PrefabPath }, spec.higherModels);
             Assert.AreEqual(-90f, spec.level1FacingYawOffset);
             StringAssert.EndsWith(spec.note, _flak.MissingLevelsNote, "asset note = builder-generated note");
             StringAssert.StartsWith("Models present for building levels 1, 2, 3, 4.", _flak.MissingLevelsNote);

@@ -303,7 +303,10 @@ namespace Ironveil.Construction.Tests
             ForceL4(c);
             AssertAllFlaksAt(c, 4);
             Assert.AreEqual(9, Defence(c).ConstructedCount);
-            Assert.AreEqual("mecha_tank_3d_model", _flak.GetPrefab(4).name, "L4 = the former L6 Base Turret model");
+            // Combat Visuals Flak mesh preparation: L4 is the rigged prefab variant of the former L6 Base Turret model.
+            Assert.AreEqual("Level 4 Flak", _flak.GetPrefab(4).name);
+            Assert.AreEqual("mecha_tank_3d_model", UnityEditor.PrefabUtility.GetCorrespondingObjectFromOriginalSource(_flak.GetPrefab(4)).name,
+                "L4 = the former L6 Base Turret model");
         }
 
         [Test]

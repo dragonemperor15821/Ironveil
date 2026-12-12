@@ -295,7 +295,7 @@ namespace Ironveil.Units.Tests
                 Assert.AreNotEqual(UnitProductionResult.Available, UnitProductionRules.Evaluate(b, d, resources).status, row.name + ": not affordable from the start balances");
                 GrantFor(d, 1);
                 long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mp = Bal(ResourceType.Military), fuel = Bal(ResourceType.Fuel);
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, d), row.name + " (real eligibility table)");
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, d), row.name + " (real eligibility table)");
                 Assert.AreEqual(iron - row.iron, Bal(ResourceType.Iron), row.name);
                 Assert.AreEqual(al - row.al, Bal(ResourceType.Aluminium), row.name);
                 Assert.AreEqual(mp - row.mp, Bal(ResourceType.Military), row.name + " MP");
@@ -420,10 +420,12 @@ namespace Ironveil.Units.Tests
                     t += dt;
                     float now = Damage(target);
                     if (gun.Weapon.FiredThisStep) shotTimes.Add(t);
-                    else Assert.AreEqual(last, now, 1e-2f, $"{row.name}: no damage between shots");
+                    // Combat Visuals Stage 2: damage lands with the projectile, so it changes only on a landing step
+                    if (!gun.Weapon.ShotLandedThisStep) Assert.AreEqual(last, now, 1e-2f, $"{row.name}: no damage between shots");
                     last = now;
                 }
 
+                LandInFlight(gun);
                 string n = row.name;
                 Assert.GreaterOrEqual(shotTimes.Count, Mathf.FloorToInt(30f / row.reload), n + ": one shot per reload over 30 s");
                 Assert.LessOrEqual(shotTimes.Count, Mathf.FloorToInt(31f / row.reload) + 1, n + ": never faster");
@@ -699,13 +701,18 @@ namespace Ironveil.Units.Tests
                 Assert.Greater(m.Weapon.ShotsFired, 0, m.name + ": fired");
                 Assert.LessOrEqual(HullErrorTo(m, target.transform.position), t28.aimToleranceDegrees, m.name + ": whole body on the target");
                 Assert.AreEqual(0, reversals[i], m.name + ": no oscillation");
-                Assert.Less(Flat(m.transform.position - slots[i]), 1e-3f, m.name + ": stays in its slot (no movement fighting the aim)");
+                // Hull clearance (approved 2026-12-11): turning a whole hull across its row needs room, so a T28 may be nudged a
+                // few centimetres aside instead of turning into its neighbour - never beyond its cap (the reach its measured
+                // hull gains while turning); no oscillation (checked above).
+                Assert.LessOrEqual(Flat(m.transform.position - slots[i]), m.Mover.MaxAimDisplacement + GroundMover.ParkedSlotTolerance, m.name + ": stays at its slot (only a capped hull-clearance nudge, no drive)");
             }
 
             // Target gone: a member still turning to its formation heading resumes it (the aim never leaves it stuck).
             target.Health.TakeDamage(1e12f, null);
             Run(8f, dt);
             foreach (GroundUnit m in g.Members) Assert.IsFalse(m.Mover.HasAimYaw, m.name + ": aim released");
+            for (int i = 0; i < g.Count; i++)
+                Assert.LessOrEqual(Flat(g.Members[i].transform.position - slots[i]), GroundMover.ParkedSlotTolerance, g.Members[i].name + ": back at its slot once the target is gone (no drift)");
             Assert.AreEqual(3, g.Count);
         }
 

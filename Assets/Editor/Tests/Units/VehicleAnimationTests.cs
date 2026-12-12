@@ -170,7 +170,7 @@ namespace Ironveil.Units.Tests
                 Vector3 gunRest = a.Gun.localPosition;
                 float maxRecoil = 0f;
                 int shots = 0;
-                u.Weapon.Fired += (w, t, dmg) => shots++;
+                u.Weapon.ShotLaunched += (w, p) => shots++; // the shot leaving the barrel (this test steps the parts directly, so projectiles do not fly)
                 bool aimed = false;
                 for (int i = 0; i < 400; i++)
                 {

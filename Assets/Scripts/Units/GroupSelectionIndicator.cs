@@ -3,48 +3,81 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// ONE selection indicator per selected troop GROUP (2026-12-03), replacing a ring per vehicle: a flat outline on the
-/// ground round the group's members (the convex hull of a padded circle round every member, so it hugs the formation
-/// and follows it as it moves and changes shape) and one label at the group's centre ("GROUP 3" with its strength,
-/// e.g. "5 / 5"). Ungrouped troops keep their own ring (GroundUnit.SetSelected). Drawn with the units' selection
-/// material. Lives next to the UnitSelectionController; rebuilt every LateUpdate while anything is selected
-/// (allocation-light: meshes, renderers and labels are pooled per indicator slot).
+/// Group indicators (2026-12-03; reworked 2026-12-10 for the live-build fixes).
+///
+/// GROUP LABELS - ALWAYS VISIBLE: every troop group with a living member shows a two-line label above its formation,
+/// selected or not: its name on the first line and its current vehicle count with the vehicle type on the second
+/// ("WESPE" / "27 WESPE"; a group of several types reads "MIXED" / "5 TROOPS"). The count is re-read every frame, so it changes
+/// as soon as a vehicle joins, is destroyed or is removed. Screen-space text of a fixed pixel size (readable at any
+/// zoom), placed above the formation's centre and its tallest vehicle; hidden when the group is behind the camera.
+/// Colours follow the team: friendly (player) green, hostile red. A group not owned by the player is labelled only
+/// where the player's fog of war shows it (FogOfWar.SampleVisibility), so a hidden enemy group is never revealed by its
+/// label. (TroopGroups holds the player's groups only today; the owner rule is in place for any later enemy groups.)
+///
+/// SELECTION INDICATOR - SELECTED GROUPS ONLY: a green area on the ground under each selected group - a translucent
+/// green fill bounded by a solid green band - shaped as the convex hull of a padded circle round every member, so it
+/// surrounds the formation, follows its position and orientation and changes with its size. It is drawn only while the
+/// group is selected and disappears the frame it is deselected. One mesh per selected group (pooled), no collider: it
+/// never takes part in picking, movement, targeting or attacks. Ungrouped troops keep their own ring
+/// (GroundUnit.SetSelected).
+/// Lives next to the UnitSelectionController; rebuilt every LateUpdate.
 /// </summary>
 [DisallowMultipleComponent]
 [AddComponentMenu("")]
 public sealed class GroupSelectionIndicator : MonoBehaviour
 {
     /// <summary>Width of the outline band (world units).</summary>
-    public const float OutlineWidth = 0.07f;
+    public const float OutlineWidth = 0.12f;
     /// <summary>The outline passes this multiple of a member's footprint radius outside it.</summary>
-    public const float Padding = 1.55f;
+    public const float Padding = 1.35f;
+    /// <summary>Opacity of the green fill inside the band.</summary>
+    public const float FillAlpha = 0.22f;
+    public static readonly Color SelectionGreen = new Color(0.35f, 1f, 0.35f, 1f);
+    public static readonly Color FriendlyLabel = new Color(0.55f, 1f, 0.6f, 1f);
+    public static readonly Color HostileLabel = new Color(1f, 0.42f, 0.38f, 1f);
     private const int CirclePoints = 10;
 
-    /// <summary>One drawn group indicator (read by tests).</summary>
+    /// <summary>One drawn selection indicator (read by tests).</summary>
     public sealed class Entry
     {
         public TroopGroups.Group group;
         /// <summary>The outline's polygon (world, counter-clockwise in XZ), its last point joined to the first.</summary>
         public readonly List<Vector3> outline = new List<Vector3>(32);
         public Vector3 centre;
+        /// <summary>The group's label text (also shown by its always-visible label).</summary>
         public string label;
         internal GameObject outlineObject;
         internal Mesh mesh;
         internal MeshRenderer renderer;
+        internal bool used;
+    }
+
+    /// <summary>One group label (read by tests).</summary>
+    public sealed class Label
+    {
+        public TroopGroups.Group group;
+        public string name;
+        public string count;
+        public Vector3 anchor;
+        public bool shown;
+        public Color colour;
         internal Text text;
         internal bool used;
     }
 
     private UnitSelectionController selection;
     private readonly List<Entry> entries = new List<Entry>(4);
+    private readonly List<Label> labels = new List<Label>(16);
     private readonly List<Vector2> points = new List<Vector2>(128);
     private readonly List<Vector2> hull = new List<Vector2>(64);
     private readonly List<Vector3> vertices = new List<Vector3>(128);
-    private readonly List<int> triangles = new List<int>(256);
+    private readonly List<Color> colours = new List<Color>(128);
+    private readonly List<Vector2> uvs = new List<Vector2>(128);
+    private readonly List<int> triangles = new List<int>(384);
     private Canvas labelCanvas;
     private Font font;
 
-    /// <summary>Indicators currently drawn (one per selected group).</summary>
+    /// <summary>Selection indicators currently drawn (one per selected group).</summary>
     public IEnumerable<Entry> Visible
     {
         get { foreach (Entry e in entries) if (e.used) yield return e; }
@@ -55,6 +88,12 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         get { int n = 0; foreach (Entry e in entries) if (e.used) n++; return n; }
     }
 
+    /// <summary>Group labels currently laid out (every group with a living member; <see cref="Label.shown"/> = on screen).</summary>
+    public IEnumerable<Label> Labels
+    {
+        get { foreach (Label l in labels) if (l.used) yield return l; }
+    }
+
     public void Bind(UnitSelectionController controller)
     {
         selection = controller;
@@ -62,32 +101,159 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
 
     private void LateUpdate() => Rebuild(Camera.main);
 
-    /// <summary>Redraws every group indicator for the current selection (LateUpdate; tests call it with their camera).</summary>
+    /// <summary>Redraws every label and every selection indicator (LateUpdate; tests call it with their camera).</summary>
     public void Rebuild(Camera cam)
     {
         foreach (Entry e in entries) e.used = false;
+        foreach (Label l in labels) l.used = false;
         if (selection == null) selection = GetComponent<UnitSelectionController>();
         if (selection != null)
         {
-            IReadOnlyList<TroopGroups.Group> groups = selection.SelectedGroups;
-            for (int i = 0; i < groups.Count; i++) Draw(groups[i], cam);
+            IReadOnlyList<TroopGroups.Group> selected = selection.SelectedGroups;
+            for (int i = 0; i < selected.Count; i++) DrawSelection(selected[i]);
         }
+
+        IReadOnlyList<TroopGroups.Group> groups = TroopGroups.Groups;
+        for (int i = 0; i < groups.Count; i++) DrawLabel(groups[i], cam);
 
         foreach (Entry e in entries)
-        {
-            if (e.used) continue;
-            if (e.outlineObject != null && e.outlineObject.activeSelf) e.outlineObject.SetActive(false);
-            if (e.text != null && e.text.gameObject.activeSelf) e.text.gameObject.SetActive(false);
-        }
+            if (!e.used && e.outlineObject != null && e.outlineObject.activeSelf) e.outlineObject.SetActive(false);
+        foreach (Label l in labels)
+            if (!l.used && l.text != null && l.text.gameObject.activeSelf) l.text.gameObject.SetActive(false);
     }
 
-    private void Draw(TroopGroups.Group group, Camera cam)
+    // ------------------------------------------------------------------ labels
+
+    /// <summary>The group's single troop type, or null for a group of several types (only living members count).</summary>
+    public static UnitDefinition KindOf(TroopGroups.Group group, out int alive, out bool mixed)
+    {
+        alive = 0;
+        mixed = false;
+        UnitDefinition kind = null;
+        for (int i = 0; i < group.Members.Count; i++)
+        {
+            GroundUnit u = group.Members[i];
+            if (u == null || !u.IsAlive) continue;
+            alive++;
+            if (kind == null) kind = u.Definition;
+            else if (u.Definition != kind) mixed = true;
+        }
+
+        if (kind == null) kind = group.Kind;
+        return mixed ? null : kind;
+    }
+
+    /// <summary>First line: the troop's short name ("WESPE", "GPF"); "MIXED" for a group of several types.
+    /// Never the player's name, never a generated callsign.</summary>
+    public static string NameOf(TroopGroups.Group group)
+    {
+        UnitDefinition kind = KindOf(group, out _, out bool mixed);
+        return mixed ? "MIXED" : TroopShortNames.Of(kind);
+    }
+
+    /// <summary>Second line: the living pieces and the troop's name ("27 WESPE", "9 194 MM GPF"; "5 TROOPS" when mixed).</summary>
+    public static string CountLine(TroopGroups.Group group, out int alive)
+    {
+        UnitDefinition kind = KindOf(group, out alive, out bool mixed);
+        string type = !mixed && kind != null && !string.IsNullOrEmpty(kind.displayName) ? kind.displayName.ToUpperInvariant() : "TROOPS";
+        return $"{alive} {type}";
+    }
+
+    /// <summary>Both label lines ("WESPE\n27 WESPE").</summary>
+    public static string LabelText(TroopGroups.Group group) => NameOf(group) + "\n" + CountLine(group, out _);
+
+    private void DrawLabel(TroopGroups.Group group, Camera cam)
+    {
+        Vector3 centre = Vector3.zero;
+        float top = 0f;
+        int n = 0;
+        string owner = null;
+        for (int i = 0; i < group.Members.Count; i++)
+        {
+            GroundUnit u = group.Members[i];
+            if (u == null || !u.IsAlive) continue;
+            Vector3 p = u.transform.position;
+            centre += p;
+            top = Mathf.Max(top, p.y + 0.35f);
+            owner ??= u.OwnerId;
+            n++;
+        }
+
+        if (n == 0) return;
+        centre /= n;
+        Label l = NextLabel();
+        l.group = group;
+        l.name = NameOf(group);
+        l.count = CountLine(group, out _);
+        l.anchor = new Vector3(centre.x, Mathf.Max(top, centre.y) + 0.45f, centre.z);
+        bool friendly = owner == BaseController.PlayerOwnerId;
+        l.colour = friendly ? FriendlyLabel : HostileLabel;
+        // Fog of war: a group the player does not own is labelled only where the player can see it.
+        bool visibleThroughFog = friendly || !FogOfWar.Enabled || FogOfWar.Texture == null || FogOfWar.SampleVisibility(centre) > 0.5f;
+        Vector3 sp = cam != null ? cam.WorldToScreenPoint(l.anchor) : new Vector3(0f, 0f, -1f);
+        l.shown = visibleThroughFog && sp.z > 0f && (cam == null || cam.pixelRect.Contains(new Vector2(sp.x, sp.y)));
+        PlaceText(l, sp);
+    }
+
+    private Label NextLabel()
+    {
+        foreach (Label l in labels) if (!l.used) { l.used = true; return l; }
+        var n = new Label { used = true };
+        labels.Add(n);
+        return n;
+    }
+
+    private void PlaceText(Label l, Vector3 sp)
+    {
+        if (labelCanvas == null)
+        {
+            var root = new GameObject("Group Labels", typeof(RectTransform));
+            root.transform.SetParent(transform, false);
+            root.layer = 5; // UI
+            labelCanvas = root.AddComponent<Canvas>();
+            labelCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            labelCanvas.sortingOrder = 10; // under the HUD (80) and the menus: labels never cover controls
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        if (l.text == null)
+        {
+            var go = new GameObject("Group Label", typeof(RectTransform));
+            go.layer = 5;
+            go.transform.SetParent(labelCanvas.transform, false);
+            l.text = go.AddComponent<Text>();
+            l.text.font = font;
+            l.text.fontSize = 14;
+            l.text.alignment = TextAnchor.LowerCenter; // bottom edge just above the formation
+            l.text.raycastTarget = false;
+            l.text.supportRichText = true;
+            l.text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            l.text.verticalOverflow = VerticalWrapMode.Overflow;
+            var shadow = go.AddComponent<Outline>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            shadow.effectDistance = new Vector2(1.2f, -1.2f);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = rect.anchorMax = Vector2.zero; // screen pixels from the bottom-left corner
+            rect.pivot = new Vector2(0.5f, 0f);
+            rect.sizeDelta = new Vector2(160f, 40f);
+        }
+
+        if (l.text.gameObject.activeSelf != l.shown) l.text.gameObject.SetActive(l.shown);
+        if (!l.shown) return;
+        l.text.color = l.colour;
+        l.text.text = $"<b>{l.name}</b>\n{l.count}";
+        float scale = labelCanvas.scaleFactor > 0f ? labelCanvas.scaleFactor : 1f;
+        ((RectTransform)l.text.transform).anchoredPosition = new Vector2(sp.x, sp.y) / scale;
+    }
+
+    // ------------------------------------------------------------------ selection indicator
+
+    private void DrawSelection(TroopGroups.Group group)
     {
         points.Clear();
         Vector3 centre = Vector3.zero;
         float y = 0f;
         int alive = 0;
-        Material material = null;
         for (int i = 0; i < group.Members.Count; i++)
         {
             GroundUnit u = group.Members[i];
@@ -103,7 +269,6 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
             centre += p;
             y += p.y;
             alive++;
-            if (material == null) material = u.SelectionMaterial;
         }
 
         if (alive == 0) return;
@@ -111,7 +276,7 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         Entry e = Next();
         e.group = group;
         e.centre = centre;
-        e.label = Label(group, alive);
+        e.label = LabelText(group);
         ConvexHull(points, hull);
         e.outline.Clear();
         for (int i = 0; i < hull.Count; i++)
@@ -121,12 +286,8 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
             e.outline.Add(w + Vector3.up * 0.03f);
         }
 
-        BuildBand(e, material);
-        PlaceLabel(e, cam);
+        BuildArea(e);
     }
-
-    /// <summary>"GROUP 3\n5 / 5": the group's number and its strength against its size.</summary>
-    public static string Label(TroopGroups.Group group, int alive) => $"GROUP {group.Number}\n{alive} / {group.Size}";
 
     private Entry Next()
     {
@@ -136,14 +297,31 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         return n;
     }
 
-    private void BuildBand(Entry e, Material material)
+    private static Material areaMaterial;
+
+    /// <summary>Transparent material with vertex colours (the combat effects' alpha particle material); null without it.</summary>
+    private static Material AreaMaterial
+    {
+        get
+        {
+            if (areaMaterial == null)
+            {
+                CombatEffectsSettings s = CombatEffectsSettings.Load();
+                if (s != null) areaMaterial = s.smoke;
+            }
+
+            return areaMaterial;
+        }
+    }
+
+    private void BuildArea(Entry e)
     {
         if (e.outlineObject == null)
         {
-            e.outlineObject = new GameObject("Group Selection Outline");
+            e.outlineObject = new GameObject("Group Selection Area");
             e.outlineObject.layer = gameObject.layer;
             e.outlineObject.transform.SetParent(transform, false);
-            e.mesh = new Mesh { name = "Group Selection Outline" };
+            e.mesh = new Mesh { name = "Group Selection Area" };
             e.mesh.MarkDynamic();
             e.outlineObject.AddComponent<MeshFilter>().sharedMesh = e.mesh;
             e.renderer = e.outlineObject.AddComponent<MeshRenderer>();
@@ -153,13 +331,22 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
 
         if (!e.outlineObject.activeSelf) e.outlineObject.SetActive(true);
         e.outlineObject.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-        if (material != null) e.renderer.sharedMaterial = material;
+        Material transparent = AreaMaterial;
+        Material solid = null;
+        if (transparent == null)
+            foreach (GroundUnit u in e.group.Members) if (u != null && u.SelectionMaterial != null) { solid = u.SelectionMaterial; break; }
+        e.renderer.sharedMaterial = transparent != null ? transparent : solid;
+        bool fill = transparent != null; // the opaque fallback material draws the band only
 
-        // A flat band: each hull vertex and a point OutlineWidth inside it (toward the centre).
+        // A flat band (each hull vertex and a point OutlineWidth inside it) plus, with the transparent material, a
+        // translucent fan filling the inside. Vertex colours carry the green; UVs sit at the soft sprite's opaque centre.
         vertices.Clear();
+        colours.Clear();
+        uvs.Clear();
         triangles.Clear();
         int n = e.outline.Count;
         Vector3 c = e.centre;
+        Color band = SelectionGreen, inside = new Color(SelectionGreen.r, SelectionGreen.g, SelectionGreen.b, FillAlpha);
         for (int i = 0; i < n; i++)
         {
             Vector3 o = e.outline[i];
@@ -168,56 +355,35 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
             Vector3 inner = len > OutlineWidth ? o + inward / len * OutlineWidth : o;
             vertices.Add(inner);
             vertices.Add(o);
+            colours.Add(band);
+            colours.Add(band);
             int a = i * 2, b = (i + 1) % n * 2;
             triangles.Add(a); triangles.Add(a + 1); triangles.Add(b);
             triangles.Add(a + 1); triangles.Add(b + 1); triangles.Add(b);
         }
 
+        if (fill && n >= 3)
+        {
+            int centreIndex = vertices.Count;
+            float cy = 0f;
+            foreach (Vector3 o in e.outline) cy += o.y;
+            vertices.Add(new Vector3(c.x, cy / n, c.z));
+            colours.Add(inside);
+            int ring = vertices.Count;
+            for (int i = 0; i < n; i++) { vertices.Add(vertices[i * 2]); colours.Add(inside); }
+            for (int i = 0; i < n; i++)
+            {
+                triangles.Add(centreIndex); triangles.Add(ring + i); triangles.Add(ring + (i + 1) % n);
+            }
+        }
+
+        for (int i = 0; i < vertices.Count; i++) uvs.Add(new Vector2(0.5f, 0.5f));
         e.mesh.Clear();
         e.mesh.SetVertices(vertices);
+        e.mesh.SetColors(colours);
+        e.mesh.SetUVs(0, uvs);
         e.mesh.SetTriangles(triangles, 0);
         e.mesh.RecalculateBounds();
-    }
-
-    private void PlaceLabel(Entry e, Camera cam)
-    {
-        if (labelCanvas == null)
-        {
-            var root = new GameObject("Group Labels", typeof(RectTransform));
-            root.transform.SetParent(transform, false);
-            root.layer = 5; // UI
-            labelCanvas = root.AddComponent<Canvas>();
-            labelCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            labelCanvas.sortingOrder = 10; // under the HUD (80) and the menus: labels never cover controls
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        }
-
-        if (e.text == null)
-        {
-            var go = new GameObject("Group Label", typeof(RectTransform));
-            go.layer = 5;
-            go.transform.SetParent(labelCanvas.transform, false);
-            e.text = go.AddComponent<Text>();
-            e.text.font = font;
-            e.text.fontSize = 13;
-            e.text.fontStyle = FontStyle.Bold;
-            e.text.alignment = TextAnchor.MiddleCenter;
-            e.text.color = new Color(0.55f, 1f, 0.6f, 1f);
-            e.text.raycastTarget = false;
-            var shadow = go.AddComponent<Outline>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
-            var rect = (RectTransform)go.transform;
-            rect.anchorMin = rect.anchorMax = Vector2.zero; // screen pixels from the bottom-left corner
-            rect.sizeDelta = new Vector2(120f, 36f);
-        }
-
-        e.text.text = e.label;
-        Vector3 sp = cam != null ? cam.WorldToScreenPoint(e.centre + Vector3.up * 0.4f) : new Vector3(0f, 0f, -1f);
-        bool show = sp.z > 0f;
-        if (e.text.gameObject.activeSelf != show) e.text.gameObject.SetActive(show);
-        if (!show) return;
-        float scale = labelCanvas.scaleFactor > 0f ? labelCanvas.scaleFactor : 1f;
-        ((RectTransform)e.text.transform).anchoredPosition = new Vector2(sp.x, sp.y) / scale;
     }
 
     /// <summary>Convex hull of <paramref name="input"/> (Andrew's monotone chain), counter-clockwise. Pure.</summary>

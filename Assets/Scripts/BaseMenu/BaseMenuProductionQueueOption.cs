@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Base Management Menu: Row 1, Box 10 - the per-base production queue (phase 1: Flak construction).
+/// Base Management Menu: Row 1, Box 10 - the per-base SHARED production queue (Flaks and troops, one 300-item capacity).
 ///
 /// Added by BaseMenuBootstrap next to BaseMenuView; independent of Boxes 1-9. The cell shows the queue artwork
 /// (ProductionQueueOptionConfig.artwork; a text label until Queue.png is imported) and a strip with the capacity
@@ -357,6 +357,12 @@ public sealed class BaseMenuProductionQueueOption : MonoBehaviour
     private static float ActiveProgress(BaseController controller, BaseProductionQueue queue)
     {
         if (queue == null || !queue.HasActive) return 0f;
+        if (queue.ActiveType == ProductionType.Troop)
+        {
+            BaseUnitProduction.Order troop = TroopQueueAdapter.OrderOf(queue.ActiveToken);
+            return troop != null ? troop.Progress : 0f;
+        }
+
         BaseFlakConstruction construction = BaseConstruction.GetConstructionQueue(controller);
         if (construction == null) return 0f;
         foreach (BaseFlakConstruction.Order o in construction.Queue)
@@ -379,11 +385,12 @@ public sealed class BaseMenuProductionQueueOption : MonoBehaviour
         };
 
         int used = queue != null ? queue.UsedUnits : 0;
-        rowBuffer.Add(new KeyValuePair<string, string>("Capacity", $"{used} / {ProductionQueueRules.MaxUnits} units"));
+        rowBuffer.Add(new KeyValuePair<string, string>("Capacity", $"{used} / {ProductionQueueRules.MaxUnits} (Flaks + troops, shared)"));
+        rowBuffer.Add(new KeyValuePair<string, string>("Flaks", (queue != null ? queue.UsedFlakUnits : 0).ToString()));
+        rowBuffer.Add(new KeyValuePair<string, string>("Troops", (queue != null ? queue.UsedTroopUnits : 0).ToString()));
         rowBuffer.Add(new KeyValuePair<string, string>("Orders", (queue != null ? queue.Orders.Count : 0).ToString()));
         rowBuffer.Add(new KeyValuePair<string, string>("Status", BaseMenuProductionQueueWindow.StatusLine(controller, queue)));
-        rowBuffer.Add(new KeyValuePair<string, string>("Production", "Flak (troops coming soon)"));
-        rowBuffer.Add(new KeyValuePair<string, string>("Queue fee", "1 Gold per 10 units"));
+        rowBuffer.Add(new KeyValuePair<string, string>("Queue fee", $"Flaks: 1 Gold per {ProductionQueueRules.UnitsPerGold}; troops: none (paid in full)"));
         return content;
     }
 

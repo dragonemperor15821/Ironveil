@@ -83,7 +83,7 @@ namespace Ironveil.Units.Tests
         {
             Assert.IsNull(u.Turret.Turret, phase + ": no turret");
             Assert.AreEqual(0f, u.Turret.LocalYaw, phase + ": nothing traverses on the hull");
-            Assert.AreEqual(gunRest, u.Turret.Gun.localRotation, phase + ": the weapon never rotates relative to the hull");
+            MountAssert.OnlyElevated(gunRest, u.Turret.Gun.localRotation, MountAssert.MaxElevation(u), phase + ": the weapon never traverses relative to the hull (it only elevates)");
             Transform hull = u.Turret.Gun.parent;
             Assert.AreEqual("Hull", hull.name, phase);
             foreach (Transform part in new[] { hull.parent, hull, hull.Find("Running Gear"), u.Turret.Gun })
@@ -244,7 +244,7 @@ namespace Ironveil.Units.Tests
                 Time.timeScale = 1f;
                 Assert.AreSame(def, TroopGroups.GroupOf(unit).Kind, n + ": own group");
                 Assert.AreEqual(def.groupSize, TroopGroups.GroupOf(unit).Size, n);
-                Quaternion gunRest = unit.Turret.Gun.localRotation;
+                Quaternion gunRest = unit.Presentation.GunRestRotation; // the mount's rest (the gun may already be elevated at a target)
 
                 // Target behind: the whole vehicle swings round (~180 deg) and fires once aligned.
                 Time.timeScale = 4f;

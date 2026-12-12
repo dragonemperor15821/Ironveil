@@ -28,6 +28,8 @@ public static class UnitRegistry
 
     public static IReadOnlyList<GroundUnit> All => units;
     public static int Count => units.Count;
+    /// <summary>Changes whenever a unit is registered or unregistered.</summary>
+    public static int Version => version;
 
     internal static void Register(GroundUnit unit)
     {

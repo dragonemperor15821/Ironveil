@@ -288,7 +288,7 @@ namespace Ironveil.BaseMenu.Tests
                 {
                     var wc = new Vector3[4]; window.Root.GetWorldCorners(wc);
                     var bc = new Vector3[4]; ((RectTransform)window.CancelButton.transform).GetWorldCorners(bc);
-                    Debug.Log($"World Explorer window geometry: screen {Screen.width}x{Screen.height}, root size {window.Root.sizeDelta}, root screen y {wc[0].y:F0}..{wc[1].y:F0}, cancel y {bc[0].y:F0}..{bc[1].y:F0}, dock {window.LastDock.width:F0} compact? tab {window.CurrentTab}");
+                    Debug.Log($"World Explorer window geometry: screen {Screen.width}x{Screen.height}, root size {window.Root.sizeDelta}, root screen y {wc[0].y:F0}..{wc[1].y:F0}, cancel y {bc[0].y:F0}..{bc[1].y:F0}, dock {window.LastDock.width:F0} compact?");
                 }
                 Press(window.CancelButton, "CANCEL PENDING");
                 Assert.AreEqual(1, window.LastTroopsCancelled);

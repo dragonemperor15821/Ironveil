@@ -169,7 +169,7 @@ namespace Ironveil.Units.Tests
                 UnitDeploymentSettings.Current.laneHalfWidth - 0.1f, "the entrance lane stays free");
 
             // ---- second tank: a different slot, no overlap
-            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(home, def));
+            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(home, def));
             GroundUnit second = null;
             System.Action<BaseUnitProduction, GroundUnit> onSecond = (q, u) => second = u;
             BaseUnitProduction.UnitProduced += onSecond;
@@ -233,10 +233,13 @@ namespace Ironveil.Units.Tests
             if (heli != null)
             {
                 long ironBefore = Bal(resources, ResourceType.Iron);
-                Assert.AreEqual(UnitProductionResult.BaseTypeNotAllowed, UnitProductionRules.TryStart(heli, def));
+                Assert.AreEqual(UnitProductionResult.BaseTypeNotAllowed, UnitProductionRules.TryStartOnLine(heli, def));
                 Assert.AreEqual(ironBefore, Bal(resources, ResourceType.Iron));
                 Assert.IsNull(UnitProductionRules.GetQueue(heli));
                 controller.HoverExitGrace = 1e6f;
+                // 2026-12-10: only the player's own bases show the menu, so the Heli base is captured first (existing
+                // debug ownership API); the check stays the same: the option is hidden for the base TYPE.
+                Assert.IsTrue(DebugOwnership.TryAssignToPlayer(heli, out string ownError), ownError);
                 Invoke(controller, "Open", heli.GetComponent<BaseInteractionTarget>());
                 yield return Frames(3);
                 Assert.IsFalse(option.Icon.gameObject.activeSelf, $"not displayed at a {heli.GetComponent<BaseFoundation>().BaseType} base");

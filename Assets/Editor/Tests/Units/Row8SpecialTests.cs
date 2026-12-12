@@ -582,8 +582,9 @@ namespace Ironveil.Units.Tests
                 float prev = aimer.LocalYaw, maxStep = 0f;
                 int shots = 0, offMuzzle = 0, unaligned = 0;
                 string n = d.displayName;
-                gun.Weapon.Fired += (w, v, a) =>
+                gun.Weapon.ShotLaunched += (w, p) =>
                 {
+                    GroundUnit v = p.TargetUnit; // Combat Visuals Stage 2: checked when the shot LEAVES the barrel (Fired now reports the landing).
                     shots++;
                     if (Vector3.Distance(w.LastShotOrigin, aimer.Muzzle.position) > 1e-5f) offMuzzle++;
                     if (Vector3.Angle(w.LastShotDirection, Flat3(v.AimPoint - w.LastShotOrigin)) > d.aimToleranceDegrees + 0.5f) unaligned++;
@@ -645,7 +646,7 @@ namespace Ironveil.Units.Tests
                 BaseController b = NewBase("Tank");
                 GrantFor(d, 1);
                 long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mp = Bal(ResourceType.Military), fuel = Bal(ResourceType.Fuel);
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, d), row.name);
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(b, d), row.name);
                 Assert.AreEqual(iron - row.iron, Bal(ResourceType.Iron), row.name);
                 Assert.AreEqual(al - row.al, Bal(ResourceType.Aluminium), row.name);
                 Assert.AreEqual(mp - row.mp, Bal(ResourceType.Military), row.name + " MP");
@@ -670,14 +671,17 @@ namespace Ironveil.Units.Tests
             GrantFor(comet, 1);
             GrantFor(truck, 2);
             Assert.AreEqual(ProductionQueueResult.Accepted, ProductionQueueManager.AddTroopOrder(b, comet, 1).result);
-            Assert.AreEqual(ProductionQueueResult.Accepted, ProductionQueueManager.AddTroopOrder(b, truck, 2).result);
+            // The Conquest Truck (the APC) never uses the shared queue (2026-12-12): it is produced directly on the line.
+            Assert.AreEqual(ProductionQueueResult.ExcludedFromQueue, ProductionQueueManager.AddTroopOrder(b, truck, 2).result);
+            Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(b, truck));
             BaseProductionQueue q = ProductionQueueManager.GetQueue(b);
             long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mil = Bal(ResourceType.Military);
             Assert.AreEqual(ProductionQueueResult.Removed, ProductionQueueManager.CancelActive(b, q.ActiveCancelToken).result);
             Assert.AreEqual(iron + 4200000L * 9 / 10, Bal(ResourceType.Iron), "90% of the Iron");
             Assert.AreEqual(al + 1700000L * 9 / 10, Bal(ResourceType.Aluminium), "90% of the Aluminium");
             Assert.AreEqual(mil + 90, Bal(ResourceType.Military), "Military released in full");
-            Assert.AreSame(truck, TroopQueueAdapter.OrderOf(q.ActiveToken).Definition, "the next order started");
+            Assert.IsFalse(q.HasActive, "nothing else was in the shared queue");
+            Assert.AreSame(truck, UnitProductionRules.GetQueue(b).Current.Definition, "the directly produced truck is next on the line");
             Assert.AreEqual(90.0, UnitProductionRules.GetQueue(b).CurrentRemainingSeconds, 1e-6, "Conquest Truck: 90 seconds");
         }
 
@@ -757,7 +761,8 @@ namespace Ironveil.Units.Tests
             Assert.IsNull(GroupMovement.FormationOf(ag.Members[0]), "support tanks arrived");
             var points = cg.Members.Concat(ag.Members).Select(m => m.transform.position).ToList();
             foreach (Vector3 p in points) Assert.Less(Flat(p - destination), 9f);
-            Assert.IsTrue(NoneCloser(points, 0.45f, out string detail), "formation spacing kept: " + detail);
+            // 2026-12-10 compact spacing: each vehicle within GroundMover's 0.06 arrival tolerance of its slot, slots PitchFor apart.
+            Assert.IsTrue(NoneCloser(points, GroupFormation.PitchFor(cg.Members.Concat(ag.Members).ToList()) - 0.13f, out string detail), "formation spacing kept: " + detail);
             foreach (GroundUnit m in ag.Members) Assert.AreEqual(0, m.Weapon.ShotsFired);
         }
 
@@ -786,9 +791,9 @@ namespace Ironveil.Units.Tests
             {
                 BaseController heli = NewBase("Heli");
                 GrantFor(d, 1);
-                Assert.AreEqual(UnitProductionResult.BaseTypeNotAllowed, UnitProductionRules.TryStart(heli, d), d.displayName + " at a Heli Base");
+                Assert.AreEqual(UnitProductionResult.BaseTypeNotAllowed, UnitProductionRules.TryStartOnLine(heli, d), d.displayName + " at a Heli Base");
                 BaseController tank = NewBase("Tank");
-                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStart(tank, d), d.displayName + " at a Tank Base");
+                Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(tank, d), d.displayName + " at a Tank Base");
                 UnitProductionRules.GetQueue(tank).CancelAll();
             }
         }
