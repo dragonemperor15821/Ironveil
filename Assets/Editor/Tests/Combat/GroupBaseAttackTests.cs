@@ -140,7 +140,7 @@ namespace Ironveil.Combat.Tests
         // ------------------------------------------------------------------ 1. group attack
 
         [Test]
-        public void GroupAttack_KeepsFormation_FrontRowStopsAtWeaponRange_NoVehicleLeaves()
+        public void GroupAttack_KeepsFormation_StopsWhenEveryVehicleCanFire_NoVehicleLeaves()
         {
             BaseController b = NpcBase(Vector3.zero);
             BaseCombatState s = BaseCombatState.For(b);
@@ -159,25 +159,33 @@ namespace Ironveil.Combat.Tests
             RunAttack(g, 120f, out int independent);
             Assert.AreEqual(0, independent, "no vehicle ever moved outside its formation");
 
-            // Shape kept: each vehicle stands at its planned slot.
+            // 2026-12-12: the march stops where EVERY vehicle reaches a Flak (it no longer drives on to the exact slots, where
+            // a casemate could not aim). Shape kept: the block halts as one formation, so every vehicle stands at its planned
+            // offset from the block's centre (the planned slots' centre), with the same tolerance as before.
+            Vector3 standCentre = g.Aggregate(Vector3.zero, (a, u) => a + u.transform.position) / g.Count;
+            Vector3 planCentre = finals.Aggregate(Vector3.zero, (a, p) => a + p) / finals.Count;
             for (int i = 0; i < g.Count; i++)
-                Assert.Less(Flat(g[i].transform.position, finals[i]), 0.6f, $"vehicle {i} at its formation slot");
+                Assert.Less(Flat(g[i].transform.position - standCentre, finals[i] - planCentre), 0.6f, $"vehicle {i} keeps its place in the formation");
 
-            // Front row (largest forward offset) within weapon range of the nearest Flak; the block faces the base.
+            // EVERY vehicle (not only the front row, as before) within weapon range of its Flak; the block faces the base.
             float front = offsets.Max(o => o.y);
-            FlakHealth target = s.NearestAttackableFlak(finals.Aggregate(Vector3.zero, (a, p) => a + p) / finals.Count);
+            FlakHealth target = s.NearestAttackableFlak(standCentre);
             for (int i = 0; i < g.Count; i++)
             {
-                if (offsets[i].y < front - 0.01f) continue;
-                Assert.LessOrEqual(Flat(g[i].transform.position, target.transform.position), range + 0.05f, "front-row vehicle in range");
+                Assert.IsNotNull(g[i].Weapon.FlakTarget, $"vehicle {i} has a Flak target");
+                Assert.LessOrEqual(Flat(g[i].transform.position, g[i].Weapon.FlakTarget.transform.position), range + 0.05f, $"vehicle {i} in range of its Flak");
             }
 
             Vector3 toFlak = target.transform.position - g[0].transform.position;
             toFlak.y = 0f;
             Assert.Greater(Vector3.Dot(toFlak.normalized, g[0].transform.forward), 0.7f, "faces the target");
-            Assert.Less(s.RemainingFlakHitPoints, 5_000_000f, "the group is firing on the base");
+            Assert.Less(s.RemainingFlakHitPoints, 10_800f, "the group is firing on the base");
 
-            // Rear vehicles out of range never step forward on their own: positions stay fixed while the attack continues.
+            // Vehicles never step forward on their own: positions stay fixed while the attack continues. Fire is paused for
+            // this check: at 5,400 HP (2026-12-12) five Panzer IVs destroy the target Flak in about 4 s, and the group then
+            // rightly advances on the next Flak as a formation - which is not what this check is about.
+            foreach (GroundUnit u in g) u.Weapon.enabled = false;
+            Assert.Greater(s.ActiveFlaks, 0, "the base still stands for the hold check");
             var held = g.Select(u => u.transform.position).ToList();
             RunAttack(g, 10f, out independent);
             for (float t = 0f; t < 10f; t += Dt) UnitSystemDriver.Tick(Dt);

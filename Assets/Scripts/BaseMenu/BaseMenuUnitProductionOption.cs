@@ -296,16 +296,20 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
             result = UnitProductionResult.StaleRequest;
             SetFeedback(controller, "The menu had not shown this base yet; nothing was produced.");
         }
-        else if (ProductionQueueManager.TryGetActive(controller, out ProductionType activeType, out string activeLabel, out _, out UnitDefinition activeUnit) &&
-                 activeType == ProductionType.Troop && activeUnit == definition)
+        else if (controller != null && controller.IsPlayerOwned && ProductionQueueRules.UsesSharedQueue(definition) &&
+                 ProductionQueueManager.HasProductionOf(controller, definition))
         {
-            // Already in production: offer to cancel it instead of adding another copy (more: Box 10 quantity).
-            result = UnitProductionResult.CancelOffered;
-            BaseMenuCancelPrompt prompt = view != null ? BaseMenuCancelPrompt.For(view.Canvas) : null;
-            LastPromptOpened = prompt != null && prompt.Open(controller);
-            SetFeedback(controller, $"{activeLabel} is in production: confirm to cancel it (90% refund) or keep building.");
+            // This troop is in production or waiting here: the click opens the queue window for THIS troop (2026-12-12) -
+            // "how often?" with the live Gold price, its own queue state, CANCEL WAITING and CANCEL for the one in
+            // production. Root cause of the old bug: only the ACTIVE troop offered a cancel prompt; a troop that was
+            // only waiting (or any other item) silently added one more copy, so its cancellation never appeared.
+            result = UnitProductionResult.QueueOptionsOffered;
+            BaseMenuProductionQueueOption box10 = BaseMenuProductionQueueOption.Of(view);
+            LastQueueWindowOpened = box10 != null && box10.OpenFor(controller, definition);
+            LastPromptOpened = false;
+            SetFeedback(controller, $"{definition.displayName} is already in production here: queue more or cancel in the queue window.");
         }
-        else if (!quote.CanStart)
+        else if (!quote.CanStart && !(ProductionQueueRules.UsesSharedQueue(definition) && quote.status == UnitProductionResult.InsufficientResources))
         {
             result = quote.status;
             SetFeedback(controller, StatusText(quote));
@@ -338,6 +342,8 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         }
         else
         {
+            // One troop, no queue fee and no reservation: it pays its price when it starts (at once on an idle base with
+            // the resources; otherwise it waits in the queue, paused while the resources are short).
             ProductionQueueOperation op = ProductionQueueManager.AddTroopOrder(controller, definition, 1, shownQueued);
             result = op.troopStatus;
             switch (result)
@@ -345,11 +351,16 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
                 case UnitProductionResult.Started:
                     guardBase = controller;
                     guardUntil = Time.realtimeSinceStartup + ClickGuardSeconds;
-                    bool producing = ProductionQueueManager.TryGetActive(controller, out ProductionType t, out _, out _, out UnitDefinition u) &&
-                                     t == ProductionType.Troop && u == definition;
+                    BaseMenuProductionQueueOption.Of(view)?.Remember(controller, definition);
+                    bool producing = ProductionQueueManager.IsActiveItem(controller, definition);
+                    BaseProductionQueue q = ProductionQueueManager.GetQueue(controller);
+                    bool shortOfResources = !producing && q != null && q.State == ProductionQueueState.AutomaticallyPaused &&
+                                            q.PauseReason == ProductionPauseReason.InsufficientResources;
                     SetFeedback(controller, producing
                         ? $"Production started: {definition.displayName}, {FlakBuildOptionConfig.FormatDuration(Mathf.RoundToInt(definition.productionSeconds))}."
-                        : $"Queued: {definition.displayName} (paid) starts when the items ahead of it in the production queue are done.");
+                        : shortOfResources
+                            ? $"Queued: {definition.displayName} - waiting for resources; it starts (and is paid) automatically when they are there."
+                            : $"Queued: {definition.displayName} starts (and is paid) when the items ahead of it in the production queue are done.");
                     break;
                 case UnitProductionResult.StaleRequest:
                     SetFeedback(controller, "The production queue had already changed; nothing was produced.");
@@ -370,6 +381,8 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
 
     /// <summary>True when the last click opened the cancel prompt (tests).</summary>
     public bool LastPromptOpened { get; private set; }
+    /// <summary>True when the last click opened the queue window for this troop (QueueOptionsOffered).</summary>
+    public bool LastQueueWindowOpened { get; private set; }
 
     private void SetFeedback(BaseController controller, string text)
     {
@@ -637,6 +650,8 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
             case UnitProductionResult.ProductionQueueFull: return BaseMenuFlakBuildOption.ProductionQueueFullText;
             case UnitProductionResult.NotInSharedQueue: return "Produced directly at the base, not through the shared production queue.";
             case UnitProductionResult.UseSharedQueue: return "Produced through the shared production queue.";
+            case UnitProductionResult.InsufficientGold: return "Not enough Gold for the queue fee (1 Gold per 10, rounded up).";
+            case UnitProductionResult.QueueOptionsOffered: return "Already in production here: queue more or cancel in the queue window.";
             default: return q.status.ToString();
         }
     }
@@ -659,7 +674,7 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
             case UnitProductionResult.InsufficientResources:
                 var names = new List<string>();
                 foreach (KeyValuePair<ResourceType, long> m in q.missing) names.Add(CostLabel(m.Key));
-                return "Missing " + string.Join(", ", names);
+                return "Missing " + string.Join(", ", names) + " - click to queue (starts when paid)";
             case UnitProductionResult.StorageInsufficient: return "Needs more storage";
             case UnitProductionResult.SpecificationsUnresolved: return "Specification pending";
             case UnitProductionResult.ProductionRulesUndecided: return "Production rules pending";

@@ -776,9 +776,10 @@ namespace Ironveil.Units.Tests
             BaseProductionQueue q = ProductionQueueManager.GetQueue(b);
             long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mil = Bal(ResourceType.Military);
             Assert.AreEqual(ProductionQueueResult.Removed, ProductionQueueManager.CancelActive(b, q.ActiveCancelToken).result);
-            Assert.AreEqual(iron + 3800000L * 9 / 10, Bal(ResourceType.Iron), "90% of the Iron");
-            Assert.AreEqual(al + 1500000L * 9 / 10, Bal(ResourceType.Aluminium), "90% of the Aluminium");
-            Assert.AreEqual(mil + 85, Bal(ResourceType.Military), "MP released in full");
+            // 2026-12-12 (no reservation): the next order STARTS at once and pays its own price, so it is subtracted here.
+            Assert.AreEqual(iron + 3800000L * 9 / 10 - lvt.CostOf(ResourceType.Iron), Bal(ResourceType.Iron), "90% of the Iron");
+            Assert.AreEqual(al + 1500000L * 9 / 10 - lvt.CostOf(ResourceType.Aluminium), Bal(ResourceType.Aluminium), "90% of the Aluminium");
+            Assert.AreEqual(mil + 85 - lvt.CostOf(ResourceType.Military), Bal(ResourceType.Military), "MP released in full");
             Assert.AreSame(lvt, TroopQueueAdapter.OrderOf(q.ActiveToken).Definition, "the next order started");
             Assert.AreEqual(420.0, UnitProductionRules.GetQueue(b).CurrentRemainingSeconds, 1e-6, "LVT(A)-4: 7 minutes");
         }

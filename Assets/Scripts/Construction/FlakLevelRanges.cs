@@ -5,14 +5,15 @@ using UnityEngine;
 /// Engagement range of each FLAK level (Flak Upgrade System, Stage 6). Data and geometry only:
 /// there is no firing, targeting or damage yet.
 ///
-/// Approved bands, in Strategy Combat (SC) reference units:
+/// Approved bands, in Strategy Combat (SC) reference units (REDUCED 2026-12-12, user correction pass; the earlier
+/// 16-20 / 18-22 / 20-24 / 22-26 bands are retired):
 ///
-///   Flak L1   16 - 20
-///   Flak L2   18 - 22
-///   Flak L3   20 - 24
-///   Flak L4   22 - 26      (inherits the original L6 crossfire range)
+///   Flak L1    8 - 10
+///   Flak L2   10 - 12
+///   Flak L3   12 - 14
+///   Flak L4   14 - 16
 ///
-/// Every band is 4 wide and each level shifts both ends outward by 2. Ranges are measured from the
+/// Every band is 2 wide and each level shifts both ends outward by 2. Ranges are measured from the
 /// centre of the base (its root position, the same origin CrossfireGeometry uses) to the target as
 /// full 3D distance, both ends inclusive. Overlapping fire between bases is allowed.
 ///
@@ -22,22 +23,22 @@ using UnityEngine;
 /// pass another S for analysis. At S = 1 the bands are Unity world units directly (the front attack
 /// position, 3.3 ahead of a base centre, and the 10-unit approach are in the same space).
 ///
-/// Relation to FlakRangeTable: that table is keyed by BASE level L1..L6 and drives the strategic
-/// formation planner (L5/L6 pairs and clusters); it is unchanged. Flak level n has exactly the band of
-/// formation level n + 2 (Flak L4 == formation L6 22-26, Flak L3 == formation L5 20-24); a test
-/// asserts this so the two tables cannot drift apart silently.
+/// Relation to FlakRangeTable: that table is keyed by BASE level L1..L6 and drives only the world-generation
+/// formation planner (L5/L6 pairs and clusters; it never targets or fires). It is unchanged by the 2026-12-12
+/// reduction, so the Flak bands no longer equal formation level n + 2. Every combat system (FlakFireControl through
+/// BaseFlakDefence.CanEngage / RangeUnity, the Home Base clearance in BaseSpawner) reads THIS class.
 /// </summary>
 public static class FlakLevelRanges
 {
     /// <summary>Width of every band, SC units.</summary>
-    public const float BandWidthSC = 4f;
+    public const float BandWidthSC = 2f;
 
     /// <summary>Outward shift of both ends per Flak level, SC units.</summary>
     public const float LevelStepSC = 2f;
 
     // Index 0 = Flak L1. The single source of these numbers in code.
-    private static readonly float[] MinimumSC = { 16f, 18f, 20f, 22f };
-    private static readonly float[] MaximumSC = { 20f, 22f, 24f, 26f };
+    private static readonly float[] MinimumSC = { 8f, 10f, 12f, 14f };
+    private static readonly float[] MaximumSC = { 10f, 12f, 14f, 16f };
 
     /// <summary>Approved SC band of a Flak level; false for a level outside L1..L4.</summary>
     public static bool TryGetRangeSC(int flakLevel, out FlakRangeBand band)
@@ -73,13 +74,6 @@ public static class FlakLevelRanges
 
         FlakRangeBand sc = GetRangeSC(flakLevel);
         return new FlakRangeBand(sc.Minimum * scToUnity, sc.Maximum * scToUnity, RangeUnits.UnityWorld);
-    }
-
-    /// <summary>The base level of FlakRangeTable whose band equals this Flak level's band (n + 2).</summary>
-    public static BaseLevel EquivalentFormationLevel(int flakLevel)
-    {
-        GetRangeSC(flakLevel); // validates
-        return (BaseLevel)(flakLevel + 2);
     }
 
     /// <summary>Full 3D distance from a base centre to a target.</summary>

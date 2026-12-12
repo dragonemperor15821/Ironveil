@@ -140,6 +140,10 @@ namespace Ironveil.Units.Tests
             return p;
         }
 
+        /// <summary>The Home Base Flak switch is restored even when the test fails part-way (it is switched off below).</summary>
+        [TearDown]
+        public void RestoreFlakFire() => FlakFireControl.Enabled = true;
+
         [UnityTest]
         public IEnumerator T28_WholeVehicleAiming_StationaryMovingReloadAndGroupCombat_InRealGameplay()
         {
@@ -193,6 +197,11 @@ namespace Ironveil.Units.Tests
             TroopGroups.Group group = TroopGroups.GroupOf(units[0]);
             Assert.AreEqual(3, group.Count, "one dedicated group of three");
             Quaternion gunRest = units[0].Turret.Gun.localRotation;
+
+            // The hostile fixtures stand beside the Home Base deployment area, inside the Home Base's own L1 Flak band (8-10
+            // from its centre since the 2026-12-12 range correction). Its fire (measured: 13 shots before phase 3) changes
+            // which target dies when and confounds this TROOP-aim check, so Flak fire is off here; TearDown restores it.
+            FlakFireControl.Enabled = false;
 
             // ---- 1. group march with a moving hostile target alongside: driving T28 keep to the formation route
             var selection = new GameObject("T28 Test Selection").AddComponent<UnitSelectionController>();
@@ -303,7 +312,12 @@ namespace Ironveil.Units.Tests
                 if (!locked && HullError(a0, circler) <= t28.aimToleranceDegrees) locked = true;
                 if (locked && Mathf.Abs(step) > 1e-3f)
                 {
-                    if (lastSign != 0f && Mathf.Sign(step) != lastSign) reversals++;
+                    if (lastSign != 0f && Mathf.Sign(step) != lastSign)
+                    {
+                        reversals++;
+                        Debug.Log($"[T28 gameplay] reversal at {Time.time - t0:0.00} s: step {step:0.0000} deg, hull error {HullError(a0, circler):0.00} deg, " +
+                                  $"moved {Vector3.Distance(pos0, a0.transform.position):0.000} from its place, Flak shots so far {FlakFireControl.Shots}");
+                    }
                     lastSign = Mathf.Sign(step);
                 }
 

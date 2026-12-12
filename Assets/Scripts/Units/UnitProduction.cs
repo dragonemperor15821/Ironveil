@@ -44,6 +44,10 @@ public enum UnitProductionResult
     /// <summary>The unit uses the shared production queue (ProductionQueueManager.AddTroopOrder), so it can never be
     /// started directly on the troop line: only APC / Conquest Truck production bypasses the queue.</summary>
     UseSharedQueue,
+    /// <summary>A quantity order through the queue window: not enough Gold for its queue fee (1 Gold per 10, rounded up).</summary>
+    InsufficientGold,
+    /// <summary>Row 3 / Box 2 click while the item already has production on the base: the queue window was opened for it.</summary>
+    QueueOptionsOffered,
 }
 
 /// <summary>Read-only evaluation of one production at one base (what the menu shows, what a start checks).</summary>

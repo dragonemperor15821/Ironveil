@@ -424,7 +424,9 @@ namespace Ironveil.Combat.Tests
             }
 
             Assert.AreEqual(0, alone, "never individual vehicles");
-            Assert.Less(s.RemainingFlakHitPoints, 5_000_000f, "firing on the base");
+            Assert.Less(s.RemainingFlakHitPoints, 10_800f, $"firing on the base: alive {g.Count(u => u != null && u.IsAlive)}/7, " +
+                $"Flak shots {FlakFireControl.Shots}, troop shots {g.Where(u => u != null).Sum(u => u.Weapon.ShotsFired)}, marching {g.Count(u => u != null && GroupMovement.FormationOf(u) != null)}, " +
+                $"attacks {GroupBaseAttack.ActiveCount}, distances to the base centre {string.Join(" ", g.Where(u => u != null).Select(u => BaseCombatState.FlatDistance(u.transform.position, s.transform.position).ToString("0.0")))}");
         }
 
         // ------------------------------------------------------------------ 3. Wespe: damage pipeline + Flak band position
@@ -458,14 +460,14 @@ namespace Ironveil.Combat.Tests
             List<GroundUnit> g = Troops(wespe, 27, new Vector3(0f, 0f, -90f));
             Assert.AreEqual(27, GroupBaseAttack.Begin(g, s));
             RunUntilSettled(g, 200f);
-            // The Flak engagement band comes from the FLAK level (FlakLevelRanges, read by BaseFlakDefence: L1 16-20 ...
-            // L4 22-26, 3D from the base centre). FlakRangeTable is the older BASE-level table (base L1 = 12-16) used by
+            // The Flak engagement band comes from the FLAK level (FlakLevelRanges, read by BaseFlakDefence: L1 8-10 ...
+            // L4 14-16, 3D from the base centre). FlakRangeTable is the older BASE-level table (base L1 = 12-16) used by
             // the Stage 2a crossfire layout; it is not the engagement band (corrected 2026-12-10).
             BaseFlakDefence defence = b.GetComponent<BaseFlakDefence>();
             FlakRangeBand l1 = FlakLevelRanges.GetRangeUnity(1);
             if (defence != null) Assert.AreEqual(l1.Minimum, FlakLevelRanges.GetRangeUnity(defence.FlakLevel).Minimum - 2f * (defence.FlakLevel - 1), 1e-4f);
-            Assert.AreEqual(16f, l1.Minimum, 1e-4f, "approved L1 band 16-20");
-            Assert.AreEqual(20f, l1.Maximum, 1e-4f);
+            Assert.AreEqual(8f, l1.Minimum, 1e-4f, "approved L1 band 8-10");
+            Assert.AreEqual(10f, l1.Maximum, 1e-4f);
             Vector3 centre = s.transform.position;
             float nearest = g.Min(u => (u.transform.position - centre).magnitude);
             float farthest = g.Max(u => (u.transform.position - centre).magnitude);

@@ -549,9 +549,11 @@ namespace Ironveil.Units.Tests
                 var screen = new Vector2(1280, 720);
                 var panel = new Rect(700, 100, 500, 520);
                 w.Open(b);
-                Assert.IsTrue(w.IsFlakSelected, "Flak stays the first picker item");
+                // Contextual window (2026-12-12, no picker): Box 10 opens on the item in production, here the 35(t).
+                Assert.IsTrue(w.HasItem && !w.IsFlakSelected, "Box 10 opens on the item in production (no picker)");
+                Assert.AreSame(def, w.SelectedTroop, "the 35(t) in production is the window's item");
                 w.Refresh(null, screen, panel);
-                StringAssert.StartsWith("PRODUCTION QUEUE - ", w.TitleText.text);
+                StringAssert.StartsWith("BUILD QUEUE - ", w.TitleText.text);
                 Assert.IsTrue(w.AddButton.gameObject.activeInHierarchy, "one add button for Flaks and troops");
                 Assert.AreEqual("RUNNING", w.StatusText.text);
                 Assert.AreEqual("12 / 300 QUEUED", w.CapacityText.text, "11 pending troops + 1 in production share the 300 places");
@@ -560,7 +562,9 @@ namespace Ironveil.Units.Tests
                 Assert.AreEqual("1. TROOP 1 × Panzerkampfwagen 35(t) - 55s", w.QueueRowTexts[0].text);
                 Assert.AreEqual("2. TROOP 4 × Breda 501 - 2m 20s", w.QueueRowTexts[1].text);
                 Assert.AreSame(breda.artwork, w.QueueRowIcons[1].sprite);
-                Assert.AreEqual("3. TROOP 3 × Default Tank - 1m 30s", w.QueueRowTexts[2].text);
+                Assert.AreEqual("3. TROOP 3 × Default Tank - 1m 30s", w.QueueRowTexts[2].text,
+                    $"720 px lists 3 rows (now {w.QueueRowTexts.Count(t => !string.IsNullOrEmpty(t.text))}; window {w.Root.sizeDelta.y:0} px of {720 - 2f * BaseMenuProductionQueueWindow.ScreenMargin:0}; " +
+                    string.Join(", ", w.Root.GetComponentsInChildren<Text>(false).Where(t => !string.IsNullOrEmpty(t.text)).Select(t => $"{t.name} {t.rectTransform.rect.height:0}")) + ")");
                 Assert.AreEqual(string.Empty, w.QueueRowTexts[3].text, "a 720-pixel screen lists 3 pending rows");
                 Assert.AreEqual("+3 more orders, 3 items", w.QueueMoreText.text);
                 w.Refresh(null, new Vector2(1920, 1080), new Rect(900, 100, 700, 700));
@@ -593,7 +597,7 @@ namespace Ironveil.Units.Tests
                 w.CancelButton.onClick.Invoke();
                 Assert.AreEqual(11, w.LastTroopsCancelled);
                 Assert.AreEqual(1, line.Count, "the troop in production finishes");
-                Assert.AreEqual(mp + 2 * 12 + 5 * 15, Bal(ResourceType.Military), "full refunds: 2 x 35(t) MP 12 + 5 x Breda MP 15");
+                Assert.AreEqual(mp, Bal(ResourceType.Military), "waiting troops never paid (2026-12-12, no reservation): no Military moves");
                 w.Refresh(null, screen, panel);
                 Assert.AreEqual(string.Empty, w.QueueRowTexts[1].text);
                 Assert.IsFalse(w.CancelButton.interactable, "nothing left to cancel");
@@ -603,7 +607,7 @@ namespace Ironveil.Units.Tests
                 Assert.AreEqual("NOT YOUR BASE", w.StatusText.text);
                 Assert.IsFalse(w.HalfTimeButton.interactable);
                 Assert.IsFalse(w.AddButton.interactable, "not your base: nothing can be added");
-                StringAssert.StartsWith("PRODUCTION QUEUE - ", w.TitleText.text);
+                StringAssert.StartsWith("BUILD QUEUE - ", w.TitleText.text);
             }
             finally
             {

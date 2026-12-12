@@ -323,15 +323,17 @@ namespace Ironveil.Units.Tests
             long milUsed = resources.Ledger.GetUsed(ResourceType.Military);
             Assert.AreEqual(ProductionQueueResult.Accepted, ProductionQueueManager.AddTroopOrder(b, kingTiger, 1).result);
             Assert.AreEqual(ProductionQueueResult.Accepted, ProductionQueueManager.AddTroopOrder(b, t28, 2).result);
-            Assert.AreEqual(milUsed + 175 + 2 * 750, resources.Ledger.GetUsed(ResourceType.Military), "Military in use");
+            Assert.AreEqual(milUsed + 175, resources.Ledger.GetUsed(ResourceType.Military), "Military in use: the King Tiger in production (the T28s pay when they start)");
             BaseProductionQueue q = ProductionQueueManager.GetQueue(b);
             long iron = Bal(ResourceType.Iron), al = Bal(ResourceType.Aluminium), mil = Bal(ResourceType.Military);
             ProductionQueueOperation op = ProductionQueueManager.CancelActive(b, q.ActiveCancelToken);
             Assert.AreEqual(ProductionQueueResult.Removed, op.result);
             StringAssert.StartsWith("King Tiger", op.itemLabel);
-            Assert.AreEqual(iron + 9500000L * 9 / 10, Bal(ResourceType.Iron), "90% of the Iron");
-            Assert.AreEqual(al + 5500000L * 9 / 10, Bal(ResourceType.Aluminium), "90% of the Aluminium");
-            Assert.AreEqual(mil + 175, Bal(ResourceType.Military), "Military released in full");
+            // 2026-12-12 (no reservation): the next order STARTS at once and pays its own price, so it is subtracted here.
+            Assert.AreEqual(iron + 9500000L * 9 / 10 - t28.CostOf(ResourceType.Iron), Bal(ResourceType.Iron), "90% of the Iron");
+            Assert.AreEqual(al + 5500000L * 9 / 10 - t28.CostOf(ResourceType.Aluminium), Bal(ResourceType.Aluminium), "90% of the Aluminium");
+            Assert.AreEqual(mil + 175 - 750, Bal(ResourceType.Military), "Military released in full (the T28 reserved its 750)");
+            Assert.AreEqual(milUsed + 750, resources.Ledger.GetUsed(ResourceType.Military), "only the started T28 uses Military");
             Assert.AreSame(t28, TroopQueueAdapter.OrderOf(q.ActiveToken).Definition, "the next order (a T28) started");
             Assert.AreEqual(1, q.PendingTroops(t28), "the other T28 still waits");
             Assert.AreEqual(1800.0, UnitProductionRules.GetQueue(b).CurrentRemainingSeconds, 1e-6, "T28: 30 minutes");

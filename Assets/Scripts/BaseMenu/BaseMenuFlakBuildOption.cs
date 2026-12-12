@@ -372,24 +372,28 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             result = FlakConstructionResult.FlakNumberChanged;
             SetFeedback(controller, "The menu had not shown this base yet; nothing was built.");
         }
-        else if (ProductionQueueManager.TryGetActive(controller, out ProductionType activeType, out string activeLabel, out _, out _) &&
-                 activeType == ProductionType.Flak)
+        else if (controller != null && controller.IsPlayerOwned && ProductionQueueManager.HasProductionOf(controller, null))
         {
-            // A Flak is under construction: offer to cancel it instead of adding another copy (more: Box 10 quantity).
-            result = FlakConstructionResult.CancelOffered;
-            BaseMenuCancelPrompt prompt = view != null ? BaseMenuCancelPrompt.For(view.Canvas) : null;
-            LastPromptOpened = prompt != null && prompt.Open(controller);
-            SetFeedback(controller, $"{activeLabel} is under construction: confirm to cancel it (90% refund) or keep building.");
+            // Flaks are under construction or waiting here: the click opens the queue window for Flaks (2026-12-12) -
+            // "how often?" with the live Gold price, the Flaks' own queue state, CANCEL WAITING and CANCEL for the one
+            // under construction - instead of a cancel-only prompt that appeared only for the active item.
+            result = FlakConstructionResult.QueueOptionsOffered;
+            BaseMenuProductionQueueOption box10 = BaseMenuProductionQueueOption.Of(view);
+            LastQueueWindowOpened = box10 != null && box10.OpenFor(controller, null);
+            LastPromptOpened = false;
+            SetFeedback(controller, "Flaks are already in production here: queue more or cancel them in the queue window.");
         }
-        else if (!quote.CanStart)
+        else if (!quote.CanStart && quote.status != FlakConstructionResult.InsufficientResources)
         {
             result = quote.status;
             SetFeedback(controller, StatusText(quote));
         }
         else
         {
-            // Into the universal queue (no queue fee): on an idle base it starts and is charged at once, as before.
+            // Into the universal queue (no queue fee): on an idle base it starts and is charged at once, as before. Short
+            // of materials it is still accepted (no reservation, 2026-12-12) and waits, paused, until they are there.
             ProductionQueueOperation op = ProductionQueueManager.AddSingleFlak(controller);
+            if (op.Succeeded) BaseMenuProductionQueueOption.Of(view)?.Remember(controller, null);
             result = op.Succeeded ? FlakConstructionResult.Started
                 : op.result == ProductionQueueResult.NotOwned ? FlakConstructionResult.NotOwned
                 : op.result == ProductionQueueResult.NotInitialised ? FlakConstructionResult.NotInitialised
@@ -402,9 +406,16 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
                     guardUntil = Time.realtimeSinceStartup + (config != null ? config.clickGuardSeconds : 0f);
                     bool building = ProductionQueueManager.TryGetActive(controller, out ProductionType t, out _, out _, out _) && t == ProductionType.Flak;
                     // No level in the message: the turret is built at the base's level when it COMPLETES.
+                    BaseProductionQueue q = ProductionQueueManager.GetQueue(controller);
+                    bool shortOfResources = !building && q != null && q.State == ProductionQueueState.AutomaticallyPaused &&
+                                            q.PauseReason == ProductionPauseReason.InsufficientResources;
                     SetFeedback(controller, building
                         ? $"Started base turret #{quote.flakNumber}: {FlakBuildOptionConfig.FormatDuration(quote.cost.durationSeconds)}."
-                        : "Queued a base turret: it starts (and is paid) when the items ahead of it in the production queue are done.");
+                        : shortOfResources
+                            ? "Queued a base turret: waiting for resources" +
+                              (quote.status == FlakConstructionResult.InsufficientResources && MissingList(quote, true).Length > 0 ? " (missing " + MissingList(quote, true) + ")" : string.Empty) +
+                              " - it starts (and is paid) automatically when they are there."
+                            : "Queued a base turret: it starts (and is paid) when the items ahead of it in the production queue are done.");
                     break;
                 case FlakConstructionResult.FlakNumberChanged:
                     SetFeedback(controller, "The next turret number had already changed; nothing was built.");
@@ -425,6 +436,8 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
 
     /// <summary>True when the last click opened the cancel prompt (tests).</summary>
     public bool LastPromptOpened { get; private set; }
+    /// <summary>True when the last click opened the queue window for Flaks (QueueOptionsOffered).</summary>
+    public bool LastQueueWindowOpened { get; private set; }
 
     private void SetFeedback(BaseController controller, string text)
     {

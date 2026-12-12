@@ -119,8 +119,8 @@ namespace Ironveil.Combat.Tests
                 Assert.AreEqual(expected[l - 1], d, $"L{l} damage per shot");
                 Assert.AreEqual(0.5f, FlakWeaponSpec.ReloadFor(l), $"L{l} reload");
                 FlakRangeBand band = FlakLevelRanges.GetRangeUnity(l);
-                Assert.AreEqual(14f + 2f * l, band.Minimum, 1e-4f, $"L{l} band minimum");
-                Assert.AreEqual(18f + 2f * l, band.Maximum, 1e-4f, $"L{l} band maximum");
+                Assert.AreEqual(6f + 2f * l, band.Minimum, 1e-4f, $"L{l} band minimum");
+                Assert.AreEqual(8f + 2f * l, band.Maximum, 1e-4f, $"L{l} band maximum");
             }
 
             Assert.IsFalse(FlakWeaponSpec.TryGetDamage(0, out _));
@@ -138,9 +138,9 @@ namespace Ironveil.Combat.Tests
         public void L1_InBand_Aims_Fires_ProjectileTravels_DamageOnImpact_Kills_ExplosionAndAsh()
         {
             BaseController b = EnemyBase(2, 1);
-            GroundUnit t = Spawn(pz35t, At(18f, 30f));
+            GroundUnit t = Spawn(pz35t, At(9f, 30f));
             Vector3 at = t.transform.position;
-            Assert.IsTrue(BaseConstruction.GetDefence(b).CanEngage(t.AimPoint), "inside the L1 band 16-20");
+            Assert.IsTrue(BaseConstruction.GetDefence(b).CanEngage(t.AimPoint), "inside the L1 band 8-10");
             int remains0 = CombatRemains.Created, booms0 = CombatEffects.Destructions;
 
             // Until the first shell lands the troop is untouched; every hit removes exactly 20.
@@ -178,16 +178,16 @@ namespace Ironveil.Combat.Tests
             BaseController b = EnemyBase(1, 1);
             Run(0.3f); // first scan: guns known, rig at rest
             FlakFireControl.Gun g = Fire(b).Guns.Single();
-            g.rig.SolveAim(At(18f, 0f) + Vector3.up * 0.2f, out float yaw0, out _);
+            g.rig.SolveAim(At(9f, 0f) + Vector3.up * 0.2f, out float yaw0, out _);
             // Put the troop on the far side of the turret's rest direction.
             float bestDeg = 0f, worst = 0f;
             for (int deg = 0; deg < 360; deg += 10)
             {
-                g.rig.SolveAim(At(18f, deg) + Vector3.up * 0.2f, out float y, out _);
+                g.rig.SolveAim(At(9f, deg) + Vector3.up * 0.2f, out float y, out _);
                 if (Mathf.Abs(Mathf.DeltaAngle(g.rig.Yaw, y)) > worst) { worst = Mathf.Abs(Mathf.DeltaAngle(g.rig.Yaw, y)); bestDeg = deg; }
             }
 
-            GroundUnit t = Spawn(panzer4, At(18f, bestDeg));
+            GroundUnit t = Spawn(panzer4, At(9f, bestDeg));
             float start = clock;
             for (float s = 0f; s < 5f && shots.Count == 0; s += Dt) Run(Dt);
             Assert.AreEqual(1, shots.Count);
@@ -235,8 +235,8 @@ namespace Ironveil.Combat.Tests
         public void BlindSpot_InsideMinimum_AndBeyondMaximum_NeverFired()
         {
             EnemyBase(2, 1);
-            GroundUnit inside = Spawn(pz35t, At(12f, 0f)); // inside the 16 minimum: the approved blind spot
-            GroundUnit beyond = Spawn(pz35t, At(21.5f, 180f)); // beyond the 20 maximum
+            GroundUnit inside = Spawn(pz35t, At(6f, 0f)); // inside the 8 minimum: the approved blind spot
+            GroundUnit beyond = Spawn(pz35t, At(11.5f, 180f)); // beyond the 10 maximum
             Run(4f);
             Assert.AreEqual(0, shots.Count, "nothing outside the band is ever fired at");
             Assert.AreEqual(100f, inside.Health.CurrentHealth);
@@ -247,23 +247,23 @@ namespace Ironveil.Combat.Tests
         public void Hostility_NeutralBase_FriendlyTroops_AndNonGroundDomains_NeverFired()
         {
             EnemyBase(0, 1, BaseController.NeutralOwnerId);
-            Spawn(pz35t, At(18f, 0f));
+            Spawn(pz35t, At(9f, 0f));
             Run(2f);
             Assert.AreEqual(0, shots.Count, "a neutral base never fires");
 
             BaseController npc = EnemyBase(2, 1);
             npc.transform.position = new Vector3(200f, 0f, 0f);
-            GroundUnit own = Spawn(pz35t, new Vector3(200f, 0f, 18f), BaseController.NpcEnemyOwnerId);
+            GroundUnit own = Spawn(pz35t, new Vector3(200f, 0f, 9f), BaseController.NpcEnemyOwnerId);
             UnitDefinition naval = Object.Instantiate(pz35t);
             naval.domain = UnitDomain.Naval;
             created.Add(naval);
-            GroundUnit boat = Spawn(naval, new Vector3(200f, 0f, -18f));
+            GroundUnit boat = Spawn(naval, new Vector3(200f, 0f, -9f));
             Run(3f);
             Assert.AreEqual(0, shots.Count, "its own troops and a non-ground target are never fired at");
             Assert.AreEqual(100f, own.Health.CurrentHealth);
             Assert.AreEqual(100f, boat.Health.CurrentHealth);
 
-            Spawn(pz35t, new Vector3(200f, 0f, 18.5f) + new Vector3(3f, 0f, 0f));
+            Spawn(pz35t, new Vector3(203f, 0f, 8.5f)); // 9.0 from the base centre: inside the L1 band 8-10
             Run(3f);
             Assert.Greater(shots.Count, 0, "a hostile ground troop at the same place is fired at");
         }
@@ -274,15 +274,16 @@ namespace Ironveil.Combat.Tests
         public void Priority_AttackerOfThisBase_BeforeANearerTroop_AndRetentionKeepsTheTarget()
         {
             BaseController b = EnemyBase(2, 1);
-            GroundUnit attacker = Spawn(AssetDatabase.LoadAssetAtPath<UnitDefinition>("Assets/Data/Units/WW2/Super Heavy Tanks/Panzer VIII Maus.asset"), At(19.5f, 90f));
-            GroundUnit nearer = Spawn(AssetDatabase.LoadAssetAtPath<UnitDefinition>("Assets/Data/Units/WW2/Super Heavy Tanks/Panzer VIII Maus.asset"), At(16.5f, 90f));
+            // Both inside the L1 band 8-10: the attacker farther out, the other nearer.
+            GroundUnit attacker = Spawn(AssetDatabase.LoadAssetAtPath<UnitDefinition>("Assets/Data/Units/WW2/Super Heavy Tanks/Panzer VIII Maus.asset"), At(9.7f, 90f));
+            GroundUnit nearer = Spawn(AssetDatabase.LoadAssetAtPath<UnitDefinition>("Assets/Data/Units/WW2/Super Heavy Tanks/Panzer VIII Maus.asset"), At(8.4f, 78f));
             Run(0.02f); // the base is known to the fire control
             BaseCombatState.For(b).Flaks[0].TakeDamage(1f, attacker); // the farther troop damaged a Flak of this base
             Run(0.6f);
             foreach (FlakFireControl.Gun g in Fire(b).Guns) Assert.AreSame(attacker, g.target, "the attacker of this base first");
 
             // Retention: a new, nearer non-attacker never steals a held target.
-            GroundUnit newcomer = Spawn(AssetDatabase.LoadAssetAtPath<UnitDefinition>("Assets/Data/Units/WW2/Super Heavy Tanks/Panzer VIII Maus.asset"), At(16.2f, 95f));
+            GroundUnit newcomer = Spawn(AssetDatabase.LoadAssetAtPath<UnitDefinition>("Assets/Data/Units/WW2/Super Heavy Tanks/Panzer VIII Maus.asset"), At(8.2f, 102f));
             Run(1f);
             foreach (FlakFireControl.Gun g in Fire(b).Guns) Assert.AreSame(attacker, g.target, "held until death, band exit or line-of-sight loss");
             Assert.IsTrue(shots.All(s => s.target == attacker));
@@ -292,7 +293,7 @@ namespace Ironveil.Combat.Tests
         public void Overkill_ProjectedHealth_OneL4ShellPerLightTroop_ReleaseOnlyWithAnotherTarget_ElseHoldFire()
         {
             BaseController b = EnemyBase(28, 4);
-            var troops = Enumerable.Range(0, 3).Select(i => Spawn(pz35t, At(24f, 40f + i * 2f))).ToList();
+            var troops = Enumerable.Range(0, 3).Select(i => Spawn(pz35t, At(15f, 40f + i * 2f))).ToList();
             Run(4f);
             Assert.IsTrue(troops.All(t => t == null || !t.IsAlive), "three 100-HP troops vs 28 L4 Flaks (200 per shell)");
             foreach (GroundUnit t in troops)
@@ -300,7 +301,7 @@ namespace Ironveil.Combat.Tests
 
             // One troop alone: once a shell is in flight that kills it, nobody fires again (hold fire).
             shots.Clear();
-            GroundUnit last = Spawn(pz35t, At(24f, 200f));
+            GroundUnit last = Spawn(pz35t, At(15f, 200f));
             Run(3f);
             Assert.AreEqual(1, shots.Count, "hold fire on a doomed troop when there is no other target");
             Assert.IsTrue(last == null || !last.IsAlive);
@@ -323,9 +324,9 @@ namespace Ironveil.Combat.Tests
             List<FlakFireControl.Gun> blocked = null, clear = null;
             for (int deg = 0; deg < 360 && blocked == null; deg += 3)
             {
-                Vector3 p = At(18f, deg) + Vector3.up * 0.2f;
+                Vector3 p = At(9f, deg) + Vector3.up * 0.2f;
                 var bl = fire.Guns.Where(g => FlakFireControl.BuildingBlocks(g.rig.Muzzle(0).position, p, fire.BuildingBoxes)).ToList();
-                if (bl.Count > 0 && bl.Count < fire.Guns.Count) { spot = At(18f, deg); blocked = bl; clear = fire.Guns.Except(bl).ToList(); }
+                if (bl.Count > 0 && bl.Count < fire.Guns.Count) { spot = At(9f, deg); blocked = bl; clear = fire.Guns.Except(bl).ToList(); }
             }
 
             Assert.IsNotNull(blocked, "some Flak has its view blocked by a building somewhere on the band");
@@ -350,8 +351,9 @@ namespace Ironveil.Combat.Tests
 
             // In the game loop: a ridge between the base and the troop stops the fire.
             BaseController b = EnemyBase(2, 1);
-            GroundUnit t = Spawn(pz35t, At(18f, 90f));
-            GroundNavigation.TestWorld = new GroundNavigation.TestWorldOverride { height = 3f, bounds = new Rect(9f, -30f, 3f, 60f) };
+            GroundUnit t = Spawn(pz35t, At(9f, 90f));
+            // The ridge stands BETWEEN the base and the troop (x 5-7.5; the troop at x 9, the Flaks within 3.45 of the centre).
+            GroundNavigation.TestWorld = new GroundNavigation.TestWorldOverride { height = 3f, bounds = new Rect(5f, -30f, 2.5f, 60f) };
             Run(3f);
             Assert.AreEqual(0, shots.Count, "terrain blocks line of sight");
             GroundNavigation.TestWorld = null;
@@ -365,7 +367,7 @@ namespace Ironveil.Combat.Tests
         public void DestroyedFlak_StopsFiring_ExplosionAndAsh_TheOtherKeepsFiring()
         {
             BaseController b = EnemyBase(2, 1);
-            GroundUnit t = Spawn(AssetDatabase.LoadAssetAtPath<UnitDefinition>("Assets/Data/Units/WW2/Super Heavy Tanks/Panzer VIII Maus.asset"), At(18f, 0f));
+            GroundUnit t = Spawn(AssetDatabase.LoadAssetAtPath<UnitDefinition>("Assets/Data/Units/WW2/Super Heavy Tanks/Panzer VIII Maus.asset"), At(9f, 0f));
             Run(2f);
             FlakFireControl.BaseFire fire = Fire(b);
             FlakFireControl.Gun dead = fire.Guns[0], alive = fire.Guns[1];

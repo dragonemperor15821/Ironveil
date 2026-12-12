@@ -181,16 +181,22 @@ namespace Ironveil.BaseMenu.Tests
                 yield return Realtime(0.5f);
                 pzBox.Cell.Click();
                 Assert.AreEqual(UnitProductionResult.Started, pzBox.LastClickResult, pzBox.LastFeedback);
-                Assert.AreEqual(s[ResourceType.Iron] - 300_000, Bal(res, ResourceType.Iron));
-                Assert.AreEqual(s[ResourceType.Military] - 12, Bal(res, ResourceType.Military));
-                Assert.AreEqual(used0 + 12, ledger.GetUsed(ResourceType.Military), "Military in use +12");
+                Assert.AreEqual(s[ResourceType.Iron], Bal(res, ResourceType.Iron), "no reservation: paid when it starts");
+                Assert.AreEqual(s[ResourceType.Military], Bal(res, ResourceType.Military));
+                Assert.AreEqual(used0, ledger.GetUsed(ResourceType.Military), "Military not in use until it starts");
                 Assert.AreEqual(1, BaseMenuProductionQueueWindow.PendingTroopCount(home), "waits behind the Flak");
                 Assert.AreEqual(ProductionType.Flak, queue.ActiveType, "one item at a time: the Flak keeps building");
 
-                // ---- 3. Box 2 again while the Flak builds: cancel prompt; CONFIRM by a real click refunds 90%.
+                // ---- 3. Box 2 again while the Flak builds: the queue window opens for Flaks; its CANCEL (current item)
+                // opens the cancel prompt; CONFIRM by a real click refunds 90%.
                 yield return Realtime(0.5f);
                 flakBox.Cell.Click();
-                Assert.AreEqual(FlakConstructionResult.CancelOffered, flakBox.LastClickResult, flakBox.LastFeedback);
+                Assert.AreEqual(FlakConstructionResult.QueueOptionsOffered, flakBox.LastClickResult, flakBox.LastFeedback);
+                BaseMenuProductionQueueWindow flakWindow = BaseMenuProductionQueueOption.Of(null).Window;
+                Assert.IsTrue(flakWindow.IsOpen && flakWindow.IsFlakSelected, "queue window open on Flaks");
+                yield return Frames(2);
+                RealClick(flakWindow.CurrentCancelButton, "CANCEL (current Flak)");
+                yield return Frames(1);
                 BaseMenuCancelPrompt prompt = BaseMenuCancelPrompt.Current;
                 Assert.IsTrue(prompt != null && prompt.IsOpen, "cancel prompt open");
                 string staleToken = prompt.Token;
@@ -201,12 +207,16 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.IsTrue(prompt.LastOperation.Succeeded, prompt.LastOperation.result.ToString());
                 Assert.IsFalse(prompt.IsOpen);
                 Assert.AreEqual(0, flaks.Count, "the Flak was removed from construction");
+                // The troop's full price from its definition (Iron, Aluminium, Military, ...), paid as it starts.
+                var troopPrice = pz.costs.Where(c => c.amount > 0).GroupBy(c => c.resource).ToDictionary(g => g.Key, g => (long)g.Sum(c => c.amount));
+                Assert.AreEqual(300_000, troopPrice[ResourceType.Iron]);
+                Assert.AreEqual(12, troopPrice[ResourceType.Military]);
                 foreach (KeyValuePair<ResourceType, long> p in flakPaid)
-                    Assert.AreEqual(s[p.Key] + ProductionQueueManager.CancelRefund(p.Key, p.Value), Bal(res, p.Key),
-                        $"{p.Key}: 90% of {p.Value} back, and the troop starting next charged nothing again");
+                    Assert.AreEqual(s[p.Key] + ProductionQueueManager.CancelRefund(p.Key, p.Value) - (troopPrice.TryGetValue(p.Key, out long tp) ? tp : 0), Bal(res, p.Key),
+                        $"{p.Key}: 90% of {p.Value} back, and the troop starting next paid its own price once");
                 Assert.AreEqual(s[ResourceType.Gold], Bal(res, ResourceType.Gold));
-                Assert.AreEqual(s[ResourceType.Military], Bal(res, ResourceType.Military), "troop start: no second Military charge");
-                Assert.AreEqual(usedBefore, ledger.GetUsed(ResourceType.Military));
+                Assert.AreEqual(s[ResourceType.Military] - 12, Bal(res, ResourceType.Military), "troop start: Military charged once, when it starts");
+                Assert.AreEqual(usedBefore + 12, ledger.GetUsed(ResourceType.Military));
                 BaseUnitProduction line = UnitProductionRules.GetQueue(home);
                 Assert.AreEqual(ProductionType.Troop, queue.ActiveType, "the next item (the 35(t)) started at once");
                 Assert.IsTrue(line.CurrentInProduction);
@@ -226,7 +236,7 @@ namespace Ironveil.BaseMenu.Tests
                 yield return Frames(3);
                 BaseMenuProductionQueueWindow window = box10.Window;
                 Assert.IsTrue(window.IsOpen);
-                StringAssert.StartsWith("PRODUCTION QUEUE - ", window.TitleText.text);
+                StringAssert.StartsWith("BUILD QUEUE - ", window.TitleText.text);
                 StringAssert.StartsWith("BUILDING: Panzerkampfwagen 35(t)", window.ActiveText.text);
                 double before = line.CurrentRemainingSeconds;
                 long gold = Bal(res, ResourceType.Gold);
@@ -241,17 +251,18 @@ namespace Ironveil.BaseMenu.Tests
                 GroundUnit first = produced[produced.Count - 1];
                 Assert.AreEqual(used0 + 12, ledger.GetUsed(ResourceType.Military));
 
-                // ---- 5. Group capacity: a blocked troop waits (charged once), a Flak behind it starts, the troop resumes.
+                // ---- 5. Group capacity: a blocked troop waits (unpaid: 2026-12-12, no reservation), a Flak behind it starts,
+                // the troop resumes and pays its price once, when it starts.
                 TroopGroups.GroupLimitOverride = 0;
                 long mp = Bal(res, ResourceType.Military);
                 Assert.AreEqual(ProductionQueueResult.Accepted, ProductionQueueManager.AddTroopOrder(home, pz, 1).result);
-                Assert.AreEqual(mp - 12, Bal(res, ResourceType.Military), "charged when added");
+                Assert.AreEqual(mp, Bal(res, ResourceType.Military), "nothing charged when added");
                 Assert.AreEqual(1, BaseMenuProductionQueueWindow.PendingTroopCount(home), "waiting for group capacity, still queued");
                 Assert.IsFalse(line.CurrentInProduction, "not started without group capacity");
                 Assert.IsTrue(ProductionQueueManager.AddSingleFlak(home).Succeeded);
                 Assert.AreEqual(ProductionType.Flak, queue.ActiveType, "the Flak behind the blocked troop builds meanwhile");
                 Assert.AreEqual(1, BaseMenuProductionQueueWindow.PendingTroopCount(home), "the troop keeps its place");
-                Assert.AreEqual(mp - 12, Bal(res, ResourceType.Military), "waiting never charges again");
+                Assert.AreEqual(mp, Bal(res, ResourceType.Military), "waiting never charges");
 
                 // Half Time on the Flak through the same button.
                 yield return Frames(3);
@@ -263,20 +274,21 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.AreEqual(flakBefore * 0.5, flaks.QueueRemainingSeconds, 1e-3, "Flak timer halved");
                 Assert.AreEqual(gold - HalfTimeBuildRules.GoldCost(flakBefore), Bal(res, ResourceType.Gold));
 
-                // Capacity returns: when the Flak completes, the waiting troop starts without a second charge.
+                // Capacity returns: when the Flak completes, the waiting troop starts and pays its price exactly once.
                 TroopGroups.GroupLimitOverride = null;
                 s = Snapshot(res);
                 flaks.Tick(flaks.QueueRemainingSeconds + 5.0);
                 Assert.AreEqual(ProductionType.Troop, queue.ActiveType, "the waiting troop started");
                 Assert.IsTrue(line.CurrentInProduction);
                 Assert.AreEqual(5.0, line.Current.ElapsedSeconds, 1e-3, "Flak -> troop: the 5 s left over went to the troop");
-                foreach (ResourceType t in Tracked) Assert.AreEqual(s[t], Bal(res, t), t + ": no deduction when the waiting troop starts");
+                foreach (ResourceType t in Tracked) Assert.AreEqual(s[t] - pz.CostOf(t), Bal(res, t), t + ": its price, charged once as the waiting troop starts");
                 yield return Complete(line, "tank 2");
                 GroundUnit second = produced[produced.Count - 1];
                 Assert.AreSame(TroopGroups.GroupOf(first), TroopGroups.GroupOf(second), "both 35(t)s share one group");
                 Assert.AreEqual(used0 + 24, ledger.GetUsed(ResourceType.Military));
 
-                // ---- 6. Cancelling: a waiting troop 100% (CANCEL PENDING), the troop in production 90% (prompt).
+                // ---- 6. Cancelling: a waiting troop paid nothing, so nothing moves (CANCEL PENDING); the troop in production
+                // 90% materials / 100% Military (prompt).
                 Assert.AreEqual(ProductionQueueResult.Accepted, ProductionQueueManager.AddTroopOrder(home, pz, 1).result); // starts
                 Assert.AreEqual(ProductionQueueResult.Accepted, ProductionQueueManager.AddTroopOrder(home, pz, 1).result); // waits
                 Assert.IsTrue(line.CurrentInProduction);
@@ -290,11 +302,13 @@ namespace Ironveil.BaseMenu.Tests
                     var bc = new Vector3[4]; ((RectTransform)window.CancelButton.transform).GetWorldCorners(bc);
                     Debug.Log($"World Explorer window geometry: screen {Screen.width}x{Screen.height}, root size {window.Root.sizeDelta}, root screen y {wc[0].y:F0}..{wc[1].y:F0}, cancel y {bc[0].y:F0}..{bc[1].y:F0}, dock {window.LastDock.width:F0} compact?");
                 }
-                Press(window.CancelButton, "CANCEL PENDING");
+                // A REAL click (raycast, 2026-12-12): the bottom action is on screen even on the 160-pixel dock at 640x480
+                // (the window is compressed to fit when every optional line is already dropped).
+                RealClick(window.CancelButton, "CANCEL ALL PENDING (bottom of the window)");
                 Assert.AreEqual(1, window.LastTroopsCancelled);
-                Assert.AreEqual(s[ResourceType.Military] + 12, Bal(res, ResourceType.Military), "waiting troop: 100% Military");
-                Assert.AreEqual(s[ResourceType.Iron] + 300_000, Bal(res, ResourceType.Iron), "waiting troop: 100% Iron (above storage)");
-                Assert.AreEqual(used - 12, ledger.GetUsed(ResourceType.Military));
+                Assert.AreEqual(s[ResourceType.Military], Bal(res, ResourceType.Military), "waiting troop: no Military was reserved, none moves");
+                Assert.AreEqual(s[ResourceType.Iron], Bal(res, ResourceType.Iron), "waiting troop: no Iron was paid, none moves");
+                Assert.AreEqual(used, ledger.GetUsed(ResourceType.Military));
                 Assert.IsTrue(line.CurrentInProduction, "the troop in production continues");
 
                 s = Snapshot(res);

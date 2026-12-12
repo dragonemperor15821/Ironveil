@@ -10,7 +10,7 @@
 ///   turret traverse   120 deg/s;  barrel elevation 60 deg/s;  aim tolerance 0.5 deg
 ///   target scan       every 0.25 s per base (staggered between bases); "attacking" window 5 s
 ///
-/// Range bands are NOT here: they are the approved FlakLevelRanges (L1 16-20 ... L4 22-26, 3D from the base centre).
+/// Range bands are NOT here: they are the approved FlakLevelRanges (L1 8-10, L2 10-12, L3 12-14, L4 14-16 since 2026-12-12; 3D from the base centre).
 /// </summary>
 public static class FlakWeaponSpec
 {

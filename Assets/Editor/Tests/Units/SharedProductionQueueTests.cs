@@ -225,7 +225,8 @@ namespace Ironveil.Units.Tests
             string token = q.ActiveCancelToken;
             ProductionQueueOperation op = ProductionQueueManager.CancelActive(b, token);
             Assert.AreEqual(ProductionQueueResult.Removed, op.result);
-            Assert.AreEqual(iron + 300000L * 90 / 100, Bal(ResourceType.Iron), "90% of the materials (existing rule)");
+            // 2026-12-12 (no reservation): the next order STARTS at once and pays its own price, so it is subtracted here.
+            Assert.AreEqual(iron + 300000L * 90 / 100 - 300000L, Bal(ResourceType.Iron), "90% of the materials (existing rule)");
             Assert.AreEqual(4, Used(b), "one place released");
             Assert.AreEqual(ProductionType.Troop, q.ActiveType, "the next item started");
             Assert.AreEqual(ProductionQueueResult.QueueChanged, ProductionQueueManager.CancelActive(b, token).result, "a repeated confirm cancels nothing");
@@ -460,7 +461,7 @@ namespace Ironveil.Units.Tests
             var before = def.costs.ToDictionary(c => c.resource, c => Bal(c.resource));
             long gold = Bal(ResourceType.Gold);
             Assert.AreEqual(ProductionQueueResult.Accepted, ProductionQueueManager.AddTroopOrder(b, def, 3).result);
-            foreach (UnitCost c in def.costs) Assert.AreEqual(before[c.resource] - 3 * c.amount, Bal(c.resource), "troops: their price x 3, paid when added");
+            foreach (UnitCost c in def.costs) Assert.AreEqual(before[c.resource] - c.amount, Bal(c.resource), "troops: their unchanged price, paid by each one as it starts (one started, two wait)");
             Assert.AreEqual(gold, Bal(ResourceType.Gold), "troops: no queue fee");
 
             BaseUnitProduction line = UnitProductionRules.GetQueue(b);

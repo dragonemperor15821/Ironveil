@@ -111,12 +111,9 @@ namespace Ironveil.BaseMenu.Tests
             Assert.IsTrue(explorer.ActionsRect != null && explorer.ActionsRect.gameObject.activeInHierarchy, "the World Actions bar is shown (the overlap case)");
             Assert.AreEqual(ExplorerWorldUI.ActionsSortingOrder, explorer.ActionsRect.GetComponent<Canvas>().sortingOrder);
 
-            // One shared queue, no tabs: a real click on the picker moves from Flak to the first troop.
-            Assert.IsTrue(option.Window.IsFlakSelected, "Flak is the first picker item");
-            RealClick(option.Window.NextButton, "picker >");
-            yield return Frames(3);
-            Assert.IsFalse(option.Window.IsFlakSelected, "the real click selected a troop");
-            Assert.AreSame(option.Window.Choices[1], option.Window.SelectedTroop);
+            // One shared queue, no picker: Box 10 opens on the current construction, the 35(t) in production.
+            Assert.IsFalse(option.Window.IsFlakSelected);
+            Assert.AreSame(pz, option.Window.SelectedTroop, "the window works on the item in production");
             Assert.IsTrue(option.Window.HalfTimeButton.gameObject.activeInHierarchy, "troop Half-Time button visible");
 
             yield return Frames(20);
@@ -126,6 +123,8 @@ namespace Ironveil.BaseMenu.Tests
             Assert.IsTrue(res.TryGetBalance(ResourceType.Gold, out long gold0));
             StringAssert.StartsWith("HALF TIME - 2 GOLD", option.Window.HalfTimeText.text);
 
+            Debug.Log($"[HalfTimeClick] window size {option.Window.Root.sizeDelta} at {option.Window.Root.anchoredPosition}, view screen {BaseMenuView.Instance.ScreenSize}, " +
+                      $"real screen {Screen.width}x{Screen.height}, canvas scale {option.Window.Root.lossyScale}, half-time at {((RectTransform)option.Window.HalfTimeButton.transform).anchoredPosition}");
             RealClick(option.Window.HalfTimeButton, "HALF TIME");
             double after = line.CurrentRemainingSeconds;
             Assert.IsTrue(res.TryGetBalance(ResourceType.Gold, out long gold1));

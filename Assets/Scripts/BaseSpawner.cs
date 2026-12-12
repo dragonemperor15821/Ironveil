@@ -795,7 +795,7 @@ public class BaseSpawner : MonoBehaviour
     private bool spawnPlayerHomeBase = false;
 
     [Tooltip(
-        "Extra distance, beyond the maximum Flak reach (L4 outer edge) plus the Home Base troop deployment area " +
+        "Extra distance, beyond the preserved Home Base clearance reach (26, the previous L4 outer edge) plus the Home Base troop deployment area " +
         "radius, that every NPC base keeps from the Home Base. The Home Base is placed after the standard bases, so " +
         "they are never moved; a Home Base site closer than this to any of them is rejected.")]
     [SerializeField, Min(0f)]
@@ -804,8 +804,16 @@ public class BaseSpawner : MonoBehaviour
     public const float DefaultHomeBaseFlakSafetyMargin = 4f;
 
     /// <summary>
-    /// Horizontal distance every NPC base root keeps from the Home Base root in the last generation: maximum Flak
-    /// reach (L4 outer edge, world units) + deployment area radius + safety margin. 0 when no Home Base was attempted.
+    /// Flak reach used ONLY for the Home Base NPC-base clearance (world units). Pinned (user decision 2026-12-12) to the
+    /// previous L4 outer edge, 26, so Home Base placement is unchanged by the combat-band correction (L1-L4 now 8-10 ...
+    /// 14-16): the clearance stays 26 + deployment radius + margin, conservatively beyond every combat band.
+    /// </summary>
+    public const float HomeBaseClearanceFlakReach = 26f;
+
+    /// <summary>
+    /// Horizontal distance every NPC base root keeps from the Home Base root in the last generation: the preserved
+    /// clearance reach (<see cref="HomeBaseClearanceFlakReach"/>, 26) + deployment area radius + safety margin. 0 when no
+    /// Home Base was attempted.
     /// </summary>
     public float LastHomeBaseNpcClearance { get; private set; }
     /// <summary>The deployment area radius used for <see cref="LastHomeBaseNpcClearance"/>.</summary>
@@ -1725,7 +1733,7 @@ public class BaseSpawner : MonoBehaviour
             return;
         }
 
-        float npcClearance = FlakLevelRanges.GetRangeUnity(FlakUpgradeRules.MaxLevel).Maximum + deploymentRadius + homeBaseFlakSafetyMargin;
+        float npcClearance = HomeBaseClearanceFlakReach + deploymentRadius + homeBaseFlakSafetyMargin;
         LastHomeBaseDeploymentRadius = deploymentRadius;
         LastHomeBaseNpcClearance = npcClearance;
         float npcClearanceSqr = npcClearance * npcClearance;

@@ -70,6 +70,10 @@ namespace Ironveil.Units.Tests
 
         private static long Bal(ResourceManager r, ResourceType t) { Assert.IsTrue(r.TryGetBalance(t, out long v)); return v; }
 
+        /// <summary>The Home Base Flak switch is restored even when the test fails part-way (it is switched off below).</summary>
+        [TearDown]
+        public void RestoreFlakFire() => FlakFireControl.Enabled = true;
+
         [UnityTest]
         public IEnumerator Panzer_ProducedFromMenu_ExitsGate_Assembles_Selectable_Moves_Fights()
         {
@@ -216,13 +220,21 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual(-1, unit.AssemblySlot, "left the formation slot");
 
             // ---- combat: a hostile tank within range is engaged by the turret and destroyed
+            // The hostile fixtures stand beside the Home Base deployment area, inside the Home Base's own L1 Flak band (8-10 from its
+            // centre since the 2026-12-12 range correction; measured 9.75). That Flak would shoot them (20 per shot) and
+            // confound this TROOP-weapon check, so Flak fire is off for the combat segment; TearDown restores it.
+            FlakFireControl.Enabled = false;
             GroundUnit enemy = Object.Instantiate(def.prefab, unit.transform.position + route.right * 5f, Quaternion.identity).GetComponent<GroundUnit>();
             enemy.Initialize(def, "ENEMY_TEST");
             enemy.Mover.SnapToGround();
             enemy.Weapon.enabled = false;
             int shots0 = unit.Weapon.ShotsFired + second.Weapon.ShotsFired;
+            int flakShots0 = FlakFireControl.Shots;
+            BaseController homeBase = Object.FindObjectsByType<BaseController>(FindObjectsInactive.Exclude).FirstOrDefault(c => c.IsHomeBase);
+            float enemyFromHome = homeBase != null ? Vector3.Distance(enemy.transform.position, homeBase.transform.position) : -1f;
             yield return WaitUntil(() => enemy == null || !enemy.IsAlive, 30f, "enemy destroyed");
-            Assert.Greater(unit.Weapon.ShotsFired + second.Weapon.ShotsFired, shots0);
+            Assert.Greater(unit.Weapon.ShotsFired + second.Weapon.ShotsFired, shots0,
+                $"the tanks fired (Flak shots meanwhile {FlakFireControl.Shots - flakShots0}, enemy {enemyFromHome:0.00} from the Home Base centre)");
             Assert.AreEqual(100f, def.MaxHealth);
             Assert.IsTrue(unit.IsAlive && second.IsAlive);
 

@@ -152,6 +152,7 @@ namespace Ironveil.BaseMenu.Tests
                         ProductionQueueManager.AddOrder(b, ProductionType.Flak, 30, _resources);
                     }
 
+                    w.OpenFor(b, null); // contextual window (2026-12-12): the Flak item, as Box 2 opens it
                     w.SetQuantity(250);
                     w.Refresh(null, screen, panel);
                     AssertNoClippedText(w, res + " active + waiting");
@@ -217,6 +218,8 @@ namespace Ironveil.BaseMenu.Tests
                 }
 
                 w.Open(mine);
+                Assert.IsFalse(w.AddButton.interactable, "contextual window (2026-12-12): nothing produced yet, no item to repeat");
+                w.OpenFor(mine, null);
                 Assert.IsTrue(w.AddButton.interactable);
                 Assert.AreNotEqual(BaseMenuProductionQueueWindow.DisabledButtonColor, w.AddButton.targetGraphic.color, "enabled looks different");
                 Assert.IsTrue(w.AddButton.GetComponent<Outline>().enabled);
@@ -239,7 +242,7 @@ namespace Ironveil.BaseMenu.Tests
             var w = new BaseMenuProductionQueueWindow(_canvas, _config);
             try
             {
-                w.Open(b);
+                w.OpenFor(b, null);
                 w.AddButton.onClick.Invoke();
                 StringAssert.StartsWith("Queued 10 Flaks", w.FeedbackText.text);
                 ProductionQueueManager.Process(b); // starts running: the message still agrees
@@ -351,6 +354,59 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual("A-PAUSED", BaseMenuProductionQueueOption.CompactCellState("AUTO-PAUSED"));
             foreach (string word in new[] { "RUNNING", "WAITING", "PAUSED", "MAX FLAKS", "NOT YOURS", "EMPTY" })
                 Assert.IsNull(BaseMenuProductionQueueOption.CompactCellState(word), word);
+        }
+
+        // ------------------------------------------------------------------ tiny screen (2026-12-12)
+
+        [Test]
+        public void TinyScreen_160PixelDock_At640x480_EveryActionOnScreen_AndCancelAllPendingWorks()
+        {
+            BaseController b = NewBase("BASE_TANK_001");
+            ProductionQueueManager.AddOrder(b, ProductionType.Flak, 12, _resources);
+            ProductionQueueManager.Process(b); // one Flak in production, 11 waiting
+            ProductionQueueManager.AddOrder(b, ProductionType.Flak, 5, _resources);
+            var screen = new Vector2(640, 480);
+            // A menu panel that leaves exactly a 160-pixel dock (the World Explorer case beside the World Actions bar).
+            float panelW = screen.x - 2f * BaseMenuProductionQueueWindow.ScreenMargin - BaseMenuProductionQueueWindow.PanelGap - 160f;
+            var panel = new Rect(screen.x - BaseMenuProductionQueueWindow.ScreenMargin - panelW, 40f, panelW, 400f);
+            var w = new BaseMenuProductionQueueWindow(_canvas, _config);
+            try
+            {
+                w.OpenFor(b, null);
+                w.Refresh(null, screen, panel);
+                Assert.AreEqual(160f, w.LastDock.width, "the 160-pixel dock");
+                Assert.LessOrEqual(w.FitScale, 1f);
+                Debug.Log($"[TinyScreen] natural height {w.Root.sizeDelta.y:0}, fit scale {w.FitScale:0.000}, top {w.Root.anchoredPosition.y:0}");
+
+                // Every important action lies entirely inside the screen (window-local corners through the fit scale).
+                foreach (Button btn in new[] { w.AddButton, w.CancelWindowButton, w.MaxButton, w.HalfTimeButton, w.CurrentCancelButton, w.CancelItemButton, w.CancelButton, w.CloseButton })
+                {
+                    Assert.IsTrue(btn.gameObject.activeInHierarchy, btn.name + " shown");
+                    var c = new Vector3[4];
+                    ((RectTransform)btn.transform).GetWorldCorners(c);
+                    foreach (Vector3 corner in c)
+                    {
+                        Vector3 local = w.Root.InverseTransformPoint(corner);
+                        float x = w.Root.anchoredPosition.x + local.x * w.FitScale, y = w.Root.anchoredPosition.y + local.y * w.FitScale;
+                        Assert.That(x, Is.InRange(-0.5f, screen.x + 0.5f), $"{btn.name} x {x:0.0} on screen");
+                        Assert.That(y, Is.InRange(-0.5f, screen.y + 0.5f), $"{btn.name} y {y:0.0} on screen (window height {w.Root.sizeDelta.y:0} x {w.FitScale:0.000})");
+                    }
+                }
+
+                // The bottom action works: CANCEL ALL PENDING removes every waiting Flak, the one in production goes on.
+                Assert.IsTrue(w.CancelButton.interactable, "CANCEL ALL PENDING is enabled");
+                w.CancelButton.onClick.Invoke();
+                Assert.AreEqual(0, ProductionQueueManager.QueuedUnits(b), "every waiting Flak cancelled");
+                Assert.AreEqual(1, BaseConstruction.GetConstructionQueue(b).Count, "the Flak in production continues");
+
+                // Larger screens are untouched by the compression.
+                w.Refresh(null, new Vector2(1280, 720), NaturalPanel(new Vector2(1280, 720), new Vector2(640, 360)));
+                Assert.AreEqual(1f, w.FitScale, "720p: natural size");
+            }
+            finally
+            {
+                w.Destroy();
+            }
         }
     }
 }

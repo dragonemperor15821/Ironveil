@@ -214,6 +214,10 @@ namespace Ironveil.Combat.Tests
             yield return null;
             Capture("impact_on_flak", flakTop, closeView);
 
+            // Flak HP is 5,400 (2026-12-12 rebalance): three Panzer IVs (750 per shot) would destroy the Flak long before the
+            // HP-label checks below, so they stop here; the Wespe (100 per shot) carries the rest of the scenario.
+            for (int i = 0; i < 3; i++) troops[i].Weapon.enabled = false;
+
             // ---- frame 3: the Wespe's ballistic shell (barrel elevated)
             // (wait for a shell fired with the barrel fully up: the arc always follows the barrel's actual elevation)
             WeaponPresentation wp = artillery.Presentation;
@@ -235,8 +239,8 @@ namespace Ironveil.Combat.Tests
             // ---- HP percentage: full, then after damage
             PointCamera(flakTop, closeView);
             Capture("hp_before", flakTop, closeView);
+            Assert.IsFalse(flak.IsDestroyed, $"the engaged Flak is still standing for the HP checks ({flak.CurrentHitPoints:0} HP)");
             int percentBefore = flak.HealthPercent;
-            flak.TakeDamage(flak.MaxHitPoints * 0.36f, null); // shortens the run: troop fire then continues on this HP
             int hits0 = landed;
             yield return WaitUntil(() => landed > hits0 + 1, 120f, "more troop hits");
             if (captureCam != null)

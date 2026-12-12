@@ -99,6 +99,14 @@ namespace Ironveil.Combat.Tests
 
         private static void LeaveHp(FlakHealth f, float hp) => f.TakeDamage(f.CurrentHitPoints - hp, null);
 
+        /// <summary>Distance out from <paramref name="flak"/> (away from the base centre) that stands 1 beyond the L1 Flak band.</summary>
+        private static float BeyondL1Band(BaseCombatState s, FlakHealth flak)
+        {
+            Vector3 r = flak.transform.position - s.transform.position;
+            r.y = 0f;
+            return FlakLevelRanges.GetRangeUnity(1).Maximum + 1f - r.magnitude;
+        }
+
         // ------------------------------------------------------------------ HP specification
 
         [Test]
@@ -109,10 +117,10 @@ namespace Ironveil.Combat.Tests
             Assert.IsTrue(FlakHitPoints.TryGetMaxHitPoints(2, out float l2));
             Assert.IsTrue(FlakHitPoints.TryGetMaxHitPoints(3, out float l3));
             Assert.IsTrue(FlakHitPoints.TryGetMaxHitPoints(4, out float l4));
-            Assert.AreEqual(2_500_000f, l1);
-            Assert.AreEqual(3_200_000f, l2);
-            Assert.AreEqual(4_200_000f, l3);
-            Assert.AreEqual(5_276_250f, l4, "the Howitzer benchmark belongs to the maximum level, L4");
+            Assert.AreEqual(5_400f, l1);
+            Assert.AreEqual(6_750f, l2);
+            Assert.AreEqual(8_100f, l3);
+            Assert.AreEqual(9_450f, l4, "L4: the strongest level");
             for (int level = FlakUpgradeRules.MinLevel; level <= FlakUpgradeRules.MaxLevel; level++)
                 Assert.IsTrue(FlakHitPoints.IsResolved(level), $"every valid level has HP (L{level})");
             Assert.IsFalse(FlakHitPoints.TryGetMaxHitPoints(0, out _));
@@ -128,13 +136,13 @@ namespace Ironveil.Combat.Tests
             {
                 Assert.AreEqual(1, f.Level);
                 Assert.IsTrue(f.IsResolved);
-                Assert.AreEqual(2_500_000f, f.MaxHitPoints);
-                Assert.AreEqual(2_500_000f, f.CurrentHitPoints, "current HP starts at the maximum");
+                Assert.AreEqual(5_400f, f.MaxHitPoints);
+                Assert.AreEqual(5_400f, f.CurrentHitPoints, "current HP starts at the maximum");
                 Assert.IsTrue(f.CanBeAttacked);
             }
 
             Assert.AreNotSame(s.Flaks[0], s.Flaks[1], "each Flak has its own HP component");
-            Assert.AreEqual(5_000_000f, s.RemainingFlakHitPoints, "combined Flak HP per NPC base");
+            Assert.AreEqual(10_800f, s.RemainingFlakHitPoints, "combined Flak HP per NPC base");
         }
 
         [Test]
@@ -143,7 +151,7 @@ namespace Ironveil.Combat.Tests
             BaseController b = NewBase("Tank"); // player-owned
             BaseFlakDefence d = BaseConstruction.GetDefence(b);
             BaseCombatState s = BaseCombatState.For(b);
-            float[] expected = { 0f, 2_500_000f, 3_200_000f, 4_200_000f, 5_276_250f };
+            float[] expected = { 0f, 5_400f, 6_750f, 8_100f, 9_450f };
             for (int level = 2; level <= 4; level++)
             {
                 s.Flaks[0].TakeDamage(1000f, null); // damaged before the upgrade: the new Flak still starts full
@@ -167,11 +175,11 @@ namespace Ironveil.Combat.Tests
             Assert.IsTrue(EnemyBaseSetup.MakeEnemyBase(b, "ENEMY_PLAYER_4", new EnemyBaseFlakProfile(2, 4), out string e), e);
             BaseCombatState s = BaseCombatState.For(b);
             FlakHealth a = s.Flaks[0], other = s.Flaks[1];
-            Assert.IsTrue(s.Flaks.All(f => f.Level == 4 && f.IsResolved && f.CanBeAttacked && f.MaxHitPoints == 5_276_250f && f.CurrentHitPoints == 5_276_250f));
-            Assert.AreEqual(10_552_500f, s.RemainingFlakHitPoints);
+            Assert.IsTrue(s.Flaks.All(f => f.Level == 4 && f.IsResolved && f.CanBeAttacked && f.MaxHitPoints == 9_450f && f.CurrentHitPoints == 9_450f));
+            Assert.AreEqual(18_900f, s.RemainingFlakHitPoints);
             Assert.AreEqual(1000f, a.TakeDamage(1000f, null));
-            Assert.AreEqual(5_275_250f, a.CurrentHitPoints);
-            Assert.AreEqual(5_276_250f, other.CurrentHitPoints, "independent HP");
+            Assert.AreEqual(8_450f, a.CurrentHitPoints);
+            Assert.AreEqual(9_450f, other.CurrentHitPoints, "independent HP");
             LeaveHp(a, 1f);
             Assert.IsFalse(a.IsDestroyed);
             Assert.AreEqual(1f, a.TakeDamage(500f, null));
@@ -197,11 +205,11 @@ namespace Ironveil.Combat.Tests
             Assert.AreSame(near, p4.Weapon.FlakTarget, "an L4 Flak is a valid target");
             Assert.Greater(hits.Count, 0);
             Assert.IsTrue(hits.All(h => h == 750f), "the troop's own firepower vs base");
-            Assert.AreEqual(5_276_250f - 750f * hits.Count, near.CurrentHitPoints, 0.01f);
+            Assert.AreEqual(9_450f - 750f * hits.Count, near.CurrentHitPoints, 0.01f);
             LeaveHp(near, 1500f); // two more shots: real troop fire destroys it
             for (float t = 0f; t < 30f && !near.IsDestroyed; t += Dt) UnitSystemDriver.Tick(Dt);
             Assert.IsTrue(near.IsDestroyed, "destroyed by troop fire");
-            Assert.AreEqual(5_276_250f, s.Flaks[1].CurrentHitPoints, "the other L4 Flak is untouched");
+            Assert.AreEqual(9_450f, s.Flaks[1].CurrentHitPoints, "the other L4 Flak is untouched");
         }
 
         // ------------------------------------------------------------------ damage and destruction
@@ -215,8 +223,8 @@ namespace Ironveil.Combat.Tests
             a.Destroyed += (f, k) => destroyedEvents++;
 
             Assert.AreEqual(1000f, a.TakeDamage(1000f, null));
-            Assert.AreEqual(2_499_000f, a.CurrentHitPoints);
-            Assert.AreEqual(2_500_000f, b.CurrentHitPoints, "the other Flak is untouched");
+            Assert.AreEqual(4_400f, a.CurrentHitPoints);
+            Assert.AreEqual(5_400f, b.CurrentHitPoints, "the other Flak is untouched");
 
             LeaveHp(a, 1f);
             Assert.AreEqual(1f, a.CurrentHitPoints);
@@ -231,7 +239,7 @@ namespace Ironveil.Combat.Tests
             Assert.AreEqual(1, destroyedEvents, "destroyed once");
             Assert.IsFalse(a.CanBeAttacked, "and is no longer a target");
             Assert.IsFalse(b.IsDestroyed);
-            Assert.AreEqual(2_500_000f, b.CurrentHitPoints, "the surviving Flak is unaffected");
+            Assert.AreEqual(5_400f, b.CurrentHitPoints, "the surviving Flak is unaffected");
             Assert.IsTrue(b.CanBeAttacked);
             Assert.IsNotNull(a.Instance, "destroyed, not demolished: the Flak stays in its slot");
             Assert.IsTrue(a.GetComponentsInChildren<Renderer>(true).All(CombatTint.HasOverride), "the wreck look is applied");
@@ -315,7 +323,7 @@ namespace Ironveil.Combat.Tests
             Assert.AreEqual(BaseAffiliation.EnemyPlayer, BaseAffiliations.Of(b), "a future enemy player's base");
             BaseCombatState s = BaseCombatState.For(b);
             Assert.AreEqual(3, s.TotalFlaks);
-            Assert.IsTrue(s.Flaks.All(f => f.Level == 2 && f.MaxHitPoints == 3_200_000f && f.CurrentHitPoints == 3_200_000f));
+            Assert.IsTrue(s.Flaks.All(f => f.Level == 2 && f.MaxHitPoints == 6_750f && f.CurrentHitPoints == 6_750f));
         }
 
         [Test]
@@ -324,7 +332,7 @@ namespace Ironveil.Combat.Tests
             BaseController b = NewBase("Tank");
             BaseCombatState s = BaseCombatState.For(b);
             Assert.AreEqual(2, s.TotalFlaks);
-            Assert.AreEqual(2_500_000f, s.Flaks[0].MaxHitPoints);
+            Assert.AreEqual(5_400f, s.Flaks[0].MaxHitPoints);
             foreach (FlakHealth f in s.Flaks) LeaveHp(f, 0f);
             Assert.IsFalse(s.IsEligibleForCapture, "the player's own base is never eligible");
             Assert.IsNull(b.GetComponent<EnemyBaseConcealment>());
@@ -426,7 +434,11 @@ namespace Ironveil.Combat.Tests
         {
             BaseCombatState s = BaseCombatState.For(NpcBase(Vector3.zero));
             FlakHealth near = s.Flaks[0];
-            GroundUnit p4 = Spawn(panzer4, BaseController.PlayerOwnerId, Outside(s, near, panzer4.WeaponRangeUnityAgainst(UnitDomain.Ground) * 0.6f));
+            // Within its own weapon range of the Flak but beyond the L1 band (8-10 from the base centre), so the Flaks cannot
+            // answer and the test sees the troop's own fire only (the old 16-20 band put 0.6 x range in its blind spot).
+            float d = BeyondL1Band(s, near);
+            Assert.LessOrEqual(d, panzer4.WeaponRangeUnityAgainst(UnitDomain.Ground), "still within the Panzer IV's range");
+            GroundUnit p4 = Spawn(panzer4, BaseController.PlayerOwnerId, Outside(s, near, d));
             Assert.IsTrue(p4.Weapon.CanAttackFlaks);
             var hits = new List<float>();
             p4.Weapon.FiredAtFlak += (w, f, applied) => { Assert.AreSame(near, f); hits.Add(applied); };
@@ -434,8 +446,8 @@ namespace Ironveil.Combat.Tests
             Assert.AreSame(near, p4.Weapon.FlakTarget, "engages the nearest hostile Flak");
             Assert.Greater(hits.Count, 0, "fires at it");
             Assert.IsTrue(hits.All(h => h == 750f), "every shot = Panzer IV firepower vs base (750), no roll or multiplier");
-            Assert.AreEqual(2_500_000f - 750f * hits.Count, near.CurrentHitPoints, 0.01f);
-            Assert.AreEqual(2_500_000f, s.Flaks[1].CurrentHitPoints, "the other Flak is untouched");
+            Assert.AreEqual(5_400f - 750f * hits.Count, near.CurrentHitPoints, 0.01f);
+            Assert.AreEqual(5_400f, s.Flaks[1].CurrentHitPoints, "the other Flak is untouched");
             int maxShots = Mathf.FloorToInt(12f / panzer4.reloadSeconds) + 1;
             Assert.LessOrEqual(hits.Count, maxShots, "never faster than the 2.5 s reload");
             Assert.GreaterOrEqual(hits.Count, maxShots - 2, "fires on every reload once aimed");
@@ -457,7 +469,7 @@ namespace Ironveil.Combat.Tests
             Run(8f);
             Assert.IsNull(t.Weapon.FlakTarget);
             Assert.IsNull(r.Weapon.FlakTarget);
-            Assert.AreEqual(5_000_000f, s.RemainingFlakHitPoints, "no damage");
+            Assert.AreEqual(10_800f, s.RemainingFlakHitPoints, "no damage");
         }
 
         [Test]
@@ -472,7 +484,7 @@ namespace Ironveil.Combat.Tests
             Run(6f);
             Assert.IsNull(p4.Weapon.FlakTarget, "neutral base");
             Assert.IsFalse(p4.CommandAttackBase(s));
-            Assert.AreEqual(5_000_000f, s.RemainingFlakHitPoints);
+            Assert.AreEqual(10_800f, s.RemainingFlakHitPoints);
         }
 
         [Test]
@@ -527,7 +539,7 @@ namespace Ironveil.Combat.Tests
             Run(4f);
             Assert.AreSame(enemy, p4.Weapon.Target, "a hostile unit in reach comes first");
             Assert.IsNull(p4.Weapon.FlakTarget);
-            Assert.AreEqual(5_000_000f, s.RemainingFlakHitPoints);
+            Assert.AreEqual(10_800f, s.RemainingFlakHitPoints);
         }
     }
 }

@@ -72,10 +72,17 @@ public static class GroupFormation
     private static readonly Stack<Block> pool = new Stack<Block>();
     private static readonly List<Vector3> taken = new List<Vector3>(32);
 
-    /// <summary>Side-to-side gap left between neighbouring hulls (world units).</summary>
+    /// <summary>
+    /// Side-to-side gap left between neighbouring hulls (world units). Kept at 0.22 in the 2026-12-12 spacing pass: measured,
+    /// a smaller side gap breaks valid formation behaviour - at 0.16 (and 0.11) 12 M18s / 7 Panzer IVs no longer stand
+    /// mirror-symmetric (neighbours turning in their slots touch hulls and the spacing nudges push them off their slots),
+    /// and at 0.19 (with the 0.08 depth gap) two groups marching one behind the other close to 0.30 apart (less than one
+    /// slot). The hulls themselves are never shrunk; VehicleHullSpacing keeps every pair at least 0.01 apart.
+    /// </summary>
     public const float LateralClearance = 0.22f;
-    /// <summary>Front-to-back gap left between neighbouring hulls (world units).</summary>
-    public const float DepthClearance = 0.15f;
+    /// <summary>Front-to-back gap left between neighbouring hulls (world units); reduced from 0.15 to 0.08 (2026-12-12): blocks
+    /// stand about 10% shallower per row; symmetry, reform and group-separation tests pass with it.</summary>
+    public const float DepthClearance = 0.08f;
     /// <summary>Groups larger than this use a centred grid instead of the searched symmetric pattern.</summary>
     public const int MaxPatternCount = 60;
 

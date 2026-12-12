@@ -223,6 +223,27 @@ public static class GroupMovement
     /// <summary>Takes <paramref name="unit"/> out of its formation (another order, death, removal); the rest re-form.</summary>
     public static void Detach(GroundUnit unit) => Detach(unit, true);
 
+    /// <summary>
+    /// Ends the march of <paramref name="unit"/>'s whole formation where it stands (GroupBaseAttack, 2026-12-12: every
+    /// member already reaches a Flak, so the block stops and fires instead of driving on to its exact slots - a fixed
+    /// casemate cannot aim while it drives). Every member's mover stops; positions, hull spacing and groups are kept.
+    /// </summary>
+    public static void HaltFormationOf(GroundUnit unit)
+    {
+        Formation f = FormationOf(unit);
+        if (f == null) return;
+        foreach (GroundUnit u in f.members)
+        {
+            if (ReferenceEquals(u, null)) continue;
+            byUnit.Remove(u);
+            if (u != null && u.Mover != null) u.Mover.Stop();
+        }
+
+        formations.Remove(f);
+        Recycle(f);
+        Raise();
+    }
+
     private static void Detach(GroundUnit unit, bool relayout)
     {
         if (ReferenceEquals(unit, null) || !byUnit.TryGetValue(unit, out Formation f)) return;

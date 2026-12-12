@@ -11,14 +11,18 @@ using Ironveil.Economy;
 ///              (Flak or troop) in production. Adding Flaks leaves less room for troops and vice versa; cancelling,
 ///              removing or completing an item frees its place. The limit is checked synchronously on the main thread
 ///              before anything is charged, so rapid clicks can never push the queue past 300.
-///   Queue fee  Flak orders only, Gold, separate from production costs: ceil(quantity / 10) = (quantity + 9) / 10 for
-///              the quantity being added (an increase pays only for the added quantity). Box 2 adds single Flaks
-///              without a fee. Troops pay no queue fee: each troop is paid in full when it is added (a per-unit
-///              snapshot, <see cref="ProductionOrder.paidPerUnit"/>) and handed to the troop production line
-///              (BaseUnitProduction) when its turn comes.
-///   Refunds    removing or reducing unstarted Flaks refunds the queue fee proportionally per fee-paid tranche, with
+///   Queue fee  Gold, separate from production costs, for every QUANTITY order placed through the queue window - Flaks
+///              and troops alike (2026-12-12): ceil(quantity / 10) = (quantity + 9) / 10 for the quantity being added
+///              (1 -> 1, 10 -> 1, 11 -> 2, 45 -> 5, 300 -> 30). A single click on Box 2 or a Row 3 box adds one item
+///              without a fee, as before.
+///   Materials  NEVER reserved (2026-12-12): placing an order takes no Concrete / Iron / Aluminium / Fuel / Military /
+///              Economy. Each item pays its normal price when it STARTS (the Flak construction system, or the troop
+///              line via TroopQueueAdapter). When the next item cannot be paid the queue pauses at it (AUTOMATICALLY
+///              PAUSED: INSUFFICIENT RESOURCES), keeps every remaining item and resumes on its own when it can.
+///   Refunds    removing or reducing unstarted items refunds the queue fee proportionally per fee-paid tranche, with
 ///              cumulative floor rounding and the exact remainder on the final removal (see FeeTranche); unstarted
-///              troops refund their price in full. A unit handed to its production system has consumed its fee.
+///              items paid no materials, so nothing else is owed. A unit handed to its production system has consumed
+///              its fee.
 ///   Excluded   APC / Conquest Truck (base-conquest vehicles, <see cref="UsesSharedQueue"/>) never enter this queue:
 ///              they keep their own direct production on the troop line (UnitProductionRules.TryStart) and use none
 ///              of the 300 places.
@@ -90,7 +94,7 @@ public static class ProductionQueueRules
 public enum ProductionType
 {
     Flak = 0,
-    /// <summary>A troop (ProductionOrder.unit): paid in full when added, no queue fee; shares the 300-item capacity.</summary>
+    /// <summary>A troop (ProductionOrder.unit): pays its price when it starts; queue fee for quantity orders; shares the 300-item capacity.</summary>
     Troop = 1,
 }
 
@@ -216,8 +220,6 @@ public sealed class ProductionOrder
     public ProductionType type;
     /// <summary>The troop type of a Troop order (null for Flaks).</summary>
     public UnitDefinition unit;
-    /// <summary>What ONE troop of this order was charged when it was added (refunds use exactly this, never today's price).</summary>
-    public List<UnitCost> paidPerUnit = new List<UnitCost>();
     public bool IsTroop => type == ProductionType.Troop;
     /// <summary>Total quantity ever accepted for this order (all tranches).</summary>
     public int requested;

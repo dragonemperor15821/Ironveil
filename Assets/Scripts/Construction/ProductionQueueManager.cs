@@ -24,16 +24,20 @@ using UnityEngine;
 /// SHARED CAPACITY (2026-12-12): Flaks and troops share ONE 300-item capacity (BaseProductionQueue.UsedUnits); every
 /// add of either kind is checked against it before anything is charged. APC / Conquest Truck never enter the queue
 /// (ProductionQueueRules.UsesSharedQueue).
-///   AddTroopOrder   checks the unit rules (UnitProductionRules.Evaluate) and the shared capacity, then charges the
-///                   troop's full price for the whole quantity at once (all or nothing), records a per-unit price
-///                   snapshot; no queue fee.
+///   AddTroopOrder   checks the unit rules (UnitProductionRules.Evaluate, resources excepted) and the shared capacity,
+///                   charges only the queue fee for a quantity order (1 Gold per 10, rounded up; a single click pays none)
+///                   and records the order. NO RESOURCE RESERVATION (2026-12-12): materials are never taken when an
+///                   order is placed - the troop pays its price when it actually STARTS (TroopQueueAdapter), exactly
+///                   like a Flak, so the HUD falls with each start. A start the resources cannot pay pauses the queue
+///                   at that order (AUTOMATICALLY PAUSED: INSUFFICIENT RESOURCES); nothing is removed and it resumes by
+///                   itself when the resources are there.
 ///   Process         ONE item in production per base, Flak or troop, in queue order. A troop the Group Limit cannot
 ///                   take yet stays pending (GroupCapacity; nothing charged again) and the next item may start.
 ///   CancelActive    cancels the item in production (Phase 4): removes it from its executor, releases its Flak
 ///                   position or capacity slot and refunds 90% (floor) of what it actually paid, above storage
 ///                   capacity; then the queue continues. Gold (queue fees, Half-Time Builds) is never refunded by it.
-///   Pending troops removed from the queue (CancelQueued / ReduceOrder / ownership loss) are refunded in full, as
-///   before: they never entered production.
+///   Pending troops removed from the queue (CancelQueued / ReduceOrder / CancelPendingOf / ownership loss) paid no
+///   materials, so only their queue-fee share is refunded (FeeTranche, the same proportional accounting as Flaks).
 /// </summary>
 public static class ProductionQueueManager
 {
@@ -156,19 +160,28 @@ public static class ProductionQueueManager
         return pending + inLine;
     }
 
-    /// <summary>Read-only: can <paramref name="quantity"/> troops of <paramref name="unit"/> be added (rules and the full price)?</summary>
-    public static UnitProductionResult EvaluateTroopAdd(BaseController controller, UnitDefinition unit, int quantity, ResourceManager resources)
+    /// <summary>
+    /// Read-only: can <paramref name="quantity"/> troops of <paramref name="unit"/> be added? Every unit rule except
+    /// resources (no reservation: a shortfall only pauses the queue when the troop's turn comes), the shared 300-item
+    /// capacity and - for a quantity order (<paramref name="chargeFee"/>) - the Gold of the queue fee.
+    /// </summary>
+    public static UnitProductionResult EvaluateTroopAdd(BaseController controller, UnitDefinition unit, int quantity, ResourceManager resources,
+        bool chargeFee = false) => EvaluateTroopAdd(controller, unit, quantity, resources, chargeFee, out _);
+
+    public static UnitProductionResult EvaluateTroopAdd(BaseController controller, UnitDefinition unit, int quantity, ResourceManager resources,
+        bool chargeFee, out long fee)
     {
+        fee = chargeFee ? ProductionQueueRules.QueueFee(quantity) : 0;
         if (unit != null && !ProductionQueueRules.UsesSharedQueue(unit)) return UnitProductionResult.NotInSharedQueue;
         UnitProductionQuote q = UnitProductionRules.Evaluate(controller, unit, resources);
+        // Resources are NOT a reason to refuse an order (no reservation): they are paid when each troop starts.
         if (q.status != UnitProductionResult.Available && q.status != UnitProductionResult.InsufficientResources &&
             q.status != UnitProductionResult.StorageInsufficient) return q.status;
-        if (q.status == UnitProductionResult.StorageInsufficient) return q.status; // one troop already exceeds storage
         if (quantity <= 0) return UnitProductionResult.StaleRequest;
         // One shared capacity: troops and Flaks together never exceed 300 items.
         if ((long)UsedUnits(controller) + quantity > ProductionQueueRules.MaxUnits) return UnitProductionResult.ProductionQueueFull;
-        foreach (UnitCost cost in unit.costs)
-            if (!resources.CanSpend(cost.resource, cost.amount * quantity)) return UnitProductionResult.InsufficientResources;
+        if (fee > 0 && (resources == null || !resources.IsConfigured(ResourceType.Gold))) return UnitProductionResult.NoResourceSystem;
+        if (fee > 0 && !resources.CanSpend(ResourceType.Gold, fee)) return UnitProductionResult.InsufficientGold;
         return UnitProductionResult.Available;
     }
 
@@ -176,39 +189,36 @@ public static class ProductionQueueManager
         AddTroopOrder(controller, unit, quantity, ResourceManager.Instance, expectedQueued);
 
     /// <summary>
-    /// Adds <paramref name="quantity"/> troops of <paramref name="unit"/> to the universal queue: every unit rule is
-    /// checked first, then the full price of the whole quantity is spent at once (all or nothing; nothing is charged or
-    /// queued when anything is refused). No queue fee; the shared 300-item capacity applies. The queue is processed at once, so on an idle
-    /// base the first troop enters production immediately. <paramref name="expectedQueued"/> (when &gt;= 0) is the
-    /// <see cref="TroopsQueued"/> count the caller showed: a different live value is a stale click and nothing happens.
+    /// Adds <paramref name="quantity"/> troops of <paramref name="unit"/> to the universal queue. Every unit rule except
+    /// resources is checked first; nothing is charged or queued when anything is refused. NO materials are taken here
+    /// (no reservation): each troop pays its price when it starts. A quantity order (<paramref name="chargeFee"/>, the
+    /// queue window) pays the queue fee of 1 Gold per 10, rounded up; a single click (Row 3 box) pays none. The shared
+    /// 300-item capacity applies. The queue is processed at once, so on an idle base with the resources the first troop
+    /// enters production immediately. <paramref name="expectedQueued"/> (when &gt;= 0) is the <see cref="TroopsQueued"/>
+    /// count the caller showed: a different live value is a stale click and nothing happens.
     /// </summary>
     public static ProductionQueueOperation AddTroopOrder(BaseController controller, UnitDefinition unit, int quantity, ResourceManager resources,
-        int expectedQueued = -1)
+        int expectedQueued = -1, bool chargeFee = false)
     {
         var op = new ProductionQueueOperation { result = ProductionQueueResult.TroopRefused };
-        op.troopStatus = EvaluateTroopAdd(controller, unit, quantity, resources);
+        op.troopStatus = EvaluateTroopAdd(controller, unit, quantity, resources, chargeFee, out long fee);
         if (op.troopStatus == UnitProductionResult.ProductionQueueFull) op.result = ProductionQueueResult.QueueLimitReached;
         else if (op.troopStatus == UnitProductionResult.NotInSharedQueue) op.result = ProductionQueueResult.ExcludedFromQueue;
+        else if (op.troopStatus == UnitProductionResult.InsufficientGold) op.result = ProductionQueueResult.InsufficientGold;
         if (op.troopStatus != UnitProductionResult.Available) return op;
         if (expectedQueued >= 0 && expectedQueued != TroopsQueued(controller)) { op.troopStatus = UnitProductionResult.StaleRequest; return op; }
 
-        var spent = new List<UnitCost>(unit.costs.Count);
-        foreach (UnitCost cost in unit.costs)
+        if (fee > 0 && !resources.TrySpend(ResourceType.Gold, fee, out ResourceTransactionResult _))
         {
-            long amount = cost.amount * quantity;
-            if (amount > 0 && !resources.TrySpend(cost.resource, amount, out ResourceTransactionResult _))
-            {
-                UnitProductionRules.Refund(resources, spent, controller);
-                op.troopStatus = UnitProductionResult.SpendFailed;
-                return op;
-            }
-
-            spent.Add(new UnitCost(cost.resource, amount));
+            op.troopStatus = UnitProductionResult.SpendFailed;
+            op.result = ProductionQueueResult.SpendFailed;
+            return op;
         }
 
         BaseProductionQueue queue = EnsureQueue(controller);
-        ProductionOrder order = queue.AppendOrder(ProductionType.Troop, quantity, 0, unit, unit.costs);
+        ProductionOrder order = queue.AppendOrder(ProductionType.Troop, quantity, fee, unit);
         op.orderId = order.id;
+        op.feeCharged = fee;
         op.result = ProductionQueueResult.Accepted;
         op.troopStatus = UnitProductionResult.Started;
         queue.MarkDirty();
@@ -217,17 +227,83 @@ public static class ProductionQueueManager
         return op;
     }
 
-    /// <summary>Gives back the price of <paramref name="units"/> unstarted troops of a troop order (their per-unit snapshot).</summary>
-    private static void RefundUnstartedTroops(ResourceManager resources, ProductionOrder order, int units, BaseController context)
+    /// <summary>
+    /// The queue window's OK (2026-12-12): queues <paramref name="quantity"/> of the window's item - Flaks when
+    /// <paramref name="unit"/> is null, otherwise that troop - paying the queue fee of 1 Gold per 10, rounded up.
+    /// <paramref name="expectedUsedUnits"/> (when &gt;= 0) is the shared capacity the window showed.
+    /// </summary>
+    public static ProductionQueueOperation QueueItem(BaseController controller, UnitDefinition unit, int quantity, ResourceManager resources,
+        int expectedUsedUnits = -1)
     {
-        if (order == null || order.type != ProductionType.Troop || units <= 0) return;
-        // Never entered production: 100% back, above storage capacity; Military / Economy leave the "used" amount.
-        foreach (UnitCost c in order.paidPerUnit)
+        if (expectedUsedUnits >= 0 && CheckManageable(controller) == ProductionQueueResult.Accepted && expectedUsedUnits != UsedUnits(controller))
+            return new ProductionQueueOperation { result = ProductionQueueResult.QueueChanged };
+        if (unit == null)
         {
-            long amount = c.amount * units;
-            if (amount > 0 && !ResourceRefunds.CreditAboveCapacity(resources, c.resource, amount))
-                Debug.LogWarning($"Refund of {amount} {c.resource} for cancelled pending troops was refused.", context);
+            ProductionQueueOperation op = AddOrder(controller, ProductionType.Flak, quantity, resources);
+            if (op.Succeeded) Process(controller);
+            return op;
         }
+
+        return AddTroopOrder(controller, unit, quantity, resources, -1, true);
+    }
+
+    // ------------------------------------------------------------------ per item (the queue window's context)
+
+    /// <summary>True when <paramref name="order"/> produces the item: any Flak order for a null unit, else that troop.</summary>
+    public static bool IsItem(ProductionOrder order, UnitDefinition unit) =>
+        order != null && (unit == null ? order.type == ProductionType.Flak : order.type == ProductionType.Troop && order.unit == unit);
+
+    /// <summary>The item in production on the base (null unit = Flak); false when nothing is.</summary>
+    public static bool TryGetActiveItem(BaseController controller, out UnitDefinition unit)
+    {
+        unit = null;
+        if (!TryGetActive(controller, out ProductionType type, out _, out _, out UnitDefinition active)) return false;
+        unit = type == ProductionType.Troop ? active : null;
+        return type == ProductionType.Flak || active != null;
+    }
+
+    /// <summary>True while the item (null = Flak) is the one in production on the base.</summary>
+    public static bool IsActiveItem(BaseController controller, UnitDefinition unit) =>
+        TryGetActiveItem(controller, out UnitDefinition active) && active == unit;
+
+    /// <summary>Unstarted units of the item (null = Flak) waiting in the base's shared queue.</summary>
+    public static int PendingOf(BaseController controller, UnitDefinition unit)
+    {
+        BaseProductionQueue queue = GetQueue(controller);
+        if (queue == null) return 0;
+        int n = 0;
+        foreach (ProductionOrder o in queue.Orders) if (IsItem(o, unit)) n += Math.Max(0, o.remaining);
+        return n;
+    }
+
+    /// <summary>True when the item (null = Flak) is in production or waiting in the base's shared queue.</summary>
+    public static bool HasProductionOf(BaseController controller, UnitDefinition unit) =>
+        IsActiveItem(controller, unit) || PendingOf(controller, unit) > 0;
+
+    /// <summary>
+    /// Cancels every UNSTARTED unit of the item (null = Flak) through <see cref="RemoveOrder(BaseController, int, ResourceManager, int)"/>,
+    /// so each order is refunded with exactly the existing proportional queue-fee rules. The unit in production is never
+    /// touched (it has its own cancel). Returns the combined Gold moved; Removed when anything was cancelled.
+    /// </summary>
+    public static ProductionQueueOperation CancelPendingOf(BaseController controller, UnitDefinition unit, ResourceManager resources = null)
+    {
+        if (resources == null) resources = ResourceManager.Instance;
+        var total = new ProductionQueueOperation { result = ProductionQueueResult.NothingToRemove };
+        if (CheckManageable(controller) is var check && check != ProductionQueueResult.Accepted) { total.result = check; return total; }
+        BaseProductionQueue queue = GetQueue(controller);
+        if (queue == null) return total;
+        var ids = new List<int>();
+        foreach (ProductionOrder o in queue.Orders) if (o.remaining > 0 && IsItem(o, unit)) ids.Add(o.id);
+        foreach (int id in ids)
+        {
+            ProductionQueueOperation op = RemoveOrder(controller, id, resources);
+            if (!op.Succeeded) continue;
+            total.result = ProductionQueueResult.Removed;
+            total.refundOwed += op.refundOwed;
+            total.refundCredited += op.refundCredited;
+        }
+
+        return total;
     }
 
     public static ProductionQueueOperation IncreaseOrder(BaseController controller, int orderId, int quantity, int expectedUsedUnits = -1) =>
@@ -242,7 +318,6 @@ public static class ProductionQueueManager
         ProductionOrder order = queue != null ? queue.Find(orderId) : null;
         if (CheckManageable(controller) is var check && check != ProductionQueueResult.Accepted) { op.result = check; return op; }
         if (order == null) { op.result = ProductionQueueResult.OrderNotFound; return op; }
-        if (order.type == ProductionType.Troop) { op.result = ProductionQueueResult.TypeUnavailable; return op; } // add a new troop order instead
         if (expectedUsedUnits >= 0 && expectedUsedUnits != queue.UsedUnits) { op.result = ProductionQueueResult.QueueChanged; return op; }
         op.result = EvaluateAdd(controller, order.type, quantity, resources, out long fee);
         if (op.result != ProductionQueueResult.Accepted) return op;
@@ -288,8 +363,7 @@ public static class ProductionQueueManager
 
         int take = Math.Min(quantity, order.remaining);
         op.refundOwed = RemoveUnstarted(order, take);
-        op.refundCredited = CreditGold(resources, op.refundOwed);
-        RefundUnstartedTroops(resources, order, take, controller);
+        op.refundCredited = CreditGold(resources, op.refundOwed); // unstarted troops paid no materials: the fee share is all
         bool gone = order.remaining == 0 && queue.ActiveOrderId != order.id;
         if (gone) queue.RemoveOrder(order);
         op.result = gone ? ProductionQueueResult.Removed : ProductionQueueResult.Updated;
@@ -419,9 +493,7 @@ public static class ProductionQueueManager
         resources = resources ?? ResourceManager.Instance;
         foreach (ProductionOrder order in queue.Orders)
         {
-            int units = order.remaining;
-            op.refundOwed += RemoveUnstarted(order, units);
-            RefundUnstartedTroops(resources, order, units, controller);
+            op.refundOwed += RemoveUnstarted(order, order.remaining);
         }
 
         op.refundCredited = CreditGold(resources, op.refundOwed);

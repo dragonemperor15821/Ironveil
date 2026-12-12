@@ -12,7 +12,7 @@ namespace Ironveil.WorldGeneration.Tests
 {
     /// <summary>
     /// NPC Flak never reaches the Home Base troop deployment area. The Home Base is placed after the 350 standard (NPC)
-    /// bases and only on a site whose every NPC base root is at least max Flak reach (L4 outer edge, 26) + the
+    /// bases and only on a site whose every NPC base root is at least the preserved clearance reach 26 (BaseSpawner.HomeBaseClearanceFlakReach; previous L4 outer edge) + the
     /// deployment area radius (gate spawn, exit and the 98 original formation slots, widened by the largest vehicle) +
     /// the safety margin away. Checked on many seeds in the real World Explorer and on MainBuild's world:
     ///   - the clearance is exactly 26 + radius + margin, and the radius covers the REAL formation of the placed Home Base;
@@ -44,11 +44,13 @@ namespace Ironveil.WorldGeneration.Tests
                 .Where(c => c != home && c.transform.IsChildOf(spawner.transform)).ToArray();
             Assert.AreEqual(350, npcs.Length, label + ": the 350 standard bases are all there");
 
-            float reach = FlakLevelRanges.GetRangeUnity(FlakUpgradeRules.MaxLevel).Maximum;
-            Assert.AreEqual(26f, reach, 1e-4f, "the approved L4 outer edge");
+            // Placement is pinned to the previous outer reach (26), independent of the corrected combat bands (L4 14-16).
+            float reach = BaseSpawner.HomeBaseClearanceFlakReach;
+            Assert.AreEqual(26f, reach, 1e-4f, "the preserved Home Base clearance reach");
+            Assert.Less(FlakLevelRanges.GetRangeUnity(FlakUpgradeRules.MaxLevel).Maximum, reach, "every combat band (L4 outer edge 16) lies inside it");
             Assert.AreEqual(BaseSpawner.DefaultHomeBaseFlakSafetyMargin, spawner.HomeBaseFlakSafetyMargin, 1e-4f, label + ": scene margin");
             Assert.AreEqual(reach + spawner.LastHomeBaseDeploymentRadius + spawner.HomeBaseFlakSafetyMargin, spawner.LastHomeBaseNpcClearance, 1e-4f,
-                label + ": clearance = Flak L4 reach + deployment radius + margin");
+                label + ": clearance = preserved reach 26 + deployment radius + margin (unchanged placement)");
 
             // The REAL deployment area of the placed Home Base (the same geometry BaseFormation uses).
             UnitDeploymentSettings s = UnitDeploymentSettings.Current;

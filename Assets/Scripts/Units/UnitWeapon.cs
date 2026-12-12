@@ -163,6 +163,24 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
     }
 
     /// <summary>
+    /// GROUP FOCUS (2026-12-12, GroupBaseAttack): fire at <paramref name="groupTarget"/> - the group's target Flak - whenever
+    /// it is attackable and within this weapon's range; otherwise as <see cref="PreferFlakInRange()"/>. A group then
+    /// finishes one Flak with whole volleys instead of splitting each volley across Flaks (measured: 27 Wespes split
+    /// about 14/13 needed 4-5 volleys per 5,400-HP Flak instead of 2). Damage, range and reload are unchanged.
+    /// </summary>
+    public void PreferFlakInRange(FlakHealth groupTarget)
+    {
+        if (forcedBase != null && groupTarget != null && forcedBase.Owns(groupTarget) && IsHostileFlak(groupTarget) && InWeaponRange(groupTarget))
+        {
+            flakTarget = groupTarget;
+            target = null;
+            return;
+        }
+
+        PreferFlakInRange();
+    }
+
+    /// <summary>
     /// Group base attack: switch to the forced base's nearest surviving Flak WITHIN weapon range, when the current target
     /// is out of range (the troop holds its formation slot and engages what it can reach). No change otherwise.
     /// </summary>

@@ -146,12 +146,16 @@ public sealed class FlakQueueAdapter : IProductionAdapter
 }
 
 /// <summary>
-/// Universal queue -> troop production line (2026-12-03). A troop order was paid in full when it was added
-/// (ProductionQueueManager.AddTroopOrder), so starting one hands ONE already-paid troop (its per-unit snapshot) to the
-/// base's BaseUnitProduction, which builds and deploys it exactly as before, and reserves its capacity slot at once.
-/// A troop is handed over only while the Group Limit has room for it (TroopGroups.AvailableFor); otherwise it stays
-/// pending in the universal queue (GroupCapacity, never charged again) and later items may proceed. The tracking token
-/// is the line order's unique serial.
+/// Universal queue -> troop production line (2026-12-03). NO RESERVATION (2026-12-12): a troop order paid nothing for
+/// its materials when it was added, so starting one SPENDS that troop's normal price now (every cost through
+/// ResourceManager.TrySpend, all or nothing) and hands it, with exactly what it paid, to the base's BaseUnitProduction,
+/// which builds and deploys it as before and reserves its capacity slot at once. Each start is one ledger transaction,
+/// so the resource HUD falls with every troop that starts.
+///   - A troop the Group Limit cannot take yet stays pending (GroupCapacity) and later items may proceed.
+///   - A troop the resources cannot pay pauses the queue at that order (InsufficientResources / StorageInsufficient):
+///     nothing is removed or skipped, and the queue resumes by itself when the resources arrive (resource events mark
+///     the queue dirty).
+/// The tracking token is the line order's unique serial.
 /// </summary>
 public sealed class TroopQueueAdapter : IProductionAdapter
 {
@@ -178,16 +182,16 @@ public sealed class TroopQueueAdapter : IProductionAdapter
         UnitDefinition def = order != null ? order.unit : null;
         BaseUnitProduction line = UnitProductionRules.GetQueue(controller);
         check.unitNumber = line != null ? line.ProducedCount + line.Count + 1 : 1;
-        UnitProductionQuote q = UnitProductionRules.Evaluate(controller, def, null);
+        UnitProductionQuote q = UnitProductionRules.Evaluate(controller, def, ResourceManager.Instance);
         switch (q.status)
         {
-            // Already paid: resources are not checked again. NoResourceSystem is what Evaluate reports for a null
-            // ResourceManager after every other rule passed.
+            // Resources are checked AFTER the group capacity (below): a troop waiting for capacity never blocks the queue.
             case UnitProductionResult.Available:
-            case UnitProductionResult.NoResourceSystem:
             case UnitProductionResult.InsufficientResources:
             case UnitProductionResult.StorageInsufficient:
                 break;
+            case UnitProductionResult.NoResourceSystem:
+                check.reason = ProductionPauseReason.RequirementUnavailable; check.reasonText = "RESOURCE SYSTEM NOT RUNNING"; return check;
             case UnitProductionResult.NotOwned:
                 check.reason = ProductionPauseReason.NotOwned; check.reasonText = "NOT YOUR BASE"; return check;
             case UnitProductionResult.BaseDestroyed:
@@ -208,8 +212,35 @@ public sealed class TroopQueueAdapter : IProductionAdapter
             return check;
         }
 
+        if (q.status == UnitProductionResult.StorageInsufficient)
+        {
+            check.reason = ProductionPauseReason.StorageInsufficient;
+            check.reasonText = "STORAGE INSUFFICIENT: " + def.displayName + " costs more than you can store (" + Amounts(q.exceedsStorage) + " over)";
+            return check;
+        }
+
+        if (q.status == UnitProductionResult.InsufficientResources)
+        {
+            check.reason = ProductionPauseReason.InsufficientResources;
+            check.reasonText = "INSUFFICIENT RESOURCES: " + Amounts(q.missing) + " short for " + def.displayName;
+            return check;
+        }
+
         check.canStart = true;
         return check;
+    }
+
+    private static string Amounts(List<KeyValuePair<ResourceType, long>> amounts)
+    {
+        var sb = new StringBuilder();
+        if (amounts != null)
+            foreach (KeyValuePair<ResourceType, long> a in amounts)
+            {
+                if (sb.Length > 0) sb.Append(", ");
+                sb.Append(ResourceHudFormat.Amount(a.Value)).Append(' ').Append(a.Key);
+            }
+
+        return sb.ToString();
     }
 
     public bool TryStartNext(BaseController controller, ProductionOrder order, int expectedUnitNumber, out string token, out ProductionStartCheck failure)
@@ -217,9 +248,27 @@ public sealed class TroopQueueAdapter : IProductionAdapter
         token = null;
         failure = CheckNext(controller, order);
         if (!failure.canStart) return false;
+        // Pay this troop's normal price NOW (all or nothing): the one moment its materials leave the ledger.
+        ResourceManager resources = ResourceManager.Instance;
+        var spent = new List<UnitCost>(order.unit.costs.Count);
+        foreach (UnitCost cost in order.unit.costs)
+        {
+            if (cost.amount <= 0) continue;
+            if (!resources.TrySpend(cost.resource, cost.amount, out ResourceTransactionResult _))
+            {
+                UnitProductionRules.Refund(resources, spent, controller);
+                failure = CheckNext(controller, order);
+                if (failure.canStart)
+                    failure = new ProductionStartCheck { reason = ProductionPauseReason.RequirementUnavailable, reasonText = "TROOP PAYMENT FAILED (" + cost.resource + ")" };
+                return false;
+            }
+
+            spent.Add(cost);
+        }
+
         BaseUnitProduction line = UnitProductionRules.GetQueue(controller);
         if (line == null) line = controller.gameObject.AddComponent<BaseUnitProduction>();
-        BaseUnitProduction.Order o = line.Enqueue(order.unit, new List<UnitCost>(order.paidPerUnit));
+        BaseUnitProduction.Order o = line.Enqueue(order.unit, spent);
         line.ReserveHead();
         token = TokenPrefix + o.Serial;
         started[token] = o;

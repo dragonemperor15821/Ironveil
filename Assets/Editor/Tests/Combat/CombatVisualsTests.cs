@@ -314,7 +314,11 @@ namespace Ironveil.Combat.Tests
             BaseController b = EnemyBase(Vector3.zero, 1);
             BaseCombatState s = BaseCombatState.For(b);
             FlakHealth near = s.Flaks[0];
-            GroundUnit shooter = Spawn(p4, BaseController.PlayerOwnerId, Outside(s, near, 6f));
+            // 1 beyond the L1 band (8-10 from the base centre), within the Panzer IV's 10 range of the Flak: the Flaks
+            // cannot answer (6 from the Flak was the old 16-20 band's blind spot; it is now inside the band).
+            Vector3 r = near.transform.position - s.transform.position;
+            r.y = 0f;
+            GroundUnit shooter = Spawn(p4, BaseController.PlayerOwnerId, Outside(s, near, FlakLevelRanges.GetRangeUnity(1).Maximum + 1f - r.magnitude));
             var impacts = new List<Vector3>();
             var applied = new List<float>();
             System.Action<CombatProjectile> onImpact = p =>

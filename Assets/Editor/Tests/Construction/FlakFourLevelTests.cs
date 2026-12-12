@@ -118,17 +118,17 @@ namespace Ironveil.Construction.Tests
 
         // ------------------------------------------------------------------ ranges
 
-        [TestCase(1, 16f, 20f)]
-        [TestCase(2, 18f, 22f)]
-        [TestCase(3, 20f, 24f)]
-        [TestCase(4, 22f, 26f)]
+        [TestCase(1, 8f, 10f)]
+        [TestCase(2, 10f, 12f)]
+        [TestCase(3, 12f, 14f)]
+        [TestCase(4, 14f, 16f)]
         public void Ranges_AreTheApprovedBands(int level, float min, float max)
         {
             FlakRangeBand sc = FlakLevelRanges.GetRangeSC(level);
             Assert.AreEqual(min, sc.Minimum);
             Assert.AreEqual(max, sc.Maximum);
             Assert.AreEqual(RangeUnits.StrategyCombatReference, sc.Units);
-            Assert.AreEqual(4f, sc.Width, "every band is 4 wide");
+            Assert.AreEqual(2f, sc.Width, "every band is 2 wide");
 
             FlakRangeBand unity = FlakLevelRanges.GetRangeUnity(level);
             Assert.AreEqual(RangeUnits.UnityWorld, unity.Units);
@@ -140,18 +140,18 @@ namespace Ironveil.Construction.Tests
         }
 
         [Test]
-        public void Ranges_ShiftOutwardByTwoPerLevel_AndOverlap()
+        public void Ranges_ShiftOutwardByTwoPerLevel_AndMeet()
         {
             for (int level = 2; level <= FlakUpgradeRules.MaxLevel; level++)
             {
                 FlakRangeBand lo = FlakLevelRanges.GetRangeSC(level - 1), hi = FlakLevelRanges.GetRangeSC(level);
                 Assert.AreEqual(FlakLevelRanges.LevelStepSC, hi.Minimum - lo.Minimum);
                 Assert.AreEqual(FlakLevelRanges.LevelStepSC, hi.Maximum - lo.Maximum);
-                Assert.Less(hi.Minimum, lo.Maximum, "successive bands overlap");
+                Assert.AreEqual(lo.Maximum, hi.Minimum, "successive bands meet: no gap between levels");
             }
 
             Assert.AreEqual(2f, FlakLevelRanges.LevelStepSC);
-            Assert.AreEqual(4f, FlakLevelRanges.BandWidthSC);
+            Assert.AreEqual(2f, FlakLevelRanges.BandWidthSC);
         }
 
         [TestCase(0)]
@@ -165,46 +165,42 @@ namespace Ironveil.Construction.Tests
         }
 
         [Test]
-        public void Ranges_FlakLevelN_EqualsFormationLevelNPlus2_AndTheFormationTableIsUnchanged()
+        public void Ranges_CombatBands_L1To4_AndTheFormationTableIsUnchanged()
         {
+            float[] min = { 8f, 10f, 12f, 14f }, max = { 10f, 12f, 14f, 16f };
             for (int level = 1; level <= 4; level++)
             {
-                BaseLevel formation = FlakLevelRanges.EquivalentFormationLevel(level);
-                Assert.AreEqual(level + 2, (int)formation);
-                FlakRangeBand a = FlakLevelRanges.GetRangeSC(level), b = FlakRangeTable.ApprovedRangeSC(formation);
-                Assert.AreEqual(b.Minimum, a.Minimum, "L" + level);
-                Assert.AreEqual(b.Maximum, a.Maximum, "L" + level);
+                FlakRangeBand a = FlakLevelRanges.GetRangeSC(level);
+                Assert.AreEqual(min[level - 1], a.Minimum, "L" + level);
+                Assert.AreEqual(max[level - 1], a.Maximum, "L" + level);
             }
 
-            Assert.AreEqual(22f, FlakRangeTable.ApprovedRangeSC(BaseLevel.L6).Minimum, "Flak L4 inherits the original L6 band");
-            Assert.AreEqual(26f, FlakRangeTable.ApprovedRangeSC(BaseLevel.L6).Maximum);
+            // World-generation placement (crossfire) keeps its own base-level table, unchanged.
             float[] expMin = { 12f, 14f, 16f, 18f, 20f, 22f }, expMax = { 16f, 18f, 20f, 22f, 24f, 26f };
             for (int lv = 1; lv <= 6; lv++)
             {
                 Assert.AreEqual(expMin[lv - 1], FlakRangeTable.ApprovedRangeSC((BaseLevel)lv).Minimum, "formation table L" + lv);
                 Assert.AreEqual(expMax[lv - 1], FlakRangeTable.ApprovedRangeSC((BaseLevel)lv).Maximum, "formation table L" + lv);
             }
-
-            Assert.AreEqual(1f, FlakRangeTable.ProvisionalScToUnity, "S still the provisional 1.0");
         }
 
         [Test]
         public void Ranges_AreFull3D_FromTheBaseCentre_InclusiveAtBothEnds()
         {
             Vector3 centre = new Vector3(10f, 5f, -3f);
-            // L4: 22..26
-            Assert.AreEqual(RangeBandStatus.InBand, FlakLevelRanges.Classify(4, centre, centre + new Vector3(0f, 0f, 22f)));
-            Assert.AreEqual(RangeBandStatus.InBand, FlakLevelRanges.Classify(4, centre, centre + new Vector3(26f, 0f, 0f)));
-            Assert.AreEqual(RangeBandStatus.InsideMinimum, FlakLevelRanges.Classify(4, centre, centre + new Vector3(0f, 0f, 21.99f)));
-            Assert.AreEqual(RangeBandStatus.BeyondMaximum, FlakLevelRanges.Classify(4, centre, centre + new Vector3(0f, 0f, 26.01f)));
-            // Horizontal 25 (in band) but 10 higher: 3D 26.93 > 26.
-            Assert.AreEqual(RangeBandStatus.BeyondMaximum, FlakLevelRanges.Classify(4, centre, centre + new Vector3(0f, 10f, 25f)));
-            // Horizontal 21 (inside minimum) but 8 higher: 3D 22.47 -> in band.
-            Assert.IsTrue(FlakLevelRanges.CanEngage(4, centre, centre + new Vector3(21f, 8f, 0f)));
-            // The same point by level: 19 is L1 and L2 only.
-            Vector3 p19 = centre + new Vector3(0f, 0f, 19f);
+            // L4: 14..16
+            Assert.AreEqual(RangeBandStatus.InBand, FlakLevelRanges.Classify(4, centre, centre + new Vector3(0f, 0f, 14f)));
+            Assert.AreEqual(RangeBandStatus.InBand, FlakLevelRanges.Classify(4, centre, centre + new Vector3(16f, 0f, 0f)));
+            Assert.AreEqual(RangeBandStatus.InsideMinimum, FlakLevelRanges.Classify(4, centre, centre + new Vector3(0f, 0f, 13.99f)));
+            Assert.AreEqual(RangeBandStatus.BeyondMaximum, FlakLevelRanges.Classify(4, centre, centre + new Vector3(0f, 0f, 16.01f)));
+            // Horizontal 15 (in band) but 10 higher: 3D 18.03 > 16.
+            Assert.AreEqual(RangeBandStatus.BeyondMaximum, FlakLevelRanges.Classify(4, centre, centre + new Vector3(0f, 10f, 15f)));
+            // Horizontal 13 (inside minimum) but 6 higher: 3D 14.32 -> in band.
+            Assert.IsTrue(FlakLevelRanges.CanEngage(4, centre, centre + new Vector3(13f, 6f, 0f)));
+            // The same point by level: 10 is the L1 maximum and the L2 minimum (inclusive at both ends).
+            Vector3 p10 = centre + new Vector3(0f, 0f, 10f);
             CollectionAssert.AreEqual(new[] { true, true, false, false },
-                Enumerable.Range(1, 4).Select(l => FlakLevelRanges.CanEngage(l, centre, p19)).ToArray());
+                Enumerable.Range(1, 4).Select(l => FlakLevelRanges.CanEngage(l, centre, p10)).ToArray());
         }
 
         [Test]
@@ -217,10 +213,11 @@ namespace Ironveil.Construction.Tests
                 BaseFlakDefence d = go.AddComponent<BaseFlakDefence>();
                 Assert.AreEqual(1, d.FlakLevel);
                 Assert.AreEqual(go.transform.position, d.BaseCentre);
-                Assert.AreEqual(16f, d.RangeSC.Minimum);
-                Assert.AreEqual(20f, d.RangeUnity.Maximum);
-                Assert.IsTrue(d.CanEngage(go.transform.position + new Vector3(0f, 0f, 18f)));
-                Assert.IsFalse(d.CanEngage(go.transform.position + new Vector3(0f, 0f, 21f)));
+                Assert.AreEqual(8f, d.RangeSC.Minimum);
+                Assert.AreEqual(10f, d.RangeUnity.Maximum);
+                Assert.IsTrue(d.CanEngage(go.transform.position + new Vector3(0f, 0f, 9f)));
+                Assert.IsFalse(d.CanEngage(go.transform.position + new Vector3(0f, 0f, 11f)));
+                Assert.IsFalse(d.CanEngage(go.transform.position + new Vector3(0f, 0f, 7f)), "inside the 8 minimum");
             }
             finally
             {
@@ -305,75 +302,14 @@ namespace Ironveil.Construction.Tests
         }
 
         [Test]
-        public void Crossfire_Clusters_KeepTwoSupportersAtEveryFront_WithEveryMemberAtL4()
+        public void Crossfire_FormationLayoutTable_IsSeparateFromTheCombatBands()
         {
-            FlakRangeBand l4 = FlakLevelRanges.GetRangeUnity(4);
-            int fronts = 0;
-            foreach (var cluster in LoadFormations().Where(m => m.kind == "cluster").GroupBy(m => m.mode + " " + m.seed + " " + m.formation))
-            {
-                foreach (Member target in cluster)
-                {
-                    fronts++;
-                    int supporters = cluster.Count(s => s.id != target.id && InBand(CrossfireGeometry.Distance3D(s.centre, Front(target)), l4));
-                    Assert.GreaterOrEqual(supporters, 2, $"{cluster.Key} front of {target.id} at L4");
-                }
-            }
-
-            Assert.AreEqual(64, fronts);
-        }
-
-        [Test]
-        public void Crossfire_PairsWithAnL6Member_KeepTheirCrossfireAtL4()
-        {
-            FlakRangeBand l4 = FlakLevelRanges.GetRangeUnity(4);
-            int checkedPairs = 0;
-            foreach (var pair in LoadFormations().Where(m => m.kind == "pair").GroupBy(m => m.seed + " " + m.formation))
-            {
-                Member a = pair.First(m => m.role == "A"), b = pair.First(m => m.role == "B");
-                if (a.level == 5 && b.level == 5) continue;
-                checkedPairs++;
-                Assert.IsTrue(InBand(CrossfireGeometry.Distance3D(b.centre, Front(a)), l4), pair.Key + " B at A's front");
-                Assert.IsTrue(InBand(CrossfireGeometry.Distance3D(a.centre, Front(b)), l4), pair.Key + " A at B's front");
-            }
-
-            Assert.AreEqual(24, checkedPairs, "8 L6/L6 + 16 mixed L5/L6 pairs");
-        }
-
-        [Test]
-        public void Crossfire_L5L5Pairs_ExactlyThreeLoseTheirCrossfireAtL4_AllHoldAtTheMappedL3()
-        {
-            FlakRangeBand l3 = FlakLevelRanges.GetRangeUnity(3), l4 = FlakLevelRanges.GetRangeUnity(4);
-            var failingAtL4 = new List<string>();
-            int l5Pairs = 0;
-            foreach (var pair in LoadFormations().Where(m => m.kind == "pair").GroupBy(m => m.seed + " " + m.formation))
-            {
-                Member a = pair.First(m => m.role == "A"), b = pair.First(m => m.role == "B");
-                if (a.level != 5 || b.level != 5) continue;
-                l5Pairs++;
-                float dA = CrossfireGeometry.Distance3D(b.centre, Front(a)), dB = CrossfireGeometry.Distance3D(a.centre, Front(b));
-                Assert.IsTrue(InBand(dA, l3) && InBand(dB, l3), pair.Key + ": original L5 geometry holds at the mapped Flak L3 (20-24)");
-                if (!(InBand(dA, l4) && InBand(dB, l4)))
-                {
-                    failingAtL4.Add(pair.Key);
-                    Assert.AreEqual(RangeBandStatus.InsideMinimum, CrossfireGeometry.Classify(Mathf.Min(dA, dB), l4), pair.Key + " fails by the L4 minimum");
-                    Assert.GreaterOrEqual(Mathf.Min(dA, dB), 20f);
-                }
-            }
-
-            Assert.AreEqual(5, l5Pairs);
-            CollectionAssert.AreEquivalent(new[] { "12345 FORM_PAIR_003", "777 FORM_PAIR_002", "424242 FORM_PAIR_006" }, failingAtL4);
-        }
-
-        [Test]
-        public void Crossfire_MappedLevels_ReproduceEveryOriginalVerdict()
-        {
-            // old L5 -> Flak L3 (20-24), old L6 -> Flak L4 (22-26): identical bands, identical results.
-            foreach (Member m in LoadFormations())
-            {
-                FlakRangeBand mapped = FlakLevelRanges.GetRangeUnity(m.level - 2);
-                Assert.AreEqual(Original(m).Minimum, mapped.Minimum, m.id);
-                Assert.AreEqual(Original(m).Maximum, mapped.Maximum, m.id);
-            }
+            // 2026-12-12: the combat bands are L1 8-10 ... L4 14-16 (user specification). World-generation placement keeps
+            // its own base-level table (above: the original verdicts still hold with it); the combat bands no longer
+            // equal "formation level + 2", so base-to-base crossfire from the L5/L6 layouts is no longer reached by
+            // Flak fire (reported as an open consequence, not changed here).
+            for (int level = 1; level <= 4; level++)
+                Assert.Less(FlakLevelRanges.GetRangeSC(level).Maximum, FlakRangeTable.ApprovedRangeSC(BaseLevel.L5).Minimum, "L" + level);
         }
     }
 }

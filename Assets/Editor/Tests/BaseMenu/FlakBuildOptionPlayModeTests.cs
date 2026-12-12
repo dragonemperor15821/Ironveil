@@ -169,17 +169,17 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual("#3  6:00", _build.ProgressText.text);
             StringAssert.Contains("Started base turret #3", _build.Info.Footer.text);
 
-            // ---- Second click after the guard (2026-12-03): #3 is under construction, so Box 2 offers to CANCEL it
-            // instead of adding another copy; KEEP BUILDING changes nothing. #4 then goes into the universal queue.
+            // ---- Second click after the guard (2026-12-12): #3 is under construction, so Box 2 opens the queue window
+            // for Flaks (how often? / cancel) instead of adding another copy; closing it changes nothing. #4 then goes
+            // into the universal queue.
             yield return WaitRealtime(0.5f);
             _build.Cell.Click();
-            Assert.AreEqual(FlakConstructionResult.CancelOffered, _build.LastClickResult, _build.LastFeedback);
-            Assert.IsTrue(_build.LastPromptOpened, "the cancel prompt opened");
-            BaseMenuCancelPrompt prompt = BaseMenuCancelPrompt.Current;
-            Assert.IsTrue(prompt.IsOpen);
-            StringAssert.Contains("FLAK #3", prompt.TitleText.text, "the prompt names the item");
-            prompt.KeepButton.onClick.Invoke();
-            Assert.IsFalse(prompt.IsOpen);
+            Assert.AreEqual(FlakConstructionResult.QueueOptionsOffered, _build.LastClickResult, _build.LastFeedback);
+            Assert.IsTrue(_build.LastQueueWindowOpened, "the queue window opened for Flaks");
+            BaseMenuProductionQueueWindow qw = BaseMenuProductionQueueOption.Of(null).Window;
+            Assert.IsTrue(qw.IsOpen && qw.IsFlakSelected);
+            qw.CancelWindowButton.onClick.Invoke();
+            Assert.IsFalse(qw.IsOpen);
             Assert.AreEqual(1, qa.Count, "nothing added, nothing cancelled");
             Assert.AreEqual(c0 - 20_000, Bal(ResourceType.Concrete), "nothing charged");
             Assert.IsTrue(ProductionQueueManager.AddSingleFlak(a).Succeeded, "#4 waits in the universal queue");
@@ -256,17 +256,24 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual("4 / 28", Row("Turrets"));
             Assert.IsFalse(_build.Progress.gameObject.activeSelf);
 
-            // ---- Insufficient resources: refused, missing named, nothing spent.
+            // ---- Insufficient resources (2026-12-12, no reservation): the click QUEUES the Flak, which waits for its
+            // materials - missing named, nothing spent, nothing handed to construction until it can be paid.
             yield return WaitRealtime(0.5f);
             Assert.IsTrue(_resources.TrySpend(ResourceType.Concrete, Bal(ResourceType.Concrete) - 1_000));
             long cBefore = Bal(ResourceType.Concrete), iBefore = Bal(ResourceType.Iron);
             _step = 9; yield return Frames(1);
             StringAssert.StartsWith("Missing Concrete", Row("Availability"));
             _build.Cell.Click();
-            Assert.AreEqual(FlakConstructionResult.InsufficientResources, _build.LastClickResult);
-            Assert.AreEqual(cBefore, Bal(ResourceType.Concrete));
+            Assert.AreEqual(FlakConstructionResult.Started, _build.LastClickResult, "queued; it starts when paid");
+            ProductionQueueManager.Process(a);
+            BaseProductionQueue waitQueue = ProductionQueueManager.GetQueue(a);
+            Assert.AreEqual(1, ProductionQueueManager.PendingOf(a, null), "the Flak waits in the queue");
+            Assert.AreEqual(ProductionQueueState.AutomaticallyPaused, waitQueue.State);
+            Assert.AreEqual(ProductionPauseReason.InsufficientResources, waitQueue.PauseReason);
+            Assert.AreEqual(cBefore, Bal(ResourceType.Concrete), "nothing spent while it waits");
             Assert.AreEqual(iBefore, Bal(ResourceType.Iron));
-            Assert.IsTrue(qa.Count == 0 && da.ReservedCount == 0);
+            Assert.IsTrue(qa.Count == 0 && da.ReservedCount == 0, "nothing handed to construction");
+            Assert.IsTrue(ProductionQueueManager.CancelQueued(a, _resources).Succeeded, "test cleanup: the waiting Flak removed");
             _step = 10; yield return Frames(1);
             StringAssert.Contains("Concrete", _build.Info.Footer.text);
 

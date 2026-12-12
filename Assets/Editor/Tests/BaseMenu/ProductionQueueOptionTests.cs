@@ -162,7 +162,7 @@ namespace Ironveil.BaseMenu.Tests
         {
             BaseController b = NewBase("BASE_TANK_001");
             ProductionQueueManager.Pause(b); // keeps the units unstarted for the cancellation check (API only; no pause button)
-            _window.Open(b);
+            _window.OpenFor(b, null); // contextual window (2026-12-12): opened for the Flak item
             Assert.IsTrue(_window.IsOpen);
             Assert.AreSame(b, _window.Base);
             Assert.AreEqual(10, _window.Quantity);
@@ -173,14 +173,14 @@ namespace Ironveil.BaseMenu.Tests
             // Dragging the bar: quantity and fee follow.
             _window.QuantitySlider.value = 61;
             Assert.AreEqual(61, _window.Quantity);
-            Assert.AreEqual("61", _window.QuantityText.text);
-            StringAssert.StartsWith("Queue fee: 7 Gold", _window.FeeText.text, "1 Gold per 10, rounded up");
-            Assert.AreEqual("QUEUE 61 FLAKS - 7 GOLD", _window.AddButtonText.text);
+            Assert.AreEqual("61x", _window.QuantityText.text);
+            StringAssert.StartsWith("Gold price: 7 ", _window.FeeText.text, "1 Gold per 10, rounded up");
+            Assert.AreEqual("OK", _window.AddButtonText.text, "OK / CANCEL / MAX, as in the reference window");
             _window.QuantitySlider.value = 300;
-            StringAssert.StartsWith("Queue fee: 30 Gold", _window.FeeText.text);
+            StringAssert.StartsWith("Gold price: 30 ", _window.FeeText.text);
             _window.QuantitySlider.value = 1;
-            StringAssert.StartsWith("Queue fee: 1 Gold", _window.FeeText.text);
-            Assert.AreEqual("QUEUE 1 FLAK - 1 GOLD", _window.AddButtonText.text);
+            StringAssert.StartsWith("Gold price: 1 ", _window.FeeText.text);
+            Assert.AreEqual("OK", _window.AddButtonText.text);
             Assert.IsFalse(_window.Minus1.interactable, "never below 1");
             Click(_window.Plus1); Click(_window.Plus1);
             Assert.AreEqual(3, _window.Quantity, "fine adjustment");
@@ -211,7 +211,7 @@ namespace Ironveil.BaseMenu.Tests
         public void Window_CancelKeepsTheFlakUnderConstruction()
         {
             BaseController b = NewBase("BASE_TANK_001");
-            _window.Open(b);
+            _window.OpenFor(b, null);
             _window.SetQuantity(5);
             Click(_window.AddButton);
             Assert.AreEqual(ProductionQueueState.Running, ProductionQueueManager.Process(b));
@@ -254,11 +254,12 @@ namespace Ironveil.BaseMenu.Tests
         {
             BaseController b = NewBase("BASE_TANK_001");
             Assert.IsTrue(_resources.TrySpend(ResourceType.Gold, Gold() - 2));
-            _window.Open(b);
+            _window.OpenFor(b, null);
             _window.SetQuantity(30);
-            StringAssert.StartsWith("Queue fee: 3 Gold (you have 2)", _window.FeeText.text);
-            Click(_window.AddButton);
-            Assert.AreEqual(ProductionQueueResult.InsufficientGold, _window.LastOperation.result);
+            StringAssert.StartsWith("Gold price: 3 (you have 2)", _window.FeeText.text);
+            Assert.IsFalse(_window.AddButton.interactable, "OK is disabled while the Gold price is short (the price shows in warning colour)");
+            Assert.AreEqual(ProductionQueueResult.InsufficientGold, ProductionQueueManager.QueueItem(b, null, 30, _resources, -1).result,
+                "and the queue itself refuses the order");
             Assert.AreEqual(2, Gold(), "nothing charged");
             Assert.AreEqual(0, ProductionQueueManager.UsedUnits(b));
         }
@@ -269,12 +270,12 @@ namespace Ironveil.BaseMenu.Tests
             BaseController b = NewBase("BASE_TANK_001");
             _window.Open(b);
             string[] names = _window.Root.GetComponentsInChildren<Button>(true).Select(x => x.name).ToArray();
-            // One shared queue (2026-12-12): no FLAKS / TROOPS tabs. One picker (previous / next), one quantity -/+, one
-            // confirm, one shared Half Time, cancel for the item in production, one cancel (X) per listed pending order
+            // One shared queue (2026-12-12): no FLAKS / TROOPS tabs and no picker (contextual item). One quantity -/+, OK /
+            // CANCEL / MAX, the item's CANCEL WAITING, one shared Half Time, cancel for the item in production, one cancel (X) per listed pending order
             // and one cancel for every pending item. Anything else (type buttons, +/-10/50 steppers, pause, edit rows) fails.
             CollectionAssert.AreEquivalent(new[]
                 {
-                    "Cancel Queued", "Close", "Confirm", "Minus 1", "Plus 1", "Item Previous", "Item Next", "Half Time", "Cancel Current",
+                    "Cancel Queued", "Close", "Confirm", "Cancel Window", "Max", "Cancel Item Waiting", "Minus 1", "Plus 1", "Half Time", "Cancel Current",
                     "Queue Row Cancel 1", "Queue Row Cancel 2", "Queue Row Cancel 3", "Queue Row Cancel 4", "Queue Row Cancel 5",
                 }, names, "no type buttons, +/-10/50 steppers, pause button or per-order edit rows");
             foreach (string legacy in names)
@@ -310,52 +311,71 @@ namespace Ironveil.BaseMenu.Tests
         }
 
         [Test]
-        public void NoTabs_OnePicker_FlakFirstThenQueueableTroops_OneSharedCapacity()
+        public void NoTabs_NoPicker_ContextualItem_OneSharedCapacity()
         {
             BaseController b = NewBase("BASE_TANK_001");
             UnitDefinition pz = Panzer();
             var screen = new Vector2(1280, 720);
             var panel = new Rect(700, 100, 500, 520);
+
+            // Box 10 on a base with nothing in production and nothing remembered: no item, OK disabled.
             _window.Open(b);
             _window.Refresh(null, screen, panel);
+            Assert.IsFalse(_window.HasItem, "nothing to repeat yet");
+            Assert.AreEqual(BaseMenuProductionQueueWindow.NoItemText, _window.CostText.text);
+            Assert.IsFalse(_window.AddButton.interactable);
 
-            // No FLAKS / TROOPS tabs anywhere in the window.
+            // No tabs and no picker buttons anywhere in the window.
             foreach (Button button in _window.Root.GetComponentsInChildren<Button>(true))
             {
                 StringAssert.DoesNotContain("Tab", button.name, "no tab buttons");
+                StringAssert.DoesNotContain("Item Previous", button.name, "no picker");
+                StringAssert.DoesNotContain("Item Next", button.name, "no picker");
                 string label = button.GetComponentInChildren<Text>().text;
                 Assert.AreNotEqual("FLAKS", label);
                 Assert.AreNotEqual("TROOPS", label);
             }
 
-            StringAssert.StartsWith("PRODUCTION QUEUE - ", _window.TitleText.text);
+            StringAssert.StartsWith("BUILD QUEUE - ", _window.TitleText.text);
             Assert.AreEqual("0 / 300 QUEUED", _window.CapacityText.text);
             StringAssert.StartsWith("Flaks and troops share this capacity", _window.CapacityBreakdownText.text);
 
-            // One picker: Flak first, then the troops this base may queue; never the APC / Conquest Truck.
-            Assert.IsTrue(_window.IsFlakSelected, "Flak is selected first");
-            Assert.IsNull(_window.Choices[0], "Flak is the first item");
-            CollectionAssert.Contains(_window.Choices, pz);
-            foreach (UnitDefinition u in _window.Choices)
-                if (u != null) Assert.IsTrue(ProductionQueueRules.UsesSharedQueue(u), u.displayName + " uses the shared queue");
-            StringAssert.StartsWith("FLAK (base turret)  1 / ", _window.PickText.text);
-            Assert.AreEqual("QUEUE 10 FLAKS - 1 GOLD", _window.AddButtonText.text);
-
-            _window.SelectTroop(pz);
-            Assert.AreSame(pz, _window.SelectedTroop);
-            Assert.AreEqual(1, _window.Quantity, "a new troop selection starts at 1");
-            StringAssert.StartsWith(pz.displayName + "  ", _window.PickText.text);
-            StringAssert.StartsWith("QUEUE 1 × ", _window.AddButtonText.text);
-            StringAssert.StartsWith("Cost (paid now): ", _window.CostText.text);
-            _window.SelectFlak();
+            // Opened for Flak (the Box 2 click on a base with Flaks in production).
+            _window.OpenFor(b, null);
+            _window.Refresh(null, screen, panel);
             Assert.IsTrue(_window.IsFlakSelected);
-            Assert.AreEqual(10, _window.Quantity);
+            Assert.AreEqual("BUILD QUEUE: HOW OFTEN?\nFLAK (base turret)", _window.PickText.text);
+            Assert.AreEqual("10x", _window.QuantityText.text);
+            Assert.AreEqual("OK", _window.AddButtonText.text);
+            Assert.AreEqual("CANCEL", _window.CancelWindowButton.GetComponentInChildren<Text>().text);
+            Assert.AreEqual("300", _window.MaxButtonText.text, "MAX shows the free shared capacity");
+            StringAssert.StartsWith("Gold price: 1 ", _window.CostText.text);
+            Assert.AreEqual("Flak: nothing queued", _window.ItemStateText.text);
+            Assert.IsFalse(_window.CancelItemButton.interactable, "nothing waiting: nothing to cancel");
 
-            // Stepping through the picker wraps around and always comes back to Flak.
-            for (int k = 0; k < _window.Choices.Count; k++) _window.PickItem(1);
-            Assert.IsTrue(_window.IsFlakSelected, "one full turn returns to Flak");
-            _window.PickItem(-1);
-            Assert.AreSame(_window.Choices[_window.Choices.Count - 1], _window.SelectedTroop, "backwards from Flak: the last troop");
+            // Opened for a troop (the troop box click on a troop already in production).
+            _window.OpenFor(b, pz);
+            _window.Refresh(null, screen, panel);
+            Assert.AreSame(pz, _window.SelectedTroop);
+            Assert.AreEqual("BUILD QUEUE: HOW OFTEN?\n" + pz.displayName, _window.PickText.text);
+            StringAssert.StartsWith("Gold price: ", _window.CostText.text);
+            StringAssert.StartsWith("Each (paid when it starts): ", _window.LimitText.text);
+            Assert.AreEqual(300, _window.MaxSelectable, "troops: the free shared capacity, never what the player can pay for");
+
+            // MAX selects the whole free capacity; the price follows live: 1 Gold per 10, rounded up.
+            Click(_window.MaxButton);
+            Assert.AreEqual(300, _window.Quantity);
+            _window.Refresh(null, screen, panel);
+            Assert.AreEqual("300x", _window.QuantityText.text);
+            StringAssert.StartsWith("Gold price: 30 ", _window.CostText.text);
+            _window.SetQuantity(45);
+            _window.Refresh(null, screen, panel);
+            StringAssert.StartsWith("Gold price: 5 ", _window.CostText.text, "45 units cost 5 Gold, not 45");
+
+            // CANCEL closes the window without queueing anything.
+            Click(_window.CancelWindowButton);
+            Assert.IsFalse(_window.IsOpen);
+            Assert.AreEqual(0, ProductionQueueManager.UsedUnits(b));
         }
 
         [Test]
@@ -372,7 +392,7 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.IsTrue(_resources.Ledger.TryAddAboveCapacity(ResourceType.Military, 12L * 10, out _));
                 var screen = new Vector2(1920, 1080);
                 var panel = new Rect(700, 100, 500, 520);
-                _window.Open(b);
+                _window.OpenFor(b, null);
                 _window.SetQuantity(20);
                 Click(_window.AddButton);
                 Assert.AreEqual(ProductionQueueResult.Accepted, _window.LastOperation.result);
@@ -389,15 +409,16 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.IsTrue(_window.QueueRowCancelButtons[0].gameObject.activeSelf && _window.QueueRowCancelButtons[0].interactable);
                 Assert.IsTrue(_window.QueueRowCancelButtons[1].gameObject.activeSelf && _window.QueueRowCancelButtons[1].interactable);
                 Assert.IsFalse(_window.QueueRowCancelButtons[2].gameObject.activeSelf, "no third order: no X");
-                Assert.AreEqual(Mathf.Max(1, Mathf.Min(275, _window.AffordableTroops)), _window.MaxSelectable,
-                    "a troop selection is limited by the shared free capacity and by what the player can pay for");
+                Assert.AreEqual(275, _window.MaxSelectable, "a troop selection is limited only by the shared free capacity");
 
-                // The troop row's X: refunds the 5 troops in full and frees 5 places.
+                // The troop row's X: refunds the 5 troops' queue fee (1 Gold); they paid no materials, none move.
                 Assert.IsTrue(_resources.TryGetBalance(ResourceType.Iron, out long iron));
+                long goldBeforeTroopCancel = Gold();
                 Click(_window.QueueRowCancelButtons[1]);
                 Assert.AreEqual(ProductionQueueResult.Removed, _window.LastOperation.result);
                 Assert.IsTrue(_resources.TryGetBalance(ResourceType.Iron, out long ironAfter));
-                Assert.AreEqual(iron + 5 * 300000L, ironAfter, "pending troops: full price back");
+                Assert.AreEqual(iron, ironAfter, "pending troops paid no materials: nothing to give back");
+                Assert.AreEqual(goldBeforeTroopCancel + 1, Gold(), "5 troops: their 1 Gold queue fee refunded");
                 Assert.AreEqual(20, ProductionQueueManager.UsedUnits(b));
 
                 // The Flak row's X: refunds the queue fee and frees the rest.
@@ -450,7 +471,8 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.AreEqual(25.0, line.CurrentRemainingSeconds, 1e-6);
                 Assert.AreEqual(2, BaseMenuProductionQueueWindow.PendingTroopCount(b), "only the timer changed");
 
-                // Cancel Queued Troops: the two waiting orders are refunded in full, the troop in production finishes.
+                // Cancel Queued Troops: the two waiting orders paid nothing (2026-12-12, no reservation), so no resource
+                // moves; the troop in production finishes.
                 Assert.IsTrue(_resources.TryGetBalance(ResourceType.Military, out long mp));
                 Assert.IsTrue(_resources.TryGetBalance(ResourceType.Iron, out long iron));
                 Click(_window.CancelButton);
@@ -461,8 +483,8 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.AreEqual(25.0, line.CurrentRemainingSeconds, 1e-6, "the troop in production is untouched");
                 Assert.IsTrue(_resources.TryGetBalance(ResourceType.Military, out long mpAfter));
                 Assert.IsTrue(_resources.TryGetBalance(ResourceType.Iron, out long ironAfter));
-                Assert.AreEqual(mp + 2 * 12, mpAfter, "MP refunded");
-                Assert.AreEqual(iron + 2 * 300000, ironAfter, "Iron refunded (within the storage)");
+                Assert.AreEqual(mp, mpAfter, "waiting troops reserved no MP");
+                Assert.AreEqual(iron, ironAfter, "waiting troops paid no Iron");
 
                 _window.Refresh(null, screen, panel);
                 Assert.AreEqual(string.Empty, _window.QueueRowTexts[0].text, "no pending items left");
@@ -480,7 +502,7 @@ namespace Ironveil.BaseMenu.Tests
         {
             Assert.AreEqual("QUEUE 10 FLAKS - 1 GOLD", BaseMenuProductionQueueWindow.ConfirmLabel(10));
             Assert.AreEqual("QUEUE 11 FLAKS - 2 GOLD", BaseMenuProductionQueueWindow.ConfirmLabel(11));
-            StringAssert.StartsWith("Queue fee: 30 Gold (you have 9,000)", BaseMenuProductionQueueWindow.FeeLine(300, 9000));
+            StringAssert.StartsWith("Gold price: 30 (you have 9,000)", BaseMenuProductionQueueWindow.FeeLine(300, 9000));
             Assert.IsNull(BaseMenuProductionQueueWindow.LimitLine(3, 26), "#3..#28 all fit");
             StringAssert.StartsWith("Only 26 of 30 fit", BaseMenuProductionQueueWindow.LimitLine(3, 30));
             StringAssert.StartsWith("All 28 Flak positions", BaseMenuProductionQueueWindow.LimitLine(29, 5));

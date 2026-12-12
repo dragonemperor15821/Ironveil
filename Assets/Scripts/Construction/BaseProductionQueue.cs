@@ -124,10 +124,9 @@ public sealed class BaseProductionQueue : MonoBehaviour
 
     // ------------------------------------------------------------------ state changes (manager only)
 
-    internal ProductionOrder AppendOrder(ProductionType type, int quantity, long fee, UnitDefinition unit = null, List<UnitCost> paidPerUnit = null)
+    internal ProductionOrder AppendOrder(ProductionType type, int quantity, long fee, UnitDefinition unit = null)
     {
         var order = new ProductionOrder { id = nextOrderId++, type = type, requested = quantity, remaining = quantity, unit = unit };
-        if (paidPerUnit != null) order.paidPerUnit.AddRange(paidPerUnit);
         order.tranches.Add(new FeeTranche(quantity, fee));
         orders.Add(order);
         return order;

@@ -125,6 +125,10 @@ namespace Ironveil.Units.Tests
             return p;
         }
 
+        /// <summary>The Home Base Flak switch is restored even when the test fails part-way (it is switched off below).</summary>
+        [TearDown]
+        public void RestoreFlakFire() => FlakFireControl.Enabled = true;
+
         [UnityTest]
         public IEnumerator RailNaval_StrictTargets_Aiming_Groups_InRealWorldExplorerGameplay()
         {
@@ -223,6 +227,10 @@ namespace Ironveil.Units.Tests
             // ---- 2. each model: every invalid category around it, one valid target to the side
             foreach (UnitDefinition d in new[] { sdkfz, werfer, lvt, m40 })
             {
+                // The hostile fixtures stand beside the Home Base deployment area, inside the Home Base's own L1 Flak band (8-10 from its
+                // centre since the 2026-12-12 range correction; measured 9.75). That Flak would shoot them (20 per shot) and
+                // confound this TROOP-weapon check, so Flak fire is off for the combat segment; TearDown restores it.
+                FlakFireControl.Enabled = false;
                 foreach (GroundUnit u in units) u.Weapon.enabled = false;
                 GroundUnit a0 = units.First(u => u.Definition == d);
                 a0.Weapon.enabled = true;

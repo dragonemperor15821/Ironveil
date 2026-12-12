@@ -12,17 +12,22 @@ using UnityEngine.UI;
 /// HalfTimeBuilds / the cancel prompt), which performs all validation and every resource operation; the window redraws
 /// from the base's universal queue (BaseProductionQueue).
 ///
-/// ONE SHARED QUEUE (2026-12-12): Flaks and troops share one queue and one capacity of 300 items per base. There are
-/// no FLAKS / TROOPS tabs:
+/// ONE SHARED QUEUE (2026-12-12): Flaks and troops share one queue and one capacity of 300 items per base.
+/// CONTEXTUAL "BUILD QUEUE: HOW OFTEN?" (2026-12-12 correction pass, after the user's reference video): there is NO
+/// item picker any more. The window always works on ONE production item, given by how it was opened:
+///   - clicking a troop box (Row 3+) or the Build Flak box (Box 2) while that item already has production on the base
+///     opens the window for that item (a click on an item with no production still starts one, as before);
+///   - Box 10 opens it for the CURRENT construction (the item in production, else the next item waiting, else the
+///     item last produced or queued here this session) - "repeats the current construction X times".
 ///   1. the capacity bar shows the shared total ("65 / 300 QUEUED") and how it splits between Flaks and troops;
-///   2. pick WHAT to add with one picker - Flak first, then every troop this base may produce through the queue (the
-///      APC / Conquest Truck is produced directly and is not offered) - and how many with one quantity bar, limited
-///      by the free shared capacity (and, for troops, by what the player can pay for);
-///   3. confirm with the add button (Flaks: the queue fee, 1 Gold per 10; troops: their full price, paid now);
+///   2. the item (icon, name), how many with one quantity bar ("45x"), 1 up to the FREE SHARED CAPACITY (300 minus what
+///      is queued or in production) - never limited by what the player can pay for, because nothing is reserved;
+///   3. the live Gold price (1 Gold per 10, rounded up) and OK / CANCEL / MAX (the free capacity); the item's own queue
+///      state and CANCEL WAITING for its unstarted units (queue-fee share refunded);
 ///   4. below, always visible: the item IN PRODUCTION (icon, name, time left, progress) with HALF TIME and CANCEL
 ///      (opens the cancel prompt: 90% refund), then the PENDING orders in queue order, each tagged FLAK or TROOP with
 ///      its quantity and time and its own cancel button (X), the total pending time, and one button that cancels every
-///      pending item (unstarted Flaks refund their queue-fee share; pending troops refund their price in full).
+///      pending item (unstarted items refund their queue-fee share; they paid no materials).
 ///
 /// While open it sets BaseMenuController.KeepOpen, so the menu and window stay open independently of the pointer.
 /// Its graphics are raycast targets on the menu canvas (GraphicRaycaster), so the pointer over the window is "over UI"
@@ -86,10 +91,12 @@ public sealed class BaseMenuProductionQueueWindow
     /// <summary>Default quantity of a new Flak selection.</summary>
     public const int DefaultFlakQuantity = 10;
     private int quantity = DefaultFlakQuantity;
-    /// <summary>The selected item: null = Flak, otherwise a troop type.</summary>
+    /// <summary>The window's item: null = Flak, otherwise a troop type (meaningful while <see cref="hasItem"/>).</summary>
     private UnitDefinition selectedTroop;
-    /// <summary>The picker's items in order: null (Flak) first, then the troops this base may queue.</summary>
-    private readonly List<UnitDefinition> choices = new List<UnitDefinition>();
+    /// <summary>False when Box 10 opened the window on a base with nothing to repeat (no current or recent item).</summary>
+    private bool hasItem = true;
+    /// <summary>The item last produced or queued per base this session (Box 10's fallback context).</summary>
+    private readonly Dictionary<BaseController, UnitDefinition> recentItem = new Dictionary<BaseController, UnitDefinition>();
     private readonly Image[] rowIcons = new Image[QueueRows];
     private readonly Text[] rowTexts = new Text[QueueRows];
     private readonly Button[] rowCancelButtons = new Button[QueueRows];
@@ -142,8 +149,6 @@ public sealed class BaseMenuProductionQueueWindow
     public Text GroupsText { get; private set; }
 
     // What to add: one picker for Flaks and troops
-    public Button PrevButton { get; private set; }
-    public Button NextButton { get; private set; }
     public Image PickIcon { get; private set; }
     /// <summary>"FLAK (base turret)  1 / 12" or "PANZER IV  4 / 12".</summary>
     public Text PickText { get; private set; }
@@ -158,15 +163,26 @@ public sealed class BaseMenuProductionQueueWindow
     /// <summary>Flak: the 28-position warning; troop: the refusal reason, if any.</summary>
     public Text LimitText { get; private set; }
     /// <summary>Confirms the selection: adds one order of <see cref="Quantity"/> of the selected item to the shared queue.</summary>
+    /// <summary>OK: queues the selected quantity of the window's item.</summary>
     public Button AddButton { get; private set; }
     public Text AddButtonText { get; private set; }
+    /// <summary>CANCEL (reference layout): closes the window, nothing is queued.</summary>
+    public Button CancelWindowButton { get; private set; }
+    /// <summary>MAX: selects the whole free shared capacity (its label shows the number).</summary>
+    public Button MaxButton { get; private set; }
+    public Text MaxButtonText { get; private set; }
+    /// <summary>The window item's own queue state ("Wespe: 1 in production, 44 waiting").</summary>
+    public Text ItemStateText { get; private set; }
+    /// <summary>Cancels every unstarted unit of the window's item.</summary>
+    public Button CancelItemButton { get; private set; }
+    public Text CancelItemButtonText { get; private set; }
+    /// <summary>True while the window works on an item (false: Box 10 found nothing to repeat).</summary>
+    public bool HasItem => hasItem;
     /// <summary>Kept name: the Flak queue-fee line is the cost line.</summary>
     public Text FeeText => CostText;
     /// <summary>The selected troop type, or null while Flak is selected.</summary>
     public UnitDefinition SelectedTroop => selectedTroop;
-    public bool IsFlakSelected => selectedTroop == null;
-    /// <summary>The picker's items: null = Flak (always first), then the troops this base may queue.</summary>
-    public IReadOnlyList<UnitDefinition> Choices => choices;
+    public bool IsFlakSelected => hasItem && selectedTroop == null;
 
     // Shared: in production + pending
     public Image CurrentIcon { get; private set; }
@@ -274,11 +290,9 @@ public sealed class BaseMenuProductionQueueWindow
         StatusText = NewText("Status", root, Body, FontStyle.Bold, TextAnchor.UpperLeft, 15);
         GroupsText = NewText("Groups", root, Muted, FontStyle.Normal, TextAnchor.UpperLeft, 13);
 
-        // What to add: one picker (Flak, then the troops) and one quantity bar
-        PrevButton = NewButton("Item Previous", root, "<", () => PickItem(-1), ButtonColor);
+        // The window's item (no picker: it comes from the box that opened the window) and one quantity bar
         PickIcon = NewIcon("Item Icon", root);
         PickText = NewText("Item", root, Gold, FontStyle.Bold, TextAnchor.MiddleLeft, 15);
-        NextButton = NewButton("Item Next", root, ">", () => PickItem(1), ButtonColor);
         QuantityText = NewText("Quantity", root, Gold, FontStyle.Bold, TextAnchor.MiddleRight, 26);
         Minus1 = NewButton("Minus 1", root, "-", () => Step(-1), ButtonColor);
         QuantitySlider = NewSlider("Quantity Bar", root, v => SetQuantity(v));
@@ -286,9 +300,15 @@ public sealed class BaseMenuProductionQueueWindow
         RangeText = NewText("Range", root, Muted, FontStyle.Normal, TextAnchor.MiddleCenter, 13);
         CostText = NewText("Cost", root, Body, FontStyle.Bold, TextAnchor.UpperLeft, 15);
         LimitText = NewText("Limit", root, Warning, FontStyle.Normal, TextAnchor.UpperLeft, 13);
-        AddButton = NewButton("Confirm", root, "QUEUE", () => Guarded("add", AddSelected), ConfirmColor);
+        ItemStateText = NewText("Item State", root, Body, FontStyle.Normal, TextAnchor.MiddleLeft, 14);
+        CancelItemButton = NewButton("Cancel Item Waiting", root, "CANCEL WAITING", () => Guarded("cancel-item", CancelItemWaiting), DangerColor);
+        CancelItemButtonText = CancelItemButton.GetComponentInChildren<Text>();
+        AddButton = NewButton("Confirm", root, "OK", () => Guarded("add", AddSelected), ConfirmColor);
         AddButtonText = AddButton.GetComponentInChildren<Text>();
         AddButtonText.resizeTextMaxSize = 18;
+        CancelWindowButton = NewButton("Cancel Window", root, "CANCEL", () => Close(), ButtonColor);
+        MaxButton = NewButton("Max", root, ProductionQueueRules.MaxUnits.ToString(), () => SetQuantity(MaxSelectable), ButtonColor);
+        MaxButtonText = MaxButton.GetComponentInChildren<Text>();
 
         // Shared: the item in production and the pending items
         CurrentIcon = NewIcon("Current Icon", root);
@@ -378,11 +398,62 @@ public sealed class BaseMenuProductionQueueWindow
 
     // ------------------------------------------------------------------ open / close
 
-    /// <summary>Opens the window for <paramref name="controller"/> and keeps the menu open while it is shown.</summary>
+    /// <summary>
+    /// Box 10: opens the window for <paramref name="controller"/> on its CURRENT construction (<see cref="TryGetContextItem"/>)
+    /// and keeps the menu open while it is shown. With nothing to repeat the window opens without an item and says how
+    /// to start one.
+    /// </summary>
     public void Open(BaseController controller)
     {
+        UnitDefinition recent = null;
+        bool remembered = controller != null && recentItem.TryGetValue(controller, out recent);
+        bool found = TryGetContextItem(controller, remembered, recent, out UnitDefinition item);
+        OpenInternal(controller, found, item);
+    }
+
+    /// <summary>
+    /// Opens the window for one production item of <paramref name="controller"/>: Flaks when <paramref name="troop"/> is
+    /// null, otherwise that troop (the Box 2 / Row 3 click on an item that already has production there).
+    /// </summary>
+    public void OpenFor(BaseController controller, UnitDefinition troop) => OpenInternal(controller, true, troop);
+
+    /// <summary>Records the item last produced or queued on <paramref name="controller"/> (Box 10's fallback context).</summary>
+    public void Remember(BaseController controller, UnitDefinition troopOrNullForFlak)
+    {
+        if (controller != null) recentItem[controller] = troopOrNullForFlak;
+    }
+
+    /// <summary>
+    /// The CURRENT construction of a base (pure apart from reading the queue): the item in production; else the first
+    /// item waiting in the queue; else the remembered item. Null unit = Flak. False when there is nothing to repeat.
+    /// </summary>
+    public static bool TryGetContextItem(BaseController controller, bool hasRemembered, UnitDefinition remembered, out UnitDefinition item)
+    {
+        item = null;
+        if (controller == null) return false;
+        if (ProductionQueueManager.TryGetActiveItem(controller, out item)) return true;
+        BaseProductionQueue queue = ProductionQueueManager.GetQueue(controller);
+        if (queue != null)
+            foreach (ProductionOrder o in queue.Orders)
+                if (o.remaining > 0 && (o.type == ProductionType.Flak || o.unit != null)) { item = o.type == ProductionType.Flak ? null : o.unit; return true; }
+        item = remembered;
+        return hasRemembered;
+    }
+
+    private void OpenInternal(BaseController controller, bool found, UnitDefinition item)
+    {
         if (root == null) return;
-        if (!ReferenceEquals(shownBase, controller)) { SetFeedback(null); selectedTroop = null; quantity = DefaultFlakQuantity; sharedKeyValid = false; }
+        bool sameContext = ReferenceEquals(shownBase, controller) && hasItem == found && ReferenceEquals(selectedTroop, item);
+        if (!sameContext)
+        {
+            SetFeedback(null);
+            sharedKeyValid = false;
+            quantity = DefaultFlakQuantity;
+        }
+
+        hasItem = found;
+        selectedTroop = found ? item : null;
+        if (found) Remember(controller, item);
         shownBase = controller;
         root.gameObject.SetActive(true);
         root.SetAsLastSibling();
@@ -430,10 +501,11 @@ public sealed class BaseMenuProductionQueueWindow
     public int FreeCapacity => shownBase != null ? Mathf.Max(0, ProductionQueueRules.MaxUnits - ProductionQueueManager.UsedUnits(shownBase)) : ProductionQueueRules.MaxUnits;
 
     /// <summary>
-    /// Most items the current selection may add: the free shared capacity, and for a troop also what the player can
-    /// pay for (at least 1, so the bar stays usable; the add itself is refused when nothing fits).
+    /// Most items the window may add: the FREE SHARED CAPACITY (300 minus every Flak and troop queued or in production),
+    /// at least 1 so the bar stays usable (the add itself is refused when nothing fits). Never limited by resources:
+    /// nothing is reserved, each item pays when it starts. The same limit the backend enforces (ProductionQueueRules.MaxUnits).
     /// </summary>
-    public int MaxSelectable => Mathf.Max(1, selectedTroop == null ? FreeCapacity : Mathf.Min(FreeCapacity, AffordableTroops));
+    public int MaxSelectable => Mathf.Max(1, FreeCapacity);
 
     /// <summary>Selects <paramref name="value"/> items, clamped to 1..<see cref="MaxSelectable"/>.</summary>
     public void SetQuantity(int value)
@@ -445,80 +517,49 @@ public sealed class BaseMenuProductionQueueWindow
     /// <summary>Changes the selected quantity by <paramref name="delta"/>, clamped to 1..<see cref="MaxSelectable"/>.</summary>
     public void Step(int delta) => SetQuantity(quantity + delta);
 
-    /// <summary>Troops of the selected type the player can pay for now (at least 1, at most the shared capacity).</summary>
-    public int AffordableTroops
-    {
-        get
-        {
-            ResourceManager resources = ResourceManager.Instance;
-            if (selectedTroop == null || resources == null || !resources.IsInitialized) return 1;
-            long n = ProductionQueueRules.MaxUnits;
-            foreach (UnitCost c in selectedTroop.costs)
-            {
-                if (c.amount <= 0) continue;
-                resources.TryGetBalance(c.resource, out long balance);
-                n = Math.Min(n, balance / c.amount);
-            }
-
-            return (int)Math.Max(1, n);
-        }
-    }
-
-    /// <summary>Selects Flak (the first picker item).</summary>
+    /// <summary>Makes Flak the window's item (tests; a Box 2 click uses <see cref="OpenFor"/>).</summary>
     public void SelectFlak() => Select(null);
 
-    /// <summary>Selects the troop type <paramref name="definition"/> when this base may queue it (otherwise nothing changes).</summary>
+    /// <summary>Makes <paramref name="definition"/> the window's item when this base may queue it (otherwise nothing changes).</summary>
     public void SelectTroop(UnitDefinition definition)
     {
-        if (definition == null) return;
-        RebuildChoices();
-        if (choices.Contains(definition)) Select(definition);
-    }
-
-    /// <summary>Steps through the picker: Flak, then every troop this base may queue.</summary>
-    public void PickItem(int delta)
-    {
-        RebuildChoices();
-        if (choices.Count <= 1) return;
-        int i = Mathf.Max(0, choices.IndexOf(selectedTroop));
-        Select(choices[((i + delta) % choices.Count + choices.Count) % choices.Count]);
+        if (definition == null || shownBase == null || !ProductionQueueRules.UsesSharedQueue(definition) ||
+            !UnitProductionRules.IsBaseTypeAllowed(shownBase, definition)) return;
+        Select(definition);
     }
 
     private void Select(UnitDefinition troopOrFlak)
     {
-        if (ReferenceEquals(selectedTroop, troopOrFlak)) { Refresh(BaseMenuView.Instance); return; }
+        if (hasItem && ReferenceEquals(selectedTroop, troopOrFlak)) { Refresh(BaseMenuView.Instance); return; }
+        hasItem = true;
         selectedTroop = troopOrFlak;
-        quantity = troopOrFlak == null ? DefaultFlakQuantity : 1;
-        quantity = Mathf.Clamp(quantity, 1, MaxSelectable);
+        Remember(shownBase, troopOrFlak);
+        quantity = Mathf.Clamp(DefaultFlakQuantity, 1, MaxSelectable);
         SetFeedback(null);
         Refresh(BaseMenuView.Instance);
     }
 
-    /// <summary>Adds the selection to the shared queue (the add button).</summary>
+    /// <summary>OK: queues the selected quantity of the window's item, paying only the queue fee (1 Gold per 10, rounded up).</summary>
     private void AddSelected()
     {
-        if (selectedTroop == null) AddFlaks();
-        else AddTroops();
-    }
+        if (shownBase == null || !hasItem)
+        {
+            // Nothing to repeat yet (contextual window): an explicit refusal, never a stale or default "Accepted".
+            LastOperation = new ProductionQueueOperation { result = ProductionQueueResult.TypeUnavailable };
+            SetFeedback(NoItemText, false);
+            return;
+        }
 
-    private void AddFlaks()
-    {
-        if (shownBase == null) return;
         int ordered = quantity;
-        LastOperation = ProductionQueueManager.AddOrder(shownBase, ProductionType.Flak, ordered, ProductionQueueManager.UsedUnits(shownBase));
-        if (LastOperation.Succeeded) ProductionQueueManager.Process(shownBase);
-        SetFeedback(Describe(LastOperation, $"Queued {ordered} Flak{(ordered == 1 ? string.Empty : "s")}"), LastOperation.Succeeded);
-    }
-
-    private void AddTroops()
-    {
-        if (shownBase == null || selectedTroop == null) return;
-        int ordered = quantity;
-        LastOperation = ProductionQueueManager.AddTroopOrder(shownBase, selectedTroop, ordered, ProductionQueueManager.TroopsQueued(shownBase));
-        SetFeedback(LastOperation.Succeeded
-            ? $"Queued {ordered} × {selectedTroop.displayName}: {TroopCostLine(selectedTroop, ordered, false)} paid."
-            : "Troops not queued: " + BaseMenuUnitProductionOption.StatusText(TroopQuote(LastOperation.troopStatus)), LastOperation.Succeeded);
-        quantity = 1;
+        string name = selectedTroop == null ? $"Flak{(ordered == 1 ? string.Empty : "s")}" : "× " + selectedTroop.displayName;
+        LastOperation = ProductionQueueManager.QueueItem(shownBase, selectedTroop, ordered, ResourceManager.Instance, ProductionQueueManager.UsedUnits(shownBase));
+        if (LastOperation.Succeeded) Remember(shownBase, selectedTroop);
+        if (selectedTroop != null && !LastOperation.Succeeded && LastOperation.result == ProductionQueueResult.TroopRefused)
+            SetFeedback("Not queued: " + BaseMenuUnitProductionOption.StatusText(TroopQuote(LastOperation.troopStatus)));
+        else
+            SetFeedback(Describe(LastOperation, $"Queued {ordered} {name}") + (LastOperation.Succeeded ? " Materials are paid as each one starts." : string.Empty),
+                LastOperation.Succeeded);
+        quantity = Mathf.Clamp(quantity, 1, MaxSelectable);
     }
 
     private UnitProductionQuote TroopQuote(UnitProductionResult status)
@@ -528,6 +569,20 @@ public sealed class BaseMenuProductionQueueWindow
         return q;
     }
 
+    /// <summary>CANCEL WAITING: removes every unstarted unit of the window's item (queue-fee shares refunded).</summary>
+    private void CancelItemWaiting()
+    {
+        if (shownBase == null || !hasItem) return;
+        int waiting = ProductionQueueManager.PendingOf(shownBase, selectedTroop);
+        LastOperation = ProductionQueueManager.CancelPendingOf(shownBase, selectedTroop);
+        if (selectedTroop != null) LastTroopsCancelled = LastOperation.Succeeded ? waiting : 0;
+        SetFeedback(Describe(LastOperation, $"Cancelled {ResourceHudFormat.Amount(waiting)} waiting {ItemName(selectedTroop, waiting)}"), LastOperation.Succeeded);
+    }
+
+    /// <summary>"Flak" / "Flaks" or the troop's name (pure).</summary>
+    public static string ItemName(UnitDefinition troop, int count) =>
+        troop == null ? (count == 1 ? "Flak" : "Flaks") : troop.displayName;
+
     /// <summary>The X of pending row <paramref name="row"/>: removes that order's unstarted items with the existing refunds.</summary>
     private void CancelRow(int row)
     {
@@ -536,7 +591,7 @@ public sealed class BaseMenuProductionQueueWindow
         ProductionOrder order = queue != null ? queue.Find(rowOrderIds[row]) : null;
         if (order == null) { SetFeedback("The queue changed; nothing was done."); return; }
         string what = order.type == ProductionType.Troop
-            ? $"{ResourceHudFormat.Amount(order.remaining)} × {(order.unit != null ? order.unit.displayName : "troop")} (price refunded)"
+            ? $"{ResourceHudFormat.Amount(order.remaining)} × {(order.unit != null ? order.unit.displayName : "troop")}"
             : $"{ResourceHudFormat.Amount(order.remaining)} Flak{(order.remaining == 1 ? string.Empty : "s")}";
         LastOperation = ProductionQueueManager.RemoveOrder(shownBase, rowOrderIds[row], rowOrderRemaining[row]);
         SetFeedback(Describe(LastOperation, "Cancelled " + what), LastOperation.Succeeded);
@@ -548,7 +603,7 @@ public sealed class BaseMenuProductionQueueWindow
         int flaks = PendingFlaks(shownBase), troops = PendingTroopCount(shownBase);
         LastOperation = ProductionQueueManager.CancelQueued(shownBase);
         LastTroopsCancelled = LastOperation.Succeeded ? troops : 0;
-        SetFeedback(Describe(LastOperation, "Cancelled " + PendingSummary(flaks, troops) + (troops > 0 ? " (troop prices refunded)" : string.Empty)), LastOperation.Succeeded);
+        SetFeedback(Describe(LastOperation, "Cancelled " + PendingSummary(flaks, troops)), LastOperation.Succeeded);
     }
 
     private void HalfTime()
@@ -608,7 +663,8 @@ public sealed class BaseMenuProductionQueueWindow
                 text = "QUEUE LIMIT REACHED: Flaks and troops share one queue of at most " + ProductionQueueRules.MaxUnits + " items per base."; break;
             case ProductionQueueResult.InsufficientGold: text = "INSUFFICIENT GOLD for the queue fee."; break;
             case ProductionQueueResult.NotOwned: text = "NOT YOUR BASE."; break;
-            case ProductionQueueResult.TypeUnavailable: text = "Troops are added by picking a troop type (no queue fee)."; break;
+            case ProductionQueueResult.TypeUnavailable: text = "Troops are queued from their own box or from Box 10 on the current troop."; break;
+            case ProductionQueueResult.SpendFailed: text = "The Gold payment failed; nothing was queued."; break;
             case ProductionQueueResult.ExcludedFromQueue: text = "This unit is produced directly at the base, not through the shared queue."; break;
             case ProductionQueueResult.NothingInProduction: text = "Nothing is in production."; break;
             case ProductionQueueResult.QueueChanged: text = "The queue changed; nothing was done."; break;
@@ -683,10 +739,29 @@ public sealed class BaseMenuProductionQueueWindow
     public static string ConfirmLabel(int quantity) =>
         $"QUEUE {quantity} FLAK{(quantity == 1 ? string.Empty : "S")} - {ResourceHudFormat.Amount(ProductionQueueRules.QueueFee(quantity))} GOLD";
 
-    /// <summary>Fee line (pure): the fee for the selection, the Gold available and the 1-per-10 rule.</summary>
-    public static string FeeLine(int quantity, long gold) =>
-        $"Queue fee: {ResourceHudFormat.Amount(ProductionQueueRules.QueueFee(quantity))} Gold (you have {ResourceHudFormat.Amount(gold)})\n" +
-        $"1 Gold per {ProductionQueueRules.UnitsPerGold} Flaks, rounded up";
+    /// <summary>Gold price line (pure): the fee for the selection, the Gold available and the 1-per-10 rule.</summary>
+    public static string FeeLine(int quantity, long gold, bool materialsNote = true) =>
+        $"Gold price: {ResourceHudFormat.Amount(ProductionQueueRules.QueueFee(quantity))} (you have {ResourceHudFormat.Amount(gold)}) - 1 per {ProductionQueueRules.UnitsPerGold}, rounded up" +
+        (materialsNote ? "\nMaterials are paid as each one starts." : string.Empty);
+
+    /// <summary>"45x" (pure): the quantity as the reference window shows it.</summary>
+    public static string QuantityLine(int quantity) => quantity + "x";
+
+    /// <summary>The window item's own queue state (pure apart from reading the queue): "Wespe: 1 in production, 44 waiting".</summary>
+    public static string ItemStateLine(BaseController controller, UnitDefinition troop)
+    {
+        bool active = ProductionQueueManager.IsActiveItem(controller, troop);
+        int waiting = ProductionQueueManager.PendingOf(controller, troop);
+        string name = troop == null ? "Flak" : troop.displayName;
+        if (!active && waiting == 0) return name + ": nothing queued";
+        var parts = new List<string>(2);
+        if (active) parts.Add("1 in production");
+        if (waiting > 0) parts.Add($"{ResourceHudFormat.Amount(waiting)} waiting");
+        return name + ": " + string.Join(", ", parts);
+    }
+
+    /// <summary>Per-troop price, paid when each one starts (pure): "Each (paid when it starts): 650,000 Iron, ...".</summary>
+    public static string TroopUnitCostLine(UnitDefinition unit) => unit == null ? string.Empty : "Each (paid when it starts): " + TroopCostLine(unit, 1, false);
 
     /// <summary>Player-wide group usage line (pure apart from reading TroopGroups).</summary>
     public static string TroopCapacityLine()
@@ -710,9 +785,12 @@ public sealed class BaseMenuProductionQueueWindow
         $"Flaks and troops share this capacity: {ResourceHudFormat.Amount(flaks)} Flak{(flaks == 1 ? string.Empty : "s")}, " +
         $"{ResourceHudFormat.Amount(troops)} troop{(troops == 1 ? string.Empty : "s")}";
 
-    /// <summary>Picker label (pure): "FLAK (base turret)  1 / 12" or "Panzer IV  4 / 12".</summary>
-    public static string PickLine(UnitDefinition troop, int index, int count) =>
-        (troop == null ? "FLAK (base turret)" : troop.displayName) + $"  {index + 1} / {count}";
+    /// <summary>Item label (pure): "BUILD QUEUE: HOW OFTEN?" over the item's name.</summary>
+    public static string ItemLine(UnitDefinition troop) =>
+        "BUILD QUEUE: HOW OFTEN?\n" + (troop == null ? "FLAK (base turret)" : troop.displayName);
+
+    /// <summary>Box 10 on a base with nothing to repeat (pure).</summary>
+    public const string NoItemText = "Nothing to repeat yet: click a troop or Build Flak to start one, then queue more of it here.";
 
     /// <summary>Unstarted Flaks in the universal queue.</summary>
     public static int PendingFlaks(BaseController controller)
@@ -764,7 +842,7 @@ public sealed class BaseMenuProductionQueueWindow
     public static string TroopCostLine(UnitDefinition unit, int count, bool withLabel = true)
     {
         if (unit == null) return string.Empty;
-        var sb = new StringBuilder(withLabel ? "Cost (paid now): " : string.Empty);
+        var sb = new StringBuilder(withLabel ? "Materials (paid as each starts): " : string.Empty);
         bool any = false;
         foreach (UnitCost c in unit.costs)
         {
@@ -775,7 +853,7 @@ public sealed class BaseMenuProductionQueueWindow
         }
 
         if (!any) sb.Append("free");
-        if (withLabel) sb.Append("\nNo queue fee. Time: ").Append(HalfTimeBuilds.FormatDuration(unit.productionSeconds * (double)count));
+        if (withLabel) sb.Append("\nTime: ").Append(HalfTimeBuilds.FormatDuration(unit.productionSeconds * (double)count));
         return sb.ToString();
     }
 
@@ -842,12 +920,12 @@ public sealed class BaseMenuProductionQueueWindow
         bool owned = shownBase.IsPlayerOwned;
         int used = queue != null ? queue.UsedUnits : 0;
         int free = ProductionQueueRules.MaxUnits - used;
-        RebuildChoices();
+        if (hasItem && selectedTroop != null && !UnitProductionRules.IsBaseTypeAllowed(shownBase, selectedTroop)) hasItem = false;
         quantity = Mathf.Clamp(quantity, 1, MaxSelectable);
 
         // Stale feedback: an action's message only stands while the queue is still in the state it produced.
         if (feedback != null && feedbackStateKey != StateKey(queue)) SetFeedback(null);
-        TitleText.text = "PRODUCTION QUEUE - " + shownBase.BaseName;
+        TitleText.text = "BUILD QUEUE - " + shownBase.BaseName;
 
         Vector2 screen = screenOverride ?? (view != null ? view.ScreenSize : new Vector2(Screen.width, Screen.height));
         Rect natural = panelOverride ?? (view != null && view.IsShown ? view.NaturalPanelScreenRect : new Rect(screen.x * 0.5f, screen.y * 0.5f, 0f, 0f));
@@ -880,18 +958,44 @@ public sealed class BaseMenuProductionQueueWindow
         Layout(dock, screen, panelNow);
 
         // Still taller than the screen (e.g. 640x480): list fewer pending rows, down to none, then drop the group and
-        // breakdown lines, until the window fits. The controls themselves always stay on screen.
+        // breakdown lines, then (2026-12-12, contextual window) the troop's per-unit price line, the range text and the
+        // Gold-price explanation, until the window fits. The controls themselves always stay on screen.
         float maxHeight = screen.y - 2f * ScreenMargin;
-        bool linesDropped = false;
-        while (root.sizeDelta.y > maxHeight && (rowLimit > 0 || !linesDropped))
+        int dropped = 0;
+        const int Droppable = 4;
+        while (root.sizeDelta.y > maxHeight && (rowLimit > 0 || dropped < Droppable))
         {
             if (rowLimit > 0) rowLimit--;
-            else { linesDropped = true; GroupsText.text = string.Empty; CapacityBreakdownText.text = string.Empty; }
+            else
+            {
+                switch (dropped++)
+                {
+                    case 0: GroupsText.text = string.Empty; CapacityBreakdownText.text = string.Empty; break;
+                    case 1: LimitText.text = string.Empty; break;
+                    case 2: RangeText.text = string.Empty; break;
+                    default:
+                        if (hasItem) CostText.text = $"Gold price: {ResourceHudFormat.Amount(ProductionQueueRules.QueueFee(quantity))} (you have {ResourceHudFormat.Amount(gold)})";
+                        break;
+                }
+            }
+
             sharedKeyValid = false;
             RefreshShared(queue, owned, resources);
+            if (dropped > 0) { GroupsText.text = string.Empty; CapacityBreakdownText.text = string.Empty; }
             Layout(dock, screen, panelNow);
         }
+
+        // Last resort (2026-12-12, e.g. a 160-pixel dock at 640x480): still taller than the screen with every optional
+        // line dropped - compress the whole window uniformly so EVERY control (OK, CANCEL, MAX, HALF TIME, the cancels and
+        // CANCEL ALL PENDING at the bottom) stays on screen and clickable (UI raycasts follow the scale). Nothing is
+        // removed; 1 (no change) whenever the window fits, e.g. at 720p and above.
+        FitScale = root.sizeDelta.y > maxHeight ? maxHeight / root.sizeDelta.y : 1f;
+        root.localScale = new Vector3(FitScale, FitScale, 1f);
+        if (FitScale < 1f) root.anchoredPosition = new Vector2(root.anchoredPosition.x, Mathf.Round(screen.y - ScreenMargin));
     }
+
+    /// <summary>Uniform scale applied to the window so it fits the screen (1 = natural size; below 1 only on tiny screens).</summary>
+    public float FitScale { get; private set; } = 1f;
 
     /// <summary>The one shared capacity: bar, totals per kind, the queue state and the group usage.</summary>
     private void RefreshCapacity(BaseProductionQueue queue, bool owned, int used)
@@ -924,66 +1028,64 @@ public sealed class BaseMenuProductionQueueWindow
         }
     }
 
-    /// <summary>The picker's items: Flak first, then the troops this base may queue (eligible at its base type and using the shared queue).</summary>
-    private void RebuildChoices()
-    {
-        choices.Clear();
-        choices.Add(null); // Flak
-        UnitEligibilityTable table = UnitEligibilityTable.Current;
-        if (table != null && table.entries != null && shownBase != null)
-            foreach (UnitEligibilityTable.Entry e in table.entries)
-                if (e != null && e.unit != null && ProductionQueueRules.UsesSharedQueue(e.unit) &&
-                    UnitProductionRules.IsBaseTypeAllowed(shownBase, e.unit) && !choices.Contains(e.unit))
-                    choices.Add(e.unit);
-        if (selectedTroop != null && !choices.Contains(selectedTroop)) { selectedTroop = null; quantity = DefaultFlakQuantity; }
-    }
-
-    /// <summary>The picker, the quantity bar, the cost of the selection and the add button.</summary>
+    /// <summary>The window's item, the quantity bar ("45x"), the live Gold price, OK / CANCEL / MAX and the item's queue state.</summary>
     private void RefreshSelection(bool owned, int free, long gold)
     {
-        int index = Mathf.Max(0, choices.IndexOf(selectedTroop));
-        PickText.text = PickLine(selectedTroop, index, choices.Count);
-        Sprite art = selectedTroop != null ? selectedTroop.artwork : FlakArtwork;
+        PickText.text = hasItem ? ItemLine(selectedTroop) : "BUILD QUEUE: HOW OFTEN?";
+        Sprite art = !hasItem ? null : selectedTroop != null ? selectedTroop.artwork : FlakArtwork;
         PickIcon.sprite = art;
         PickIcon.enabled = art != null;
-        SetEnabled(PrevButton, choices.Count > 1);
-        SetEnabled(NextButton, choices.Count > 1);
 
         int max = MaxSelectable;
-        bool canQueue;
-        if (selectedTroop == null)
+        long fee = ProductionQueueRules.QueueFee(quantity);
+        bool canQueue = owned && hasItem && free > 0 && quantity <= free;
+        if (!hasItem)
         {
-            canQueue = owned && free > 0;
-            CostText.text = FeeLine(quantity, gold);
-            CostText.color = gold < ProductionQueueRules.QueueFee(quantity) ? Warning : Body;
-            LimitText.text = owned ? LimitLine(ProductionQueueManager.NextFlakNumberForNewOrder(shownBase), quantity) ?? string.Empty : string.Empty;
-            AddButtonText.text = ConfirmLabel(quantity);
+            CostText.text = NoItemText;
+            CostText.color = Warning;
+            LimitText.text = string.Empty;
         }
         else
         {
-            UnitProductionResult verdict = ResourceManager.Instance != null
-                ? ProductionQueueManager.EvaluateTroopAdd(shownBase, selectedTroop, quantity, ResourceManager.Instance)
-                : UnitProductionResult.NoResourceSystem;
-            canQueue = owned && verdict == UnitProductionResult.Available;
-            CostText.text = TroopCostLine(selectedTroop, quantity);
-            CostText.color = canQueue ? Body : Warning;
-            LimitText.text = verdict == UnitProductionResult.Available || !owned ? string.Empty : BaseMenuUnitProductionOption.StatusText(TroopQuote(verdict));
-            AddButtonText.text = TroopConfirmLabel(selectedTroop, quantity);
+            // A troop's own price line below already says its materials are paid as each one starts: not repeated here.
+            CostText.text = FeeLine(quantity, gold, materialsNote: selectedTroop == null);
+            CostText.color = gold < fee ? Warning : Body;
+            if (gold < fee) canQueue = false;
+            if (selectedTroop == null)
+                LimitText.text = owned ? LimitLine(ProductionQueueManager.NextFlakNumberForNewOrder(shownBase), quantity) ?? string.Empty : string.Empty;
+            else
+            {
+                UnitProductionResult verdict = ResourceManager.Instance != null
+                    ? ProductionQueueManager.EvaluateTroopAdd(shownBase, selectedTroop, quantity, ResourceManager.Instance, true)
+                    : UnitProductionResult.NoResourceSystem;
+                if (verdict != UnitProductionResult.Available) canQueue = false;
+                LimitText.text = !owned ? string.Empty
+                    : verdict == UnitProductionResult.Available || verdict == UnitProductionResult.InsufficientGold || verdict == UnitProductionResult.ProductionQueueFull
+                        ? TroopUnitCostLine(selectedTroop)
+                        : BaseMenuUnitProductionOption.StatusText(TroopQuote(verdict));
+            }
         }
 
+        AddButtonText.text = "OK";
         refreshing = true;
         QuantitySlider.minValue = 1f;
         QuantitySlider.maxValue = Mathf.Max(2, max); // a one-value range still draws a usable bar; the value is clamped
         QuantitySlider.SetValueWithoutNotify(quantity);
-        QuantitySlider.interactable = owned && free > 0 && max > 1;
+        QuantitySlider.interactable = owned && hasItem && free > 0 && max > 1;
         refreshing = false;
-        QuantityText.text = quantity.ToString();
-        RangeText.text = free <= 0 ? "queue full (Flaks and troops share 300 places)"
-            : selectedTroop != null && max < free ? $"1 - {max} (affordable; {free} free shared places)"
-            : $"1 - {free} (free shared capacity)";
+        QuantityText.text = QuantityLine(quantity);
+        RangeText.text = free <= 0 ? "queue full" : $"1 - {free} of {ProductionQueueRules.MaxUnits} free";
+        MaxButtonText.text = Mathf.Max(1, free).ToString();
         SetEnabled(AddButton, canQueue, confirm: true);
-        SetEnabled(Minus1, owned && free > 0 && quantity > 1);
-        SetEnabled(Plus1, owned && free > 0 && quantity < max);
+        SetEnabled(CancelWindowButton, true);
+        SetEnabled(MaxButton, owned && hasItem && free > 1 && quantity < max);
+        SetEnabled(Minus1, owned && hasItem && free > 0 && quantity > 1);
+        SetEnabled(Plus1, owned && hasItem && free > 0 && quantity < max);
+
+        int waiting = hasItem ? ProductionQueueManager.PendingOf(shownBase, selectedTroop) : 0;
+        ItemStateText.text = hasItem ? ItemStateLine(shownBase, selectedTroop) : string.Empty;
+        CancelItemButtonText.text = "CANCEL WAITING"; // the count is on the state text beside it ("N waiting")
+        SetEnabled(CancelItemButton, owned && waiting > 0);
     }
 
     /// <summary>The item in production and the pending list; strings are rebuilt only when what they show changed.</summary>
@@ -1109,6 +1211,7 @@ public sealed class BaseMenuProductionQueueWindow
         float pad = small ? 12f : 16f, inner = w - 2f * pad, y = pad;
         int body = small ? 13 : 15;
         StatusText.fontSize = body; ActiveText.fontSize = body; QueuedText.fontSize = body; PickText.fontSize = body;
+        ItemStateText.fontSize = small ? 12 : 14;
         CostText.fontSize = small ? 13 : 15;
         CapacityBreakdownText.fontSize = small ? 12 : 13; GroupsText.fontSize = small ? 12 : 13;
         LimitText.fontSize = small ? 12 : 13;
@@ -1152,12 +1255,10 @@ public sealed class BaseMenuProductionQueueWindow
         y = PlaceOptional(GroupsText, pad, y, inner, Gap);
 
         float nudge = small ? 32f : 38f, pickH = small ? 40f : 48f;
-        Place((RectTransform)PrevButton.transform, pad, y + (pickH - nudge) * 0.5f, nudge, nudge);
         bool icon = PickIcon.enabled;
-        Place(PickIcon.rectTransform, pad + nudge + Gap, y, icon ? pickH : 0f, pickH);
-        float nameX = pad + nudge + Gap * (icon ? 2f : 1f) + (icon ? pickH : 0f);
-        Place(PickText.rectTransform, nameX, y, inner - (nameX - pad) - nudge - Gap, pickH);
-        Place((RectTransform)NextButton.transform, pad + inner - nudge, y + (pickH - nudge) * 0.5f, nudge, nudge);
+        Place(PickIcon.rectTransform, pad, y, icon ? pickH : 0f, pickH);
+        float nameX = pad + (icon ? pickH + Gap : 0f);
+        Place(PickText.rectTransform, nameX, y, inner - (nameX - pad), pickH);
         y += pickH + Gap;
 
         float barH = small ? 30f : 36f, qtyW = small ? 54f : 64f;
@@ -1166,12 +1267,38 @@ public sealed class BaseMenuProductionQueueWindow
         Place((RectTransform)Plus1.transform, pad + inner - nudge - qtyW - Gap, y, nudge, barH);
         Place(QuantityText.rectTransform, pad + inner - qtyW, y, qtyW, barH);
         y += barH + 2f;
-        Place(RangeText.rectTransform, pad, y, inner, 18f);
-        y += 18f + Gap;
+        // One line under the bar: the selectable range, the item's own queue state and its CANCEL WAITING (not rows of
+        // their own, so a 720-pixel screen still lists three pending queue rows). A narrow dock (e.g. 160 px beside the
+        // World Actions bar) has no room for three columns: the state and CANCEL WAITING then take full-width lines and
+        // the range text is left out (the bar itself shows the range).
+        float itemBtnW = small ? 116f : 140f, itemH = small ? 26f : 30f;
+        if (inner - itemBtnW - 2f * Gap >= 150f)
+        {
+            bool rangeShown = !string.IsNullOrEmpty(RangeText.text);
+            float rangeW = rangeShown ? (inner - itemBtnW - 2f * Gap) * 0.34f : 0f;
+            float stateW = inner - itemBtnW - (rangeShown ? 2f : 1f) * Gap - rangeW;
+            float infoH = Mathf.Max(itemH, Mathf.Max(rangeShown ? MeasureHeight(RangeText, rangeW) : 0f, MeasureHeight(ItemStateText, stateW)));
+            Place(RangeText.rectTransform, pad, y, rangeW, rangeShown ? infoH : 0f);
+            Place(ItemStateText.rectTransform, pad + rangeW + (rangeShown ? Gap : 0f), y, stateW, infoH);
+            Place((RectTransform)CancelItemButton.transform, pad + inner - itemBtnW, y + (infoH - itemH) * 0.5f, itemBtnW, itemH);
+            y += infoH + Gap;
+        }
+        else
+        {
+            Place(RangeText.rectTransform, pad, y, inner, 0f);
+            RangeText.text = string.Empty;
+            y = PlaceOptional(ItemStateText, pad, y, inner, 2f);
+            Place((RectTransform)CancelItemButton.transform, pad, y, inner, itemH);
+            y += itemH + Gap;
+        }
         y = PlaceMeasured(CostText, pad, y, inner, 18f) + Gap;
         y = PlaceOptional(LimitText, pad, y, inner, Gap);
-        float confirmH = small ? 40f : 48f;
-        Place((RectTransform)AddButton.transform, pad, y, inner, confirmH);
+
+        // OK / CANCEL / MAX, as in the reference window
+        float confirmH = small ? 40f : 48f, third = (inner - 2f * Gap) / 3f;
+        Place((RectTransform)AddButton.transform, pad, y, third, confirmH);
+        Place((RectTransform)CancelWindowButton.transform, pad + third + Gap, y, third, confirmH);
+        Place((RectTransform)MaxButton.transform, pad + 2f * (third + Gap), y, third, confirmH);
         return y + confirmH;
     }
 

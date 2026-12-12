@@ -189,6 +189,8 @@ public enum FlakConstructionResult
     CancelOffered,
     /// <summary>The base's shared production queue (Flaks + troops, 300 items) is full: nothing was queued or charged.</summary>
     ProductionQueueFull,
+    /// <summary>Box 2 click while Flaks are in production or waiting on the base: the queue window was opened for Flaks.</summary>
+    QueueOptionsOffered,
 }
 
 /// <summary>What starting a Flak construction on one base would do right now (read-only).</summary>

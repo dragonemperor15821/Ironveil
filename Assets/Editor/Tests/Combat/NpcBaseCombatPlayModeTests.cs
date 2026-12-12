@@ -142,7 +142,7 @@ namespace Ironveil.Combat.Tests
             Assert.IsNull(home.GetComponent<EnemyBaseConcealment>());
             BaseCombatState homeState = BaseCombatState.For(home);
             Assert.AreEqual(2, homeState.TotalFlaks, "Home Base Flaks unchanged");
-            Assert.IsTrue(homeState.Flaks.All(f => f.Level == 1 && f.MaxHitPoints == 2_500_000f && f.CurrentHitPoints == 2_500_000f));
+            Assert.IsTrue(homeState.Flaks.All(f => f.Level == 1 && f.MaxHitPoints == FlakHitPoints.L1 && f.CurrentHitPoints == FlakHitPoints.L1));
             List<BaseController> others = mapBases.Where(b => b != home).ToList();
             int npc = 0, revealedAtStart = 0;
             FogOfWar.Recompute();
@@ -158,7 +158,7 @@ namespace Ironveil.Combat.Tests
                 Assert.IsTrue(d.GetSlot(order[0].slotId).IsOccupied && d.GetSlot(order[1].slotId).IsOccupied, b.BaseId + ": positions 1 and 2");
                 BaseCombatState s = b.GetComponent<BaseCombatState>();
                 Assert.IsNotNull(s, b.BaseId);
-                Assert.IsTrue(s.Flaks.All(f => f.Level == 1 && f.MaxHitPoints == 2_500_000f && f.CurrentHitPoints == 2_500_000f), b.BaseId + ": 2,500,000 HP each");
+                Assert.IsTrue(s.Flaks.All(f => f.Level == 1 && f.MaxHitPoints == FlakHitPoints.L1 && f.CurrentHitPoints == FlakHitPoints.L1), b.BaseId + ": L1 HP each");
                 Assert.IsTrue(s.IsDefended && !s.IsEligibleForCapture, b.BaseId);
                 EnemyBaseConcealment c = b.GetComponent<EnemyBaseConcealment>();
                 Assert.IsNotNull(c, b.BaseId);
@@ -248,8 +248,8 @@ namespace Ironveil.Combat.Tests
             FlakHealth firstFlak = null;
             yield return WaitUntil(() => { AssertAttackersLeft(units, losses); return (firstFlak = state.Flaks.FirstOrDefault(f => hitsByFlak.ContainsKey(f))) != null; }, 600f, "troops approach and hit a Flak");
             FlakHealth secondFlak = state.Flaks.First(f => f != firstFlak);
-            Assert.AreEqual(2_500_000f - 750f * hitsByFlak[firstFlak], firstFlak.CurrentHitPoints, 0.01f, "each hit = 750 on that Flak only");
-            Assert.AreEqual(2_500_000f, secondFlak.CurrentHitPoints, "the other Flak is untouched");
+            Assert.AreEqual(FlakHitPoints.L1 - 750f * hitsByFlak[firstFlak], firstFlak.CurrentHitPoints, 0.01f, "each hit = 750 on that Flak only");
+            Assert.AreEqual(FlakHitPoints.L1, secondFlak.CurrentHitPoints, "the other Flak is untouched");
             EnemyBaseConcealment.DebugRevealAll = true;
             Capture("attack_revealed", target.transform.position, 45f);
 

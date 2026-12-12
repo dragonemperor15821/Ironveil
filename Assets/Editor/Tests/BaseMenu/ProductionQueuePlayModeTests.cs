@@ -108,6 +108,10 @@ namespace Ironveil.BaseMenu.Tests
             option.Cell.Click();
             Assert.IsTrue(option.Window.IsOpen, "a click opens the docked window");
             Assert.AreSame(target, option.Window.Base);
+            // Contextual window (2026-12-12): nothing produced on this base yet, so Box 10 has no item to repeat.
+            Assert.IsFalse(option.Window.HasItem);
+            Assert.IsFalse(option.Window.AddButton.interactable, "no item: OK disabled");
+            option.Window.OpenFor(target, null); // as Box 2 opens it for the Flak item
             Assert.IsTrue(controller.KeepOpen);
             yield return Frames(3); // the panel applies the window's reserved space on the next layout pass
             Rect panel = view.PanelScreenRect;

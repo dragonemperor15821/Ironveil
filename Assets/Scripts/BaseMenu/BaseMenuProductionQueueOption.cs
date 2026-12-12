@@ -253,13 +253,35 @@ public sealed class BaseMenuProductionQueueOption : MonoBehaviour
         HandleClick(click.selected);
     }
 
-    /// <summary>Opens the docked window for the menu's base (tests call it directly).</summary>
+    /// <summary>Opens the docked window for the menu's base on its CURRENT construction (tests call it directly).</summary>
     public void HandleClick(BaseContext selected)
     {
         BaseController controller = selected != null ? selected.Controller : null;
         if (controller == null || window == null) return;
         window.Open(controller);
         info?.Hide();
+    }
+
+    /// <summary>
+    /// Opens the queue window for ONE production item (null = Flak) of <paramref name="controller"/>: the Box 2 / Row 3
+    /// click on an item that already has production there. False when the window does not exist yet.
+    /// </summary>
+    public bool OpenFor(BaseController controller, UnitDefinition troop)
+    {
+        if (controller == null || window == null) return false;
+        window.OpenFor(controller, troop);
+        info?.Hide();
+        return true;
+    }
+
+    /// <summary>Records the item a Box 2 / Row 3 click just produced or queued (Box 10's fallback context).</summary>
+    public void Remember(BaseController controller, UnitDefinition troop) => window?.Remember(controller, troop);
+
+    /// <summary>The Box 10 option of a menu (it lives on the BaseMenuView object), or null.</summary>
+    public static BaseMenuProductionQueueOption Of(BaseMenuView view)
+    {
+        if (view == null) view = BaseMenuView.Instance;
+        return view != null ? view.GetComponent<BaseMenuProductionQueueOption>() : null;
     }
 
     // ------------------------------------------------------------------ refresh

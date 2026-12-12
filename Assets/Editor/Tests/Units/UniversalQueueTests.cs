@@ -51,7 +51,7 @@ namespace Ironveil.Units.Tests
             long ironBefore = Bal(ResourceType.Iron);
             ProductionQueueOperation troops = ProductionQueueManager.AddTroopOrder(b, def, 2);
             Assert.AreEqual(ProductionQueueResult.Accepted, troops.result);
-            Assert.AreEqual(ironBefore - 2 * 300000L, Bal(ResourceType.Iron), "both troops paid in full when added");
+            Assert.AreEqual(ironBefore, Bal(ResourceType.Iron), "no reservation (2026-12-12): nothing is charged when the troops are added");
             Assert.IsTrue(ProductionQueueManager.AddOrder(b, ProductionType.Flak, 1).Succeeded);
 
             BaseProductionQueue q = Queue(b);
@@ -66,12 +66,13 @@ namespace Ironveil.Units.Tests
             BaseUnitProduction line = UnitProductionRules.GetQueue(b);
             Assert.AreEqual(1, line.Count, "the line holds only the troop in production");
             Assert.IsTrue(line.CurrentInProduction);
-            Assert.AreEqual(ironBefore - 2 * 300000L, Bal(ResourceType.Iron), "never charged again when it starts");
+            Assert.AreEqual(ironBefore - 300000L, Bal(ResourceType.Iron), "the first troop pays its price as it starts; the second still waits unpaid");
 
             // First troop finishes with 7 s to spare: the second starts at once with those 7 s already elapsed.
             Assert.AreEqual(1, line.Tick(line.CurrentRemainingSeconds + 7.0));
             Assert.AreEqual(ProductionType.Troop, q.ActiveType);
             Assert.AreEqual(7.0, line.Current.ElapsedSeconds, 1e-6, "leftover time carried into the next troop");
+            Assert.AreEqual(ironBefore - 2 * 300000L, Bal(ResourceType.Iron), "the second troop paid once, as it started");
             line.Tick(line.CurrentRemainingSeconds);
             for (int i = 0; i < 40 && line.Count > 0; i++) { Run(1f); line.Tick(0.0); } // the first troop clears the gate
             Assert.AreEqual(0, line.Count);
@@ -103,15 +104,23 @@ namespace Ironveil.Units.Tests
         }
 
         [Test]
-        public void TroopRefused_WhenUnaffordable_NothingChargedOrQueued()
+        public void Troop_Unaffordable_IsQueued_NothingCharged_PausesForResources()
         {
+            // Superseded rule (2026-12-12, no resource reservation): an order the player cannot pay for yet is ACCEPTED;
+            // nothing is charged and the queue pauses until each unit's price is available when it starts.
             BaseController b = NewBase("Tank");
+            Assert.IsTrue(resources.TrySpend(ResourceType.Iron, Bal(ResourceType.Iron) - 100_000, out _), "leave less Iron than one troop's 300,000");
             long iron = Bal(ResourceType.Iron);
             ProductionQueueOperation op = ProductionQueueManager.AddTroopOrder(b, def, 300);
-            Assert.AreEqual(ProductionQueueResult.TroopRefused, op.result);
-            Assert.AreEqual(UnitProductionResult.InsufficientResources, op.troopStatus);
-            Assert.AreEqual(iron, Bal(ResourceType.Iron));
-            Assert.AreEqual(0, ProductionQueueManager.TroopsQueued(b));
+            Assert.AreEqual(ProductionQueueResult.Accepted, op.result);
+            Assert.AreEqual(iron, Bal(ResourceType.Iron), "nothing charged at queue time");
+            Assert.AreEqual(300, ProductionQueueManager.TroopsQueued(b), "all 300 wait in the queue");
+            BaseProductionQueue q = Queue(b);
+            ProductionQueueManager.Process(b);
+            Assert.IsFalse(q.HasActive, "nothing starts while the price is short");
+            Assert.AreEqual(ProductionQueueState.AutomaticallyPaused, q.State);
+            Assert.AreEqual(ProductionPauseReason.InsufficientResources, q.PauseReason);
+            Assert.AreEqual(iron, Bal(ResourceType.Iron), "still nothing charged");
         }
 
         [Test]
@@ -138,16 +147,17 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual(ProductionPauseReason.GroupCapacity, q.PauseReason);
             StringAssert.Contains("GROUP CAPACITY", q.PauseText);
             for (int i = 0; i < 5; i++) ProductionQueueManager.Process(b);
-            Assert.AreEqual(mil, Bal(ResourceType.Military), "never charged again while waiting");
-            Assert.LessOrEqual(Bal(ResourceType.Iron), iron, "nothing refunded or charged twice");
+            Assert.AreEqual(mil, Bal(ResourceType.Military), "nothing charged while it waits for group room");
+            Assert.AreEqual(iron, Bal(ResourceType.Iron), "nothing charged or refunded while it waits");
 
             TroopGroups.GroupLimitOverride = PlayerLimitRules.HomeBaseGroupLimit;
             ProductionQueueManager.Process(b);
             Assert.AreEqual(ProductionType.Troop, q.ActiveType, "starts as soon as the Group Limit has room");
             Assert.AreSame(def, TroopQueueAdapter.OrderOf(q.ActiveToken).Definition, "reconsidered first: queue position kept");
             Assert.AreEqual(1, q.PendingTroops(bt7), "the later troop still waits behind it");
-            Assert.AreEqual(mil, Bal(ResourceType.Military), "starting production deducts nothing a second time");
-            Assert.AreEqual(iron, Bal(ResourceType.Iron));
+            long defMil = def.costs.Where(c => c.resource == ResourceType.Military).Sum(c => c.amount);
+            Assert.AreEqual(mil - defMil, Bal(ResourceType.Military), "charged exactly once, when it starts");
+            Assert.AreEqual(iron - 300000L, Bal(ResourceType.Iron), "charged exactly once, when it starts");
             Assert.AreEqual(1, TroopGroups.ReservedCount, "its capacity slot is reserved at once");
         }
 
@@ -201,7 +211,9 @@ namespace Ironveil.Units.Tests
             ProductionQueueManager.AddTroopOrder(b, bt7, 2);
             long milPaid = def.costs.Where(c => c.resource == ResourceType.Military).Sum(c => c.amount);
             long bt7Mil = bt7.costs.Where(c => c.resource == ResourceType.Military).Sum(c => c.amount);
-            Assert.AreEqual(usedBefore + milPaid + 2 * bt7Mil, resources.Ledger.GetUsed(ResourceType.Military), "Military in use");
+            long bt7Iron = bt7.costs.Where(c => c.resource == ResourceType.Iron).Sum(c => c.amount);
+            Assert.AreEqual(usedBefore + milPaid, resources.Ledger.GetUsed(ResourceType.Military),
+                "Military in use: only the troop in production has paid (the two waiting BT-7s pay when they start)");
 
             BaseProductionQueue q = Queue(b);
             Assert.AreEqual(ProductionType.Troop, q.ActiveType);
@@ -210,10 +222,10 @@ namespace Ironveil.Units.Tests
             ProductionQueueOperation op = ProductionQueueManager.CancelActive(b, q.ActiveCancelToken);
             Assert.AreEqual(ProductionQueueResult.Removed, op.result);
             StringAssert.StartsWith(def.displayName, op.itemLabel);
-            Assert.AreEqual(iron + 300000L * 9 / 10, Bal(ResourceType.Iron), "90% of the Iron paid");
-            Assert.AreEqual(mil + milPaid, Bal(ResourceType.Military), "Military is a reservation: released in full");
-            Assert.AreEqual(usedBefore + 2 * bt7Mil, resources.Ledger.GetUsed(ResourceType.Military),
-                "the cancelled troop no longer uses Military, nothing left reserved");
+            Assert.AreEqual(iron + 300000L * 9 / 10 - bt7Iron, Bal(ResourceType.Iron), "90% of the Iron paid back, minus the next BT-7 paying as it started");
+            Assert.AreEqual(mil + milPaid - bt7Mil, Bal(ResourceType.Military), "Military is a reservation: released in full (the next BT-7 took its own)");
+            Assert.AreEqual(usedBefore + bt7Mil, resources.Ledger.GetUsed(ResourceType.Military),
+                "the cancelled troop no longer uses Military; only the started BT-7 does");
             Assert.AreEqual(milBefore, Bal(ResourceType.Military) + resources.Ledger.GetUsed(ResourceType.Military),
                 "total Military capacity unchanged by the cancel");
             CollectionAssert.Contains(op.refunded, new KeyValuePair<ResourceType, long>(ResourceType.Military, milPaid));
@@ -224,7 +236,7 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual(1, q.PendingTroops(bt7));
             Assert.AreEqual(1, TroopGroups.ReservedCount, "the cancelled slot was freed and the next troop holds one");
             Assert.AreEqual(1, UnitProductionRules.GetQueue(b).Count);
-            Assert.AreEqual(milBefore - 2 * bt7Mil, Bal(ResourceType.Military));
+            Assert.AreEqual(milBefore - bt7Mil, Bal(ResourceType.Military), "the waiting BT-7 has not paid yet");
         }
 
         [Test]
@@ -259,23 +271,25 @@ namespace Ironveil.Units.Tests
         }
 
         [Test]
-        public void PendingTroops_CancelledFromTheQueue_RefundedInFull_OwnershipLossToo()
+        public void PendingTroops_CancelledFromTheQueue_NothingWasCharged_NothingLost_OwnershipLossToo()
         {
+            // 2026-12-12 (no reservation): pending troops never paid, so cancelling them moves no materials at all.
             BaseController b = RichBase();
             ProductionQueueManager.AddTroopOrder(b, def, 1); // in production
             long iron = Bal(ResourceType.Iron);
             ProductionQueueManager.AddTroopOrder(b, def, 3);
-            Assert.AreEqual(iron - 3 * 300000L, Bal(ResourceType.Iron));
+            Assert.AreEqual(iron, Bal(ResourceType.Iron), "the three waiting troops paid nothing");
             ProductionQueueOperation op = ProductionQueueManager.CancelQueued(b);
             Assert.AreEqual(ProductionQueueResult.Removed, op.result);
-            Assert.AreEqual(iron, Bal(ResourceType.Iron), "pending troops never started: full refund");
+            Assert.AreEqual(iron, Bal(ResourceType.Iron), "pending troops never started: nothing to refund, nothing lost");
+            Assert.AreEqual(0, Queue(b).PendingTroops(), "the three waiting troops were removed");
             Assert.IsTrue(Queue(b).HasActive, "the troop in production continues");
 
             ProductionQueueManager.AddTroopOrder(b, def, 2);
-            Assert.AreEqual(iron - 2 * 300000L, Bal(ResourceType.Iron));
+            Assert.AreEqual(iron, Bal(ResourceType.Iron));
             b.SetOwner("ENEMY_1");
             ProductionQueueManager.ClearForOwnershipLoss(b);
-            Assert.GreaterOrEqual(Bal(ResourceType.Iron), iron, "ownership loss refunds the pending troops in full");
+            Assert.GreaterOrEqual(Bal(ResourceType.Iron), iron, "ownership loss never costs the pending troops anything");
         }
 
         [Test]
@@ -287,7 +301,7 @@ namespace Ironveil.Units.Tests
             long total0 = Bal(ResourceType.Military) + used0;
             ProductionQueueManager.AddTroopOrder(b, def, 2);
             long mp = def.costs.Where(c => c.resource == ResourceType.Military).Sum(c => c.amount);
-            Assert.AreEqual(used0 + 2 * mp, ledger.GetUsed(ResourceType.Military), "used rises when troops are ordered");
+            Assert.AreEqual(used0 + mp, ledger.GetUsed(ResourceType.Military), "used rises as each troop starts (one in production, one waiting unpaid)");
             Assert.AreEqual(total0, Bal(ResourceType.Military) + ledger.GetUsed(ResourceType.Military), "total unchanged");
 
             BaseUnitProduction line = UnitProductionRules.GetQueue(b);
@@ -358,15 +372,15 @@ namespace Ironveil.Units.Tests
                 Assert.AreEqual(0, TroopGroups.ReservedCount, "group capacity slot freed");
             }
 
-            // Waiting items keep the 100% refund of everything.
+            // Waiting items paid nothing (2026-12-12, no reservation): cancelling them leaves every balance as it was.
             ProductionQueueManager.AddTroopOrder(b, def, 1); // starts
             ProductionQueueManager.AddTroopOrder(b, def, 1); // waits
             long iron = Bal(ResourceType.Iron), fuel = Bal(ResourceType.Fuel), mil = Bal(ResourceType.Military);
             ProductionQueueOperation pending = ProductionQueueManager.CancelQueued(b);
             Assert.IsTrue(pending.Succeeded, pending.result.ToString());
-            Assert.AreEqual(iron + paid[ResourceType.Iron], Bal(ResourceType.Iron), "waiting: 100% Iron");
-            Assert.AreEqual(fuel + paid[ResourceType.Fuel], Bal(ResourceType.Fuel), "waiting: 100% Fuel");
-            Assert.AreEqual(mil + paid[ResourceType.Military], Bal(ResourceType.Military), "waiting: 100% Military");
+            Assert.AreEqual(iron, Bal(ResourceType.Iron), "waiting: no Iron was paid, none moves");
+            Assert.AreEqual(fuel, Bal(ResourceType.Fuel), "waiting: no Fuel was paid, none moves");
+            Assert.AreEqual(mil, Bal(ResourceType.Military), "waiting: no Military was reserved, none moves");
         }
 
         [Test]
