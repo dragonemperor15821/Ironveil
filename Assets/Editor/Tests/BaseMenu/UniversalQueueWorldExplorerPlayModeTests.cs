@@ -176,11 +176,21 @@ namespace Ironveil.BaseMenu.Tests
                 List<KeyValuePair<ResourceType, long>> flakPaid = ProductionQueueManager.ActivePaid(home);
                 Assert.AreEqual(c0 - flakPaid.First(p => p.Key == ResourceType.Concrete).Value, Bal(res, ResourceType.Concrete), "Flak paid once");
 
-                // ---- 2. Row 3 Box 1 adds a 35(t) BEHIND the Flak: paid in full now, not started.
+                // ---- 2. Row 3 Box 1 while the Flak builds (2026-12-12 correction): the click opens the queue window for the
+                // 35(t) with the ACTIVE Flak and its cancel shown - it does NOT silently queue the troop.
                 Dictionary<ResourceType, long> s = Snapshot(res);
                 yield return Realtime(0.5f);
+                int queuedBefore = ProductionQueueManager.UsedUnits(home);
                 pzBox.Cell.Click();
-                Assert.AreEqual(UnitProductionResult.Started, pzBox.LastClickResult, pzBox.LastFeedback);
+                Assert.AreEqual(UnitProductionResult.QueueOptionsOffered, pzBox.LastClickResult, pzBox.LastFeedback);
+                Assert.IsTrue(pzBox.LastQueueWindowOpened, "the queue window opened for the clicked troop");
+                Assert.AreEqual(queuedBefore, ProductionQueueManager.UsedUnits(home), "nothing queued by the click itself");
+                BaseMenuProductionQueueWindow pzWindow = BaseMenuProductionQueueOption.Of(null).Window;
+                Assert.AreSame(pz, pzWindow.SelectedTroop);
+                Assert.IsTrue(pzWindow.CurrentCancelButton.interactable, "the active Flak's cancel is reachable from this click");
+                pzWindow.Close();
+                // The troop is then added BEHIND the Flak through the queue (unpaid until it starts).
+                Assert.AreEqual(ProductionQueueResult.Accepted, ProductionQueueManager.AddTroopOrder(home, pz, 1).result);
                 Assert.AreEqual(s[ResourceType.Iron], Bal(res, ResourceType.Iron), "no reservation: paid when it starts");
                 Assert.AreEqual(s[ResourceType.Military], Bal(res, ResourceType.Military));
                 Assert.AreEqual(used0, ledger.GetUsed(ResourceType.Military), "Military not in use until it starts");
@@ -229,7 +239,8 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.IsTrue(line.CurrentInProduction);
                 foreach (ResourceType t in Tracked) Assert.AreEqual(s[t], Bal(res, t), t + ": no double refund");
 
-                // ---- 4. Box 10 window: the shared HALF TIME button halves the troop's actual timer.
+                // ---- 4. Box 10 window: NO Half Time there (2026-12-12); Half-Time Builds stay in their own interface, Row 2
+                // Box 9, which halves the troop's actual timer.
                 BaseMenuProductionQueueOption box10 = Object.FindAnyObjectByType<BaseMenuProductionQueueOption>();
                 box10.TryBind();
                 box10.Cell.Click();
@@ -241,8 +252,12 @@ namespace Ironveil.BaseMenu.Tests
                 double before = line.CurrentRemainingSeconds;
                 long gold = Bal(res, ResourceType.Gold);
                 yield return Realtime(0.5f);
-                RealClick(window.HalfTimeButton, "HALF TIME (troop)");
-                Assert.AreEqual(HalfTimeBuildResult.Accelerated, window.LastHalfTime);
+                Assert.IsNull(window.Root.Find("Half Time"), "no HALF TIME control in the queue window (2026-12-12)");
+                Assert.IsFalse(window.Root.GetComponentsInChildren<Text>(true).Any(t => t.text != null && t.text.ToUpperInvariant().Contains("HALF TIME")), "no HALF TIME text in the queue window");
+                BaseMenuServiceOption half = Object.FindObjectsByType<BaseMenuServiceOption>(FindObjectsInactive.Include).Single(o => o.Kind == Row2ServiceKind.HalfTimeBuilds);
+                half.TryBind();
+                half.Cell.Click();
+                Assert.AreEqual(HalfTimeBuildResult.Accelerated, half.LastHalfTimeResult, half.LastFeedback);
                 Assert.AreEqual(before * 0.5, line.CurrentRemainingSeconds, 1e-3, "troop timer halved");
                 Assert.AreEqual(gold - HalfTimeBuildRules.GoldCost(before), Bal(res, ResourceType.Gold), "Half Time Gold charged once");
 
@@ -264,13 +279,13 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.AreEqual(1, BaseMenuProductionQueueWindow.PendingTroopCount(home), "the troop keeps its place");
                 Assert.AreEqual(mp, Bal(res, ResourceType.Military), "waiting never charges");
 
-                // Half Time on the Flak through the same button.
+                // Half Time on the Flak through the same Row 2 Box 9 option.
                 yield return Frames(3);
                 double flakBefore = flaks.QueueRemainingSeconds;
                 gold = Bal(res, ResourceType.Gold);
                 yield return Realtime(0.5f);
-                RealClick(window.HalfTimeButton, "HALF TIME (Flak)");
-                Assert.AreEqual(HalfTimeBuildResult.Accelerated, window.LastHalfTime);
+                half.Cell.Click();
+                Assert.AreEqual(HalfTimeBuildResult.Accelerated, half.LastHalfTimeResult, half.LastFeedback);
                 Assert.AreEqual(flakBefore * 0.5, flaks.QueueRemainingSeconds, 1e-3, "Flak timer halved");
                 Assert.AreEqual(gold - HalfTimeBuildRules.GoldCost(flakBefore), Bal(res, ResourceType.Gold));
 

@@ -160,6 +160,9 @@ public sealed class UnitSelectionController : MonoBehaviour
     public GroundUnit HandlePrimaryClick(Camera cam, Vector2 screen, bool additive = false)
     {
         GroundUnit unit = Pick(cam, screen);
+        // APC capture (2026-12-12): with an APC selected, a click DIRECTLY on a base the player does not own is the
+        // capture order (accepted only for a neutral base); the selection stays.
+        if (unit == null && !additive && TryCommandCapture(cam, screen)) return null;
         if (unit != null && unit.IsSelectable && unit.OwnerId == BaseController.PlayerOwnerId)
         {
             TroopGroups.Group group = TroopGroups.GroupOf(unit);
@@ -319,13 +322,65 @@ public sealed class UnitSelectionController : MonoBehaviour
             return any;
         }
 
+        // APC capture: the selected APCs take a click directly on a base they could capture as their capture order
+        // (refused, with the notification, unless the base is neutral). Other selected troops still attack a defended
+        // hostile base below.
+        bool captureOrder = TryCommandCapture(cam, screen);
+
         // A right click ON a hostile base's actual structures (BaseClickTest: its meshes, not the oversized base-menu
         // hover region) is an attack order on the base's Flaks; anywhere else - including open ground right next to a
         // base - is an ordinary ground move. A base click no troop can carry out issues nothing (never a move instead).
         BaseCombatState enemyBase = PickHostileBase(cam, screen);
-        if (enemyBase != null) return CommandAttackBase(enemyBase);
+        if (enemyBase != null) return CommandAttackBase(enemyBase) || captureOrder;
+        if (captureOrder) return true;
 
         return TryGroundPoint(cam, screen, out Vector3 point) && CommandMove(point);
+    }
+
+    /// <summary>Result of the last capture order per click (tests): Accepted when at least one APC took it.</summary>
+    public CaptureOrderResult LastCaptureResult { get; private set; } = CaptureOrderResult.NotAnApc;
+
+    /// <summary>
+    /// APC capture order from a click: when the selection holds an APC and the click hits a base the player does not own
+    /// (BaseClickTest: its actual structures, no radius), every selected APC is ordered to capture it. True when the
+    /// click was such a capture click (accepted or refused), so it never also becomes a move order.
+    /// </summary>
+    public bool TryCommandCapture(Camera cam, Vector2 screen)
+    {
+        Prune();
+        if (cam == null || !HasSelectedApc()) return false;
+        BaseController b = BaseClickTest.PickNonPlayerBase(cam.ScreenPointToRay(screen));
+        if (b == null) return false;
+        CommandCapture(b);
+        return true;
+    }
+
+    private bool HasSelectedApc()
+    {
+        foreach (GroundUnit u in selected) if (ConquestCapture.IsApc(u)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Orders every selected APC to capture <paramref name="b"/> (ConquestCapture.Order). A base that is not neutral is
+    /// refused for all of them with ONE notification ("It can only capture neutral base"). Returns the overall result.
+    /// </summary>
+    public CaptureOrderResult CommandCapture(BaseController b)
+    {
+        Prune();
+        CaptureOrderResult result = CaptureOrderResult.NotAnApc;
+        bool notified = false;
+        foreach (GroundUnit u in new List<GroundUnit>(selected))
+        {
+            if (!ConquestCapture.IsApc(u)) continue;
+            CaptureOrderResult r = ConquestCapture.Order(u, b, !notified);
+            if (r == CaptureOrderResult.NotNeutral) notified = true;
+            if (r == CaptureOrderResult.Accepted) { result = r; OrderIssued?.Invoke(u, b.transform.position); }
+            else if (result != CaptureOrderResult.Accepted) result = r;
+        }
+
+        LastCaptureResult = result;
+        return result;
     }
 
     /// <summary>

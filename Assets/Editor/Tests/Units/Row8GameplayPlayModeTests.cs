@@ -186,15 +186,43 @@ namespace Ironveil.Units.Tests
             GameObject ownSelection = null;
             if (selection == null) { ownSelection = new GameObject("Row 8 Test Selection"); selection = ownSelection.AddComponent<UnitSelectionController>(); }
             selection.Select(t0);
-            Assert.IsTrue(selection.CommandMove(Ground(centre)), "move order onto the base");
-            Time.timeScale = 4f;
-            // Truck state every 3 s; the wait ends (with its message) inside the test's own 180 s limit.
-            float diagT = 0f;
-            yield return WaitUntil(() => { if (Time.realtimeSinceStartup > diagT) { diagT = Time.realtimeSinceStartup + 3f; Debug.Log($"[Row 8 gameplay] truck {t0.State} at {Flat(t0.transform.position - centre).magnitude - r:0.00} beyond edge, moving {t0.Mover.IsMoving} driving {t0.Mover.IsDriving} wp {t0.Mover.WaypointIndex}/{t0.Mover.Path.Count} held {t0.Mover.HullBlockedSeconds:0.0} blocks {VehicleHullSpacing.Blocks} capture {SupportVehicleRules.EvaluateCapture(t0, goal)} owner {goal.OwnerId} pos {t0.transform.position:F2} yaw {t0.transform.eulerAngles.y:0}"); } return goal.OwnerId == BaseController.PlayerOwnerId; }, 120f, "the truck captures the base");
+            // 2026-12-12: the capture is a command - select the APC, click the base. CommandCapture is the click's handler
+            // (UnitSelectionController.TryCommandCapture picks the base under the cursor and calls it).
+            // A real click on the base: aim the scene camera at it, then the selection controller's own left-click handler
+            // (the same one mouse input calls) picks the base under the cursor by its structures and issues the order.
+            Camera cam = Camera.main;
+            Assert.IsNotNull(cam, "scene camera");
             Time.timeScale = 1f;
-            Debug.Log($"[Row 8 gameplay] captured {goal.name} from {ownerBefore}; truck at {Flat(t0.transform.position - centre).magnitude - r:0.00} beyond the footprint edge");
-            Assert.IsTrue(t0.IsAlive, "the truck stays in play");
-            Assert.AreEqual(0, t0.Weapon.ShotsFired);
+            yield return null; yield return null; yield return null; // concealment / reveal updates for the truck now beside the base
+            // The camera rig moves the camera every frame: aim it in the same frame as the click.
+            cam.transform.position = centre + new Vector3(0f, r * 4f + 20f, -(r * 4f + 20f));
+            cam.transform.LookAt(centre);
+            // Click on one of the base's own visible structures (its largest enabled mesh), as a player does.
+            Renderer structure = goal.GetComponentsInChildren<MeshRenderer>(false).Where(x => x.enabled && !x.forceRenderingOff && !x.name.Contains("Reserved Footprint"))
+                .OrderByDescending(x => x.bounds.size.sqrMagnitude).FirstOrDefault();
+            Assert.IsNotNull(structure, "a visible base structure to click");
+            Vector3 sp = cam.WorldToScreenPoint(structure.bounds.center);
+            Debug.Log($"[Row 8 gameplay] clicking '{structure.name}' at {structure.bounds.center} (base centre {centre})");
+            Ray ray = cam.ScreenPointToRay(new Vector2(sp.x, sp.y));
+            Debug.Log($"[Row 8 gameplay] click diag: screen {sp}, picked {(BaseClickTest.PickNonPlayerBase(ray) != null ? BaseClickTest.PickNonPlayerBase(ray).name : "none")}, " +
+                      $"raycast goal {BaseClickTest.Raycast(goal, ray, out float hitD)} ({hitD:0.0}), selected {selection.Selected.Count} apc {selection.Selected.Contains(t0)}, " +
+                      $"enabled renderers {goal.GetComponentsInChildren<Renderer>(false).Count(x => x.enabled && !x.forceRenderingOff)}/{goal.GetComponentsInChildren<Renderer>(true).Length}, " +
+                      $"concealed {(EnemyBaseConcealment.For(goal) != null ? EnemyBaseConcealment.For(goal).IsConcealed.ToString() : "n/a")}");
+            Assert.IsNull(selection.HandlePrimaryClick(cam, new Vector2(sp.x, sp.y)), "the click hit the base, not a unit");
+            Assert.AreEqual(CaptureOrderResult.Accepted, selection.LastCaptureResult, "capture order on the destroyed base by the click");
+            Assert.IsTrue(selection.Selected.Contains(t0), "the APC stays selected after the capture click");
+            ConquestCapture.Capture capture = ConquestCapture.Of(t0);
+            Assert.IsNotNull(capture);
+            Time.timeScale = 4f;
+            float diagT = 0f;
+            yield return WaitUntil(() => { if (Time.realtimeSinceStartup > diagT) { diagT = Time.realtimeSinceStartup + 3f; Debug.Log($"[Row 8 gameplay] truck {(t0 != null ? t0.State.ToString() : "gone")} phase {capture.phase} elapsed {capture.elapsed:0.0}s owner {goal.OwnerId}"); } return goal.OwnerId == BaseController.PlayerOwnerId; }, 120f, "the truck captures the base");
+            Time.timeScale = 1f;
+            Debug.Log($"[Row 8 gameplay] captured {goal.name} from {ownerBefore}: entrance at {capture.reachedEntranceAt:0.00}s, inside at {capture.enteredAt:0.00}s, captured at {capture.elapsed:0.00}s");
+            Assert.That(capture.elapsed - capture.enteredAt, Is.InRange(0.95f, 1.6f), "1-1.5 s inside");
+            yield return null;
+            Assert.IsTrue(t0 == null, "the APC disappeared");
+            Assert.AreEqual(2, BaseConstruction.GetDefence(goal).ConstructedCount, "two Flaks on the captured base");
+            Assert.AreEqual(1, BaseConstruction.GetDefence(goal).FlakLevel, "Level 1");
 
             if (ownSelection != null) Object.Destroy(ownSelection);
             Object.Destroy(targetDef);

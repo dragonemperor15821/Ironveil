@@ -572,12 +572,12 @@ namespace Ironveil.Units.Tests
                 Assert.AreEqual("+1 more order, 1 item", w.QueueMoreText.text);
                 w.Refresh(null, screen, panel);
                 StringAssert.StartsWith("Waiting: 11 troops - ", w.QueuedText.text);
-                Assert.AreEqual("HALF TIME - 2 GOLD (50s -> 25s)", w.HalfTimeText.text);
-                Assert.IsTrue(w.HalfTimeButton.interactable);
+                // Half Time left the queue window (2026-12-12): its own interface (Row 2 Box 9) still halves the troop.
+                Assert.IsNull(w.Root.Find("Half Time"), "no HALF TIME control in the queue window (2026-12-12)");
+                Assert.IsFalse(w.Root.GetComponentsInChildren<Text>(true).Any(t => t.text != null && t.text.ToUpperInvariant().Contains("HALF TIME")), "no HALF TIME text in the queue window");
 
                 long gold = Bal(ResourceType.Gold);
-                w.HalfTimeButton.onClick.Invoke();
-                Assert.AreEqual(HalfTimeBuildResult.Accelerated, w.LastHalfTime);
+                Assert.AreEqual(HalfTimeBuildResult.Accelerated, HalfTimeBuilds.TryAccelerate(b));
                 Assert.AreEqual(gold - 2, Bal(ResourceType.Gold));
                 Assert.AreEqual(25.0, line.CurrentRemainingSeconds, 1e-6);
 
@@ -605,7 +605,7 @@ namespace Ironveil.Units.Tests
                 b.SetOwner("ENEMY_1");
                 w.Refresh(null, screen, panel);
                 Assert.AreEqual("NOT YOUR BASE", w.StatusText.text);
-                Assert.IsFalse(w.HalfTimeButton.interactable);
+                Assert.IsFalse(w.CurrentCancelButton.interactable, "not your base: the active build cannot be cancelled");
                 Assert.IsFalse(w.AddButton.interactable, "not your base: nothing can be added");
                 StringAssert.StartsWith("BUILD QUEUE - ", w.TitleText.text);
             }

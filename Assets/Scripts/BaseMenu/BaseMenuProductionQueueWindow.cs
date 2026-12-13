@@ -24,10 +24,16 @@ using UnityEngine.UI;
 ///      is queued or in production) - never limited by what the player can pay for, because nothing is reserved;
 ///   3. the live Gold price (1 Gold per 10, rounded up) and OK / CANCEL / MAX (the free capacity); the item's own queue
 ///      state and CANCEL WAITING for its unstarted units (queue-fee share refunded);
-///   4. below, always visible: the item IN PRODUCTION (icon, name, time left, progress) with HALF TIME and CANCEL
-///      (opens the cancel prompt: 90% refund), then the PENDING orders in queue order, each tagged FLAK or TROOP with
-///      its quantity and time and its own cancel button (X), the total pending time, and one button that cancels every
-///      pending item (unstarted items refund their queue-fee share; they paid no materials).
+///   4. below, always visible and visually separate: the ACTIVE BUILD ("IN PRODUCTION" header, a highlighted block with
+///      icon, name, time left, progress and CANCEL ACTIVE BUILD, which opens the cancel prompt: 90% refund), then the
+///      "WAITING IN QUEUE" list in queue order, each tagged FLAK or TROOP with its quantity and time and its own cancel
+///      button (X), the total pending time, and one button that cancels every pending item (unstarted items refund their
+///      queue-fee share; they paid no materials).
+/// HALF TIME is NOT offered here (2026-12-12 correction): Half-Time Builds stay available for the item in production
+/// through their own interface, Row 2 Box 9 (BaseMenuServiceOption, HalfTimeBuilds).
+/// CLICK ROUTING (2026-12-12 correction): while a base has ANY production (an active build or waiting items), a click on
+/// any troop box or on Build Flak opens this window for the clicked item instead of silently queueing it, so the active
+/// build's cancellation is always one click away.
 ///
 /// While open it sets BaseMenuController.KeepOpen, so the menu and window stay open independently of the pointer.
 /// Its graphics are raycast targets on the menu canvas (GraphicRaycaster), so the pointer over the window is "over UI"
@@ -87,6 +93,7 @@ public sealed class BaseMenuProductionQueueWindow
     private RectTransform root;
     private RectTransform capacityBar;
     private RectTransform activeBar;
+    private RectTransform activePanel;
     private BaseController shownBase;
     /// <summary>Default quantity of a new Flak selection.</summary>
     public const int DefaultFlakQuantity = 10;
@@ -114,14 +121,14 @@ public sealed class BaseMenuProductionQueueWindow
     {
         public bool owned, hasActive, deploying;
         public string token;
-        public long remainingCeil, halfCost, gold;
-        public int orders, flaks, troops, state, reason, half, other, groups, rows;
+        public long remainingCeil;
+        public int orders, flaks, troops, state, reason, other, groups, rows;
         public long orderSig;
 
         public bool Same(in SharedKey o) =>
             owned == o.owned && hasActive == o.hasActive && deploying == o.deploying && ReferenceEquals(token, o.token) &&
-            remainingCeil == o.remainingCeil && halfCost == o.halfCost && gold == o.gold && orders == o.orders && flaks == o.flaks &&
-            troops == o.troops && state == o.state && reason == o.reason && half == o.half && other == o.other && groups == o.groups && rows == o.rows &&
+            remainingCeil == o.remainingCeil && orders == o.orders && flaks == o.flaks &&
+            troops == o.troops && state == o.state && reason == o.reason && other == o.other && groups == o.groups && rows == o.rows &&
             orderSig == o.orderSig;
     }
     private int rowLimit = QueueRows;
@@ -184,16 +191,20 @@ public sealed class BaseMenuProductionQueueWindow
     public UnitDefinition SelectedTroop => selectedTroop;
     public bool IsFlakSelected => hasItem && selectedTroop == null;
 
-    // Shared: in production + pending
+    // Shared: the active build + the waiting entries (two visually separate sections)
+    /// <summary>"IN PRODUCTION" - the header of the active-build block.</summary>
+    public Text ActiveHeaderText { get; private set; }
+    /// <summary>The highlighted background of the active-build block (waiting rows have none).</summary>
+    public Image ActivePanel { get; private set; }
     public Image CurrentIcon { get; private set; }
     /// <summary>The item in production ("BUILDING: Flak #5 - 2m 10s left").</summary>
     public Text ActiveText { get; private set; }
     public Image ActiveFill { get; private set; }
-    /// <summary>Half-Time Build for the item in production, Flak or troop (HalfTimeBuilds.Evaluate / TryAccelerate).</summary>
-    public Button HalfTimeButton { get; private set; }
-    public Text HalfTimeText { get; private set; }
-    /// <summary>Opens the cancel prompt for the item in production (90% refund).</summary>
+    /// <summary>CANCEL ACTIVE BUILD: opens the cancel prompt for the item in production (90% refund).</summary>
     public Button CurrentCancelButton { get; private set; }
+    public Text CurrentCancelText { get; private set; }
+    /// <summary>"WAITING IN QUEUE (n)" - the header of the pending list.</summary>
+    public Text WaitingHeaderText { get; private set; }
     public IReadOnlyList<Image> QueueRowIcons => rowIcons;
     public IReadOnlyList<Text> QueueRowTexts => rowTexts;
     public Text QueueMoreText { get; private set; }
@@ -210,8 +221,6 @@ public sealed class BaseMenuProductionQueueWindow
 
     /// <summary>Results of the last actions (tests).</summary>
     public ProductionQueueOperation LastOperation { get; private set; }
-    /// <summary>The result of the last Half-Time click (Flak or troop).</summary>
-    public HalfTimeBuildResult LastHalfTime { get; private set; } = HalfTimeBuildResult.Available;
     public int LastTroopsCancelled { get; private set; }
 
     public BaseMenuProductionQueueWindow(Transform canvas, ProductionQueueOptionConfig config)
@@ -310,18 +319,32 @@ public sealed class BaseMenuProductionQueueWindow
         MaxButton = NewButton("Max", root, ProductionQueueRules.MaxUnits.ToString(), () => SetQuantity(MaxSelectable), ButtonColor);
         MaxButtonText = MaxButton.GetComponentInChildren<Text>();
 
-        // Shared: the item in production and the pending items
+        // Shared: the ACTIVE build (highlighted block) and the WAITING items (plain rows), visually separate
+        activePanel = NewRect("Active Build Panel", root);
+        ActivePanel = activePanel.gameObject.AddComponent<Image>();
+        ActivePanel.color = ActivePanelColor;
+        ActivePanel.raycastTarget = false;
+        Outline activeFrame = activePanel.gameObject.AddComponent<Outline>();
+        activeFrame.effectColor = new Color(Gold.r, Gold.g, Gold.b, 0.85f);
+        activeFrame.effectDistance = new Vector2(1.5f, -1.5f);
+        ActiveHeaderText = NewText("Active Header", root, Gold, FontStyle.Bold, TextAnchor.MiddleLeft, 14);
+        ActiveHeaderText.text = ActiveHeaderLabel;
         CurrentIcon = NewIcon("Current Icon", root);
-        ActiveText = NewText("Active", root, Body, FontStyle.Normal, TextAnchor.MiddleLeft, 15);
+        ActiveText = NewText("Active", root, Body, FontStyle.Bold, TextAnchor.MiddleLeft, 15);
         activeBar = NewRect("Active Bar", root);
         activeBar.gameObject.AddComponent<Image>().color = BarBack;
         RectTransform activeFill = NewRect("Fill", activeBar);
         activeFill.anchorMin = Vector2.zero; activeFill.anchorMax = new Vector2(0f, 1f); activeFill.offsetMin = activeFill.offsetMax = Vector2.zero;
         ActiveFill = activeFill.gameObject.AddComponent<Image>();
         ActiveFill.color = BarFill;
-        HalfTimeButton = NewButton("Half Time", root, "HALF TIME", () => Guarded("half", HalfTime), ConfirmColor);
-        HalfTimeText = HalfTimeButton.GetComponentInChildren<Text>();
-        CurrentCancelButton = NewButton("Cancel Current", root, "CANCEL", () => Guarded("cancel-current", CancelCurrent), DangerColor);
+        CurrentCancelButton = NewButton("Cancel Current", root, CancelActiveLabel, () => Guarded("cancel-current", CancelCurrent), DangerColor);
+        CurrentCancelText = CurrentCancelButton.GetComponentInChildren<Text>();
+        // Two lines fit the side-by-side button ("CANCEL ACTIVE BUILD" never clipped): best fit within 9-14 px.
+        CurrentCancelText.resizeTextForBestFit = true;
+        CurrentCancelText.resizeTextMinSize = 9;
+        CurrentCancelText.resizeTextMaxSize = 14;
+        CurrentCancelText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        WaitingHeaderText = NewText("Waiting Header", root, Muted, FontStyle.Bold, TextAnchor.MiddleLeft, 14);
         for (int i = 0; i < QueueRows; i++)
         {
             int row = i;
@@ -457,6 +480,7 @@ public sealed class BaseMenuProductionQueueWindow
         shownBase = controller;
         root.gameObject.SetActive(true);
         root.SetAsLastSibling();
+        BaseMenuCancelPrompt.Current?.BringToFront(); // an open cancel prompt stays above the window
         if (BaseMenuController.Instance != null) BaseMenuController.Instance.KeepOpen = true;
         Refresh(BaseMenuView.Instance);
     }
@@ -604,20 +628,6 @@ public sealed class BaseMenuProductionQueueWindow
         LastOperation = ProductionQueueManager.CancelQueued(shownBase);
         LastTroopsCancelled = LastOperation.Succeeded ? troops : 0;
         SetFeedback(Describe(LastOperation, "Cancelled " + PendingSummary(flaks, troops)), LastOperation.Succeeded);
-    }
-
-    private void HalfTime()
-    {
-        if (shownBase == null) return;
-        HalfTimeBuildQuote q = HalfTimeBuilds.Evaluate(shownBase);
-        LastHalfTime = q.status == HalfTimeBuildResult.Available ? HalfTimeBuilds.TryAccelerate(shownBase) : q.status;
-        if (LastHalfTime == HalfTimeBuildResult.Accelerated)
-            SetFeedback($"{q.itemLabel}: {HalfTimeBuilds.FormatDuration(q.remainingSeconds)} -> {HalfTimeBuilds.FormatDuration(q.newRemainingSeconds)} for {q.goldCost} Gold.", true);
-        else
-        {
-            q.status = LastHalfTime;
-            SetFeedback("Half-Time Build not bought: " + BaseMenuServiceOption.HalfTimeStatusText(q));
-        }
     }
 
     /// <summary>Opens the cancel prompt for the item in production.</summary>
@@ -888,18 +898,16 @@ public sealed class BaseMenuProductionQueueWindow
         return "NO TROOPS QUEUED";
     }
 
-    /// <summary>Half-Time button label for the item in production, Flak or troop (pure).</summary>
-    public static string HalfTimeLabel(HalfTimeBuildQuote q) =>
-        q.kind != ConstructionItemKind.None
-            ? $"HALF TIME - {q.goldCost} GOLD ({HalfTimeBuilds.FormatDuration(q.remainingSeconds)} -> {HalfTimeBuilds.FormatDuration(q.newRemainingSeconds)})"
-            : "HALF TIME - NOTHING IN PRODUCTION";
+    /// <summary>Header of the active-build block.</summary>
+    public const string ActiveHeaderLabel = "IN PRODUCTION";
+    /// <summary>The active build's cancel button.</summary>
+    public const string CancelActiveLabel = "CANCEL ACTIVE BUILD";
+    /// <summary>Background of the active-build block (the waiting rows have none, so the two read as separate).</summary>
+    public static readonly Color ActivePanelColor = new Color(0.30f, 0.24f, 0.10f, 0.85f);
 
-    /// <summary>Narrow docks: "HALF TIME - 2 GOLD" (the times are on the line above).</summary>
-    public static string HalfTimeShortLabel(HalfTimeBuildQuote q) =>
-        q.kind != ConstructionItemKind.None ? $"HALF TIME - {q.goldCost} GOLD" : "HALF TIME";
-
-    /// <summary>Kept name (tests): the same label.</summary>
-    public static string TroopHalfTimeLabel(HalfTimeBuildQuote q) => HalfTimeLabel(q);
+    /// <summary>"WAITING IN QUEUE (12)" / "WAITING IN QUEUE: nothing" (pure).</summary>
+    public static string WaitingHeaderLine(int pendingItems) =>
+        pendingItems > 0 ? $"WAITING IN QUEUE ({ResourceHudFormat.Amount(pendingItems)})" : "WAITING IN QUEUE: nothing";
 
     // ------------------------------------------------------------------ refresh
 
@@ -986,7 +994,7 @@ public sealed class BaseMenuProductionQueueWindow
         }
 
         // Last resort (2026-12-12, e.g. a 160-pixel dock at 640x480): still taller than the screen with every optional
-        // line dropped - compress the whole window uniformly so EVERY control (OK, CANCEL, MAX, HALF TIME, the cancels and
+        // line dropped - compress the whole window uniformly so EVERY control (OK, CANCEL, MAX, the cancels and
         // CANCEL ALL PENDING at the bottom) stays on screen and clickable (UI raycasts follow the scale). Nothing is
         // removed; 1 (no change) whenever the window fits, e.g. at 720p and above.
         FitScale = root.sizeDelta.y > maxHeight ? maxHeight / root.sizeDelta.y : 1f;
@@ -1116,7 +1124,6 @@ public sealed class BaseMenuProductionQueueWindow
         else if (!hasActive && otherTroops != null && otherTroops.Current != null) { remaining = otherTroops.CurrentRemainingSeconds; progress = otherTroops.Current.Progress; }
         ActiveFill.rectTransform.anchorMax = new Vector2(progress, 1f);
 
-        HalfTimeBuildQuote half = HalfTimeBuilds.Evaluate(shownBase, resources);
         int orderCount = queue != null ? queue.Orders.Count : 0;
         long orderSig = 0;
         if (queue != null) foreach (ProductionOrder o in queue.Orders) orderSig = orderSig * 31 + o.id * 1009L + o.remaining;
@@ -1125,7 +1132,6 @@ public sealed class BaseMenuProductionQueueWindow
             owned = owned, hasActive = hasActive, token = token, remainingCeil = (long)Math.Ceiling(remaining), deploying = deploying,
             orders = orderCount, flaks = PendingFlaks(shownBase), troops = PendingTroopCount(shownBase),
             state = queue != null ? (int)queue.State : -1, reason = queue != null ? (int)queue.PauseReason : -1,
-            half = (int)half.status, halfCost = half.goldCost, gold = half.goldBalance,
             other = (other != null ? other.Count : 0) * 100000 + (otherTroops != null ? otherTroops.Count : 0), groups = TroopGroups.Occupied,
             rows = rowLimit + (compactDock ? 100 : 0), orderSig = orderSig,
         };
@@ -1142,9 +1148,8 @@ public sealed class BaseMenuProductionQueueWindow
         else if (otherTroops != null && otherTroops.Current != null)
             ActiveText.text = $"WAITING FOR EXISTING PRODUCTION: {otherTroops.Current.Definition?.displayName} #{otherTroops.Current.Number}";
         else ActiveText.text = "Nothing in production.";
-        HalfTimeText.text = compactDock ? HalfTimeShortLabel(half) : HalfTimeLabel(half);
-        SetEnabled(HalfTimeButton, half.status == HalfTimeBuildResult.Available, confirm: true);
         SetEnabled(CurrentCancelButton, owned && hasActive && !deploying);
+        ActivePanel.color = hasActive ? ActivePanelColor : DisabledButtonColor;
 
         int listed = 0, rest = 0, restItems = 0;
         double pendingSeconds = 0.0;
@@ -1189,6 +1194,7 @@ public sealed class BaseMenuProductionQueueWindow
 
         QueueMoreText.text = restItems > 0 ? $"+{ResourceHudFormat.Amount(restItems)} more order{(restItems == 1 ? "" : "s")}, {ResourceHudFormat.Amount(rest)} item{(rest == 1 ? "" : "s")}" : string.Empty;
         int flaks = PendingFlaks(shownBase), troops = PendingTroopCount(shownBase);
+        WaitingHeaderText.text = WaitingHeaderLine(flaks + troops);
         QueuedText.text = flaks + troops > 0
             ? "Waiting: " + PendingSummary(flaks, troops) + " - " + HalfTimeBuilds.FormatDuration(pendingSeconds) + " in total"
             : "Nothing waiting in the queue.";
@@ -1309,23 +1315,53 @@ public sealed class BaseMenuProductionQueueWindow
         return PlaceMeasured(text, x, y, width, 16f) + after;
     }
 
-    /// <summary>In production (icon, line, bar, HALF TIME + CANCEL) and the pending list (each order with its own X).</summary>
+    /// <summary>
+    /// The ACTIVE build (header, highlighted block: icon, line, bar, CANCEL ACTIVE BUILD) and, separately below it, the
+    /// WAITING list (header, each order with its own X).
+    /// </summary>
     private float LayoutShared(float pad, float y, float inner, bool small)
     {
-        float iconS = small ? 36f : 44f;
-        bool icon = CurrentIcon.enabled;
-        Place(CurrentIcon.rectTransform, pad, y, icon ? iconS : 0f, icon ? iconS : 0f);
-        float textX = pad + (icon ? iconS + Gap : 0f), textW = inner - (textX - pad);
-        float activeH = Mathf.Max(icon ? iconS : 20f, MeasureHeight(ActiveText, textW));
-        Place(ActiveText.rectTransform, textX, y, textW, activeH);
-        y += activeH + 2f;
-        Place(activeBar, pad, y, inner, 8f);
-        y += 8f + Gap;
+        ActiveHeaderText.fontSize = small ? 12 : 14;
+        WaitingHeaderText.fontSize = small ? 12 : 14;
+        float headerH = small ? 18f : 20f;
+        Place(ActiveHeaderText.rectTransform, pad, y, inner, headerH);
+        y += headerH + 2f;
 
-        float buttonH = small ? 34f : 40f, cancelW = small ? 92f : 110f;
-        Place((RectTransform)HalfTimeButton.transform, pad, y, inner - cancelW - Gap, buttonH);
-        Place((RectTransform)CurrentCancelButton.transform, pad + inner - cancelW, y, cancelW, buttonH);
-        y += buttonH + Gap * 2f;
+        float blockTop = y, inset = 6f;
+        float iconS = small ? 36f : 44f;
+        float buttonH = small ? 34f : 40f;
+        // CANCEL ACTIVE BUILD beside the active item when the window is wide enough (keeps the block as short as the old
+        // active line, so a 720-pixel screen still lists three waiting rows); below it in a narrow dock.
+        bool side = inner >= 300f;
+        float cancelW = side ? (small ? 118f : 140f) : inner - 2f * inset;
+        y += inset;
+        bool icon = CurrentIcon.enabled;
+        Place(CurrentIcon.rectTransform, pad + inset, y, icon ? iconS : 0f, icon ? iconS : 0f);
+        float textX = pad + inset + (icon ? iconS + Gap : 0f);
+        float textW = inner - inset - (textX - pad) - (side ? cancelW + Gap : 0f);
+        float activeH = Mathf.Max(icon ? iconS - 10f : 20f, MeasureHeight(ActiveText, textW));
+        Place(ActiveText.rectTransform, textX, y, textW, activeH);
+        float barY = y + activeH + 2f;
+        Place(activeBar, textX, barY, textW, 8f);
+        float contentBottom = Mathf.Max(barY + 8f, y + (icon ? iconS : 0f));
+        if (side)
+        {
+            float bh = Mathf.Max(buttonH, Mathf.Min(contentBottom - y, buttonH + 8f));
+            Place((RectTransform)CurrentCancelButton.transform, pad + inner - inset - cancelW, y + Mathf.Max(0f, (contentBottom - y - bh) * 0.5f), cancelW, bh);
+            y = Mathf.Max(contentBottom, y + bh) + inset;
+        }
+        else
+        {
+            y = contentBottom + Gap;
+            Place((RectTransform)CurrentCancelButton.transform, pad + inset, y, cancelW, buttonH);
+            y += buttonH + inset;
+        }
+
+        Place(activePanel, pad, blockTop, inner, y - blockTop);
+        y += Gap * 2f;
+
+        Place(WaitingHeaderText.rectTransform, pad, y, inner, headerH);
+        y += headerH + 2f;
 
         float rowIcon = small ? 22f : 28f;
         foreach (Text t in rowTexts) t.fontSize = small ? 12 : 14;

@@ -377,38 +377,52 @@ namespace Ironveil.Units.Tests
 
         // ------------------------------------------------------------ Conquest Truck
 
+        // 2026-12-12 correction: capture is a COMMAND (select the APC, click the base): the truck drives to the entrance,
+        // enters, waits 1-1.5 s and disappears; the base becomes the player's. Parking next to a base no longer captures
+        // it. These tests keep the old eligibility checks (turrets, troops, ownership) on the new command path.
+
+        /// <summary>Orders the capture and runs until it ends (or the limit). True when the base became the player's.</summary>
+        private static bool CaptureByCommand(GroundUnit t, BaseController b, float limitSeconds = 120f)
+        {
+            Assert.AreEqual(CaptureOrderResult.Accepted, ConquestCapture.Order(t, b, false), "capture order accepted");
+            for (float s = 0f; s < limitSeconds && !b.IsPlayerOwned && ConquestCapture.Of(t) != null; s += 0.05f) Run(0.05f, 0.05f);
+            return b.IsPlayerOwned;
+        }
+
         [Test]
         public void ConquestTruck_CapturesAnUndefendedNeutralBase()
         {
+            ConquestCapture.Clear();
             BaseController b = NewBase("Tank");
             b.SetOwner(BaseController.NeutralOwnerId);
             EliminateTurrets(b);
             GroundUnit t = Spawn(truck, BaseController.PlayerOwnerId, AtBase(b, 0.3f));
             Assert.AreEqual(BaseCaptureResult.Capturable, SupportVehicleRules.EvaluateCapture(t, b));
+            Run(5f, 0.05f);
+            Assert.AreEqual(BaseController.NeutralOwnerId, b.OwnerId, "parking at the base no longer captures it (2026-12-12)");
             int captured = 0;
-            SupportVehicleSystem.BaseCaptured += (u, c) => { if (u == t && c == b) captured++; };
-            Run(0.5f, 0.05f);
+            System.Action<GroundUnit, BaseController> h = (u, c) => { if (u == t && c == b) captured++; };
+            SupportVehicleSystem.BaseCaptured += h;
+            try { Assert.IsTrue(CaptureByCommand(t, b), "captured by the command"); }
+            finally { SupportVehicleSystem.BaseCaptured -= h; }
             Assert.AreEqual(BaseController.PlayerOwnerId, b.OwnerId, "captured through the existing ownership system");
             Assert.AreEqual(1, captured);
             Assert.AreEqual(0f, b.CaptureProgress, "the capture progress was consumed by the existing capture system");
-            Assert.AreEqual(BaseCaptureResult.AlreadyOwned, SupportVehicleRules.EvaluateCapture(t, b));
-            Assert.IsTrue(t.IsAlive, "the truck stays in play");
+            Assert.IsFalse(t.IsAlive && t.gameObject.activeSelf, "the truck is used up: it disappears (2026-12-12)");
+            Assert.AreEqual(2, BaseConstruction.GetDefence(b).ConstructedCount, "the captured base starts with its two L1 Flaks");
         }
 
         [Test]
         public void ConquestTruck_CapturesAnUndefendedEnemyBase_RaisesOwnerChanged()
         {
+            ConquestCapture.Clear();
             BaseController b = NewBase("Tank");
             b.SetOwner("ENEMY_GROUND");
             EliminateTurrets(b);
             string from = null, to = null;
-            System.Action<BaseController, string, string> h = (c, f, n) => { if (c == b) { from = f; to = n; } };
+            System.Action<BaseController, string, string> h = (c, f, n) => { if (c == b && n == BaseController.PlayerOwnerId) { from = f; to = n; } };
             BaseController.OwnerChanged += h;
-            try
-            {
-                Spawn(truck, BaseController.PlayerOwnerId, AtBase(b, 0.5f));
-                Run(0.5f, 0.05f);
-            }
+            try { Assert.IsTrue(CaptureByCommand(Spawn(truck, BaseController.PlayerOwnerId, AtBase(b, 0.5f)), b)); }
             finally { BaseController.OwnerChanged -= h; }
 
             Assert.AreEqual(BaseController.PlayerOwnerId, b.OwnerId);
@@ -419,21 +433,23 @@ namespace Ironveil.Units.Tests
         [Test]
         public void ConquestTruck_CannotCaptureABaseWithSurvivingTurrets()
         {
+            ConquestCapture.Clear();
             BaseController b = NewBase("Tank");
             b.SetOwner("ENEMY_GROUND");
             Assume.That(SupportVehicleRules.SurvivingTurrets(b), Is.GreaterThan(0), "a new base has its starting Flaks");
             GroundUnit t = Spawn(truck, BaseController.PlayerOwnerId, AtBase(b, 0.3f));
             Assert.AreEqual(BaseCaptureResult.DefendedByTurrets, SupportVehicleRules.EvaluateCapture(t, b));
+            Assert.AreEqual(CaptureOrderResult.NotNeutral, ConquestCapture.Order(t, b, false), "defended: refused");
             Run(30f, 0.25f);
             Assert.AreEqual("ENEMY_GROUND", b.OwnerId, "defended: not captured");
             // A single surviving turret still defends it.
             BaseFlakDefence defence = BaseConstruction.GetDefence(b);
             while (defence.ConstructedCount > 1) defence.Demolish(defence.LatestConstructedSlot().SlotId);
+            Assert.AreEqual(CaptureOrderResult.NotNeutral, ConquestCapture.Order(t, b, false), "one surviving turret defends the base");
             Run(5f, 0.25f);
             Assert.AreEqual("ENEMY_GROUND", b.OwnerId, "one surviving turret defends the base");
             defence.Demolish(defence.LatestConstructedSlot().SlotId);
-            Run(0.5f, 0.05f);
-            Assert.AreEqual(BaseController.PlayerOwnerId, b.OwnerId, "captured once the last defender is gone");
+            Assert.IsTrue(CaptureByCommand(t, b), "captured once the last defender is gone");
         }
 
         [Test]
@@ -442,53 +458,55 @@ namespace Ironveil.Units.Tests
             foreach (string eliminator in new[] { BaseController.PlayerOwnerId, "THIRD_PLAYER" })
             {
                 UnitRegistry.Clear();
+                ConquestCapture.Clear();
                 BaseController b = NewBase("Tank");
                 b.SetOwner("ENEMY_GROUND");
                 EliminateTurrets(b);
                 GroundUnit defender = Target(AtBase(b, 0.2f) + new Vector3(1f, 0f, 0f), def, 100f, "ENEMY_GROUND");
                 GroundUnit t = Spawn(truck, BaseController.PlayerOwnerId, AtBase(b, 0.3f));
                 Assert.AreEqual(BaseCaptureResult.DefendedByTroops, SupportVehicleRules.EvaluateCapture(t, b), eliminator);
+                Assert.AreEqual(CaptureOrderResult.NotNeutral, ConquestCapture.Order(t, b, false), eliminator + ": defended by troops");
                 Run(5f, 0.25f);
                 Assert.AreEqual("ENEMY_GROUND", b.OwnerId, eliminator + ": defended by troops");
                 GroundUnit killer = Spawn(def, eliminator, Far + new Vector3(50f, 0f, 0f));
                 killer.Weapon.enabled = false;
                 defender.Health.TakeDamage(1e9f, killer);
                 Assert.IsFalse(defender.IsAlive);
-                Run(0.5f, 0.05f);
-                Assert.AreEqual(BaseController.PlayerOwnerId, b.OwnerId, eliminator + " eliminated the defenders: the truck captures");
+                Assert.IsTrue(CaptureByCommand(t, b), eliminator + " eliminated the defenders: the truck captures");
             }
         }
 
         [Test]
         public void ConquestTruck_OnlyAtTheBase_NotOwnedHomeOrAlliedBases_NotWhileDeploying()
         {
+            ConquestCapture.Clear();
             BaseController b = NewBase("Tank");
             b.SetOwner(BaseController.NeutralOwnerId);
             EliminateTurrets(b);
             GroundUnit t = Spawn(truck, BaseController.PlayerOwnerId, AtBase(b, 1.6f));
             Assert.AreEqual(BaseCaptureResult.OutOfReach, SupportVehicleRules.EvaluateCapture(t, b));
             Run(5f, 0.25f);
-            Assert.AreEqual(BaseController.NeutralOwnerId, b.OwnerId, "out of reach: no capture");
-            t.transform.position = AtBase(b, 0.8f);
-            Run(0.5f, 0.05f);
-            Assert.AreEqual(BaseController.PlayerOwnerId, b.OwnerId, "at the base: captured");
-            Assert.AreEqual(BaseCaptureResult.AlreadyOwned, SupportVehicleRules.EvaluateCapture(t, b), "own base");
+            Assert.AreEqual(BaseController.NeutralOwnerId, b.OwnerId, "no order: no capture");
+            Assert.IsTrue(CaptureByCommand(t, b), "ordered: it drives in and captures");
+            Assert.AreEqual(CaptureOrderResult.AlreadyOwned, ConquestCapture.Validate(Spawn(truck, BaseController.PlayerOwnerId, Far), b, out _), "own base");
 
             Assert.AreEqual(BaseCaptureResult.NotAConquestVehicle, SupportVehicleRules.EvaluateCapture(Spawn(lee, BaseController.PlayerOwnerId, Far), b), "only the Conquest Truck captures");
             GroundUnit enemyTruck = Spawn(truck, "ENEMY_GROUND", AtBase(b, 0.3f));
             Assert.AreEqual(BaseCaptureResult.OwnerCannotCapture, SupportVehicleRules.EvaluateCapture(enemyTruck, b),
                 "the existing capture system assigns bases to the player only");
+            Assert.AreEqual(CaptureOrderResult.NotAnApc, ConquestCapture.Validate(enemyTruck, b, out _), "the player commands only the player's APC");
             Run(1f, 0.05f);
             Assert.AreEqual(BaseController.PlayerOwnerId, b.OwnerId);
-            Assert.AreEqual(BaseCaptureResult.NoBase, SupportVehicleRules.EvaluateCapture(t, null));
+            Assert.AreEqual(BaseCaptureResult.NoBase, SupportVehicleRules.EvaluateCapture(enemyTruck, null));
 
-            // While leaving its base the truck is not ready: it captures nothing on the way.
+            // While leaving its base the truck is not ready: it cannot be ordered to capture.
             BaseController n2 = NewBase("Tank");
             n2.SetOwner(BaseController.NeutralOwnerId);
             EliminateTurrets(n2);
             GroundUnit deploying = Spawn(truck, BaseController.PlayerOwnerId, AtBase(n2, 0.3f));
             deploying.BeginDeployment(b, -1, new List<Vector3> { AtBase(n2, 0.3f) + new Vector3(0f, 0f, -40f) }, 0f);
             Assert.AreEqual(BaseCaptureResult.VehicleNotReady, SupportVehicleRules.EvaluateCapture(deploying, n2));
+            Assert.AreEqual(CaptureOrderResult.NotAnApc, ConquestCapture.Validate(deploying, n2, out _), "not selectable while deploying");
         }
 
         // ------------------------------------------------------------ ammunition (transfer and refill: Row8AmmunitionTests)

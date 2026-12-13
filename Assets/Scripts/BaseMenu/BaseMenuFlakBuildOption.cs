@@ -372,16 +372,20 @@ public sealed class BaseMenuFlakBuildOption : MonoBehaviour
             result = FlakConstructionResult.FlakNumberChanged;
             SetFeedback(controller, "The menu had not shown this base yet; nothing was built.");
         }
-        else if (controller != null && controller.IsPlayerOwned && ProductionQueueManager.HasProductionOf(controller, null))
+        else if (controller != null && controller.IsPlayerOwned && ProductionQueueManager.HasAnyProduction(controller))
         {
-            // Flaks are under construction or waiting here: the click opens the queue window for Flaks (2026-12-12) -
-            // "how often?" with the live Gold price, the Flaks' own queue state, CANCEL WAITING and CANCEL for the one
-            // under construction - instead of a cancel-only prompt that appeared only for the active item.
+            // The base is producing (an active build or waiting items, Flak or troop): the click opens the queue window
+            // for Flaks - "how often?" with the live Gold price, the Flaks' own queue state and CANCEL WAITING - with the
+            // ACTIVE build and its CANCEL ACTIVE BUILD always visible below. Nothing is queued until OK. Root cause fixed
+            // (2026-12-12): with a TROOP in production a Build Flak click silently queued a Flak, so the active build's
+            // cancellation was not reachable from that click.
             result = FlakConstructionResult.QueueOptionsOffered;
             BaseMenuProductionQueueOption box10 = BaseMenuProductionQueueOption.Of(view);
             LastQueueWindowOpened = box10 != null && box10.OpenFor(controller, null);
             LastPromptOpened = false;
-            SetFeedback(controller, "Flaks are already in production here: queue more or cancel them in the queue window.");
+            SetFeedback(controller, ProductionQueueManager.IsActiveItem(controller, null)
+                ? "A Flak is under construction here: cancel it or queue more in the queue window."
+                : "Production is running here: queue Flaks or cancel the active build in the queue window.");
         }
         else if (!quote.CanStart && quote.status != FlakConstructionResult.InsufficientResources)
         {

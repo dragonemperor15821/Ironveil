@@ -379,7 +379,7 @@ namespace Ironveil.BaseMenu.Tests
                 Debug.Log($"[TinyScreen] natural height {w.Root.sizeDelta.y:0}, fit scale {w.FitScale:0.000}, top {w.Root.anchoredPosition.y:0}");
 
                 // Every important action lies entirely inside the screen (window-local corners through the fit scale).
-                foreach (Button btn in new[] { w.AddButton, w.CancelWindowButton, w.MaxButton, w.HalfTimeButton, w.CurrentCancelButton, w.CancelItemButton, w.CancelButton, w.CloseButton })
+                foreach (Button btn in new[] { w.AddButton, w.CancelWindowButton, w.MaxButton, w.CurrentCancelButton, w.CancelItemButton, w.CancelButton, w.CloseButton })
                 {
                     Assert.IsTrue(btn.gameObject.activeInHierarchy, btn.name + " shown");
                     var c = new Vector3[4];

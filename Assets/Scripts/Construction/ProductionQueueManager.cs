@@ -276,6 +276,20 @@ public static class ProductionQueueManager
         return n;
     }
 
+    /// <summary>
+    /// True while the base has ANY production in the shared queue: an active build (Flak or troop) or unstarted items
+    /// waiting. A click on any production box then opens the queue window (with the active build's cancel) instead of
+    /// silently queueing (2026-12-12 correction).
+    /// </summary>
+    public static bool HasAnyProduction(BaseController controller)
+    {
+        if (TryGetActive(controller, out _, out _, out _, out _)) return true;
+        BaseProductionQueue queue = GetQueue(controller);
+        if (queue == null) return false;
+        foreach (ProductionOrder o in queue.Orders) if (o.remaining > 0) return true;
+        return false;
+    }
+
     /// <summary>True when the item (null = Flak) is in production or waiting in the base's shared queue.</summary>
     public static bool HasProductionOf(BaseController controller, UnitDefinition unit) =>
         IsActiveItem(controller, unit) || PendingOf(controller, unit) > 0;

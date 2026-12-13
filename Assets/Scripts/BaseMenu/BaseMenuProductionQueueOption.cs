@@ -274,6 +274,15 @@ public sealed class BaseMenuProductionQueueOption : MonoBehaviour
         return true;
     }
 
+    /// <summary>Opens the window on the base's CURRENT construction (as Box 10 does). False without a window.</summary>
+    public bool OpenCurrent(BaseController controller)
+    {
+        if (controller == null || window == null) return false;
+        window.Open(controller);
+        info?.Hide();
+        return true;
+    }
+
     /// <summary>Records the item a Box 2 / Row 3 click just produced or queued (Box 10's fallback context).</summary>
     public void Remember(BaseController controller, UnitDefinition troop) => window?.Remember(controller, troop);
 

@@ -192,6 +192,7 @@ public sealed class GroundUnit : MonoBehaviour
     public bool CommandMove(Vector3 destination, float maxSpeed, float? yaw, bool reverse)
     {
         if (!IsSelectable) return false;
+        ConquestCapture.Cancel(this); // another order ends an APC's capture order
         GroupMovement.Detach(this); // an individual order takes the unit out of any group formation
         GroupBaseAttack.Leave(this);
         weapon.ClearForcedTarget();
@@ -206,6 +207,7 @@ public sealed class GroundUnit : MonoBehaviour
     /// </summary>
     internal void BeginGroupMarch()
     {
+        ConquestCapture.Cancel(this);
         weapon.ClearForcedTarget();
         LeaveFormation();
         mover.Stop();
@@ -222,6 +224,7 @@ public sealed class GroundUnit : MonoBehaviour
     public bool CommandAttack(GroundUnit enemy)
     {
         if (!IsSelectable || !weapon.SetForcedTarget(enemy)) return false;
+        ConquestCapture.Cancel(this);
         GroupBaseAttack.Leave(this);
         GroupMovement.Detach(this);
         LeaveFormation();
@@ -376,6 +379,7 @@ public sealed class GroundUnit : MonoBehaviour
     /// <summary>Takes the unit out of the game (death, lost home base).</summary>
     public void Remove()
     {
+        ConquestCapture.Cancel(this);
         GroupBaseAttack.Leave(this);
         GroupMovement.Detach(this);
         LeaveFormation();

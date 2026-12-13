@@ -271,11 +271,11 @@ namespace Ironveil.BaseMenu.Tests
             _window.Open(b);
             string[] names = _window.Root.GetComponentsInChildren<Button>(true).Select(x => x.name).ToArray();
             // One shared queue (2026-12-12): no FLAKS / TROOPS tabs and no picker (contextual item). One quantity -/+, OK /
-            // CANCEL / MAX, the item's CANCEL WAITING, one shared Half Time, cancel for the item in production, one cancel (X) per listed pending order
-            // and one cancel for every pending item. Anything else (type buttons, +/-10/50 steppers, pause, edit rows) fails.
+            // CANCEL / MAX, the item's CANCEL WAITING, cancel for the item in production, one cancel (X) per listed pending order
+            // and one cancel for every pending item. No Half Time (2026-12-12: Row 2 Box 9 keeps it). Anything else (type buttons, +/-10/50 steppers, pause, edit rows) fails.
             CollectionAssert.AreEquivalent(new[]
                 {
-                    "Cancel Queued", "Close", "Confirm", "Cancel Window", "Max", "Cancel Item Waiting", "Minus 1", "Plus 1", "Half Time", "Cancel Current",
+                    "Cancel Queued", "Close", "Confirm", "Cancel Window", "Max", "Cancel Item Waiting", "Minus 1", "Plus 1", "Cancel Current",
                     "Queue Row Cancel 1", "Queue Row Cancel 2", "Queue Row Cancel 3", "Queue Row Cancel 4", "Queue Row Cancel 5",
                 }, names, "no type buttons, +/-10/50 steppers, pause button or per-order edit rows");
             foreach (string legacy in names)
@@ -462,11 +462,12 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.AreEqual(string.Empty, _window.QueueRowTexts[2].text);
                 Assert.AreEqual("Waiting: 2 troops - " + HalfTimeBuilds.FormatDuration(110.0) + " in total", _window.QueuedText.text);
 
-                // Half Time: the existing Gold price table, current troop only.
-                Assert.AreEqual("HALF TIME - 2 GOLD (50s -> 25s)", _window.HalfTimeText.text);
+                // Half Time is NOT in the queue window (2026-12-12); it stays available through its own interface (Row 2
+                // Box 9, BaseMenuServiceOption -> HalfTimeBuilds.TryAccelerate): the existing Gold table, current troop only.
+                Assert.IsNull(_window.Root.Find("Half Time"), "no HALF TIME control in the queue window (2026-12-12)");
+                Assert.IsFalse(_window.Root.GetComponentsInChildren<Text>(true).Any(t => t.text != null && t.text.ToUpperInvariant().Contains("HALF TIME")), "no HALF TIME text in the queue window");
                 long gold = Gold();
-                Click(_window.HalfTimeButton);
-                Assert.AreEqual(HalfTimeBuildResult.Accelerated, _window.LastHalfTime);
+                Assert.AreEqual(HalfTimeBuildResult.Accelerated, HalfTimeBuilds.TryAccelerate(b));
                 Assert.AreEqual(gold - 2, Gold(), "2 Gold charged");
                 Assert.AreEqual(25.0, line.CurrentRemainingSeconds, 1e-6);
                 Assert.AreEqual(2, BaseMenuProductionQueueWindow.PendingTroopCount(b), "only the timer changed");

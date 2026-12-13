@@ -92,11 +92,18 @@ public static class SupportVehicleRules
         return Flat(p, new Vector3(c.x, 0f, c.y)) <= BaseReach(unit, r);
     }
 
-    /// <summary>Surviving Flak turrets of the base (0 without a bound Flak defence).</summary>
+    /// <summary>
+    /// Surviving Flak turrets of the base (0 without a bound Flak defence): the constructed Flaks minus the DESTROYED ones
+    /// (BaseCombatState). A destroyed Flak stays in its slot as a wreck (destroyed is not demolished), so the constructed
+    /// count alone kept every destroyed base "defended" for ever and an APC could never capture it (2026-12-12 fix).
+    /// </summary>
     public static int SurvivingTurrets(BaseController b)
     {
         BaseFlakDefence defence = BaseConstruction.GetDefence(b);
-        return defence != null ? defence.ConstructedCount : 0;
+        if (defence == null) return 0;
+        BaseCombatState state = b.GetComponent<BaseCombatState>();
+        int destroyed = state != null ? state.DestroyedFlaks : 0;
+        return Mathf.Max(0, defence.ConstructedCount - destroyed);
     }
 
     /// <summary>Live troops of the base's owner at the base (within the reach of a vehicle of <paramref name="probe"/>'s size).</summary>
@@ -193,7 +200,7 @@ public static class SupportVehicleRules
 /// <summary>
 /// Runs the Row 8 support functions, independently of combat, from the single unit step (UnitSystemDriver), once per
 /// <see cref="StepSeconds"/>:
-///   - Conquest Truck: captures an undefended enemy or neutral base it is parked at.
+///   - Conquest Truck (APC): captures a neutral base through its capture order only (ConquestCapture, ticked every step).
 /// Ammunition transfer is NOT stepped: it happens only when a unit consumes ammunition (UnitAmmunition.TryConsume calls
 /// <see cref="ReplenishAfterConsumption"/>), so nothing regenerates over time:
 ///   - Ammunition Support Tank: supply loads to near friendly units that use ammunition (not the Karl-Gerät);
@@ -223,6 +230,7 @@ public static class SupportVehicleSystem
 
     public static void Tick(float deltaSeconds)
     {
+        ConquestCapture.Tick(deltaSeconds); // APC capture orders (entrance, entry, 1.25 s wait): every step, exact timing
         timer -= Mathf.Max(0f, deltaSeconds);
         if (timer > 0f) return;
         timer += StepSeconds;
@@ -243,18 +251,18 @@ public static class SupportVehicleSystem
         }
     }
 
+    /// <summary>
+    /// The APC (Conquest Truck) captures ONLY through its capture order (ConquestCapture: the player clicks directly on a
+    /// neutral base; the APC drives to the entrance, enters, waits 1.25 s and disappears as the base changes owner).
+    /// Parking next to a base no longer captures it (2026-12-12): that proximity capture bypassed the agreed sequence.
+    /// Nothing to do per step here; the order is advanced by ConquestCapture.Tick.
+    /// </summary>
     private static void StepConquest(GroundUnit truck)
     {
-        if (truck.State != UnitState.Ready) return;
-        IReadOnlyList<GroundNavigation.Circle> list = GroundNavigation.Obstacles;
-        for (int i = 0; i < list.Count; i++)
-        {
-            if (!list[i].footprint || list[i].owner == null) continue;
-            BaseController b = list[i].owner;
-            if (b.OwnerId == truck.OwnerId || !SupportVehicleRules.IsAtBase(truck, b)) continue;
-            if (SupportVehicleRules.TryCapture(truck, b) == BaseCaptureResult.Capturable) BaseCaptured?.Invoke(truck, b);
-        }
     }
+
+    /// <summary>Raises <see cref="BaseCaptured"/> (ConquestCapture, when an APC completed a capture).</summary>
+    internal static void NotifyCaptured(GroundUnit truck, BaseController b) => BaseCaptured?.Invoke(truck, b);
 
     private static readonly System.Comparison<GroundUnit> nearestFirst = (a, b) =>
         (a.transform.position - origin).sqrMagnitude.CompareTo((b.transform.position - origin).sqrMagnitude);

@@ -21,6 +21,8 @@ namespace Ironveil.BaseMenu.Tests
     /// World" and the troop Half-Time button was never reachable. This test clicks like a player does - an EventSystem
     /// raycast at the button's screen centre, then the pointer events on whatever the raycast hit first - and checks
     /// the production system's ACTUAL timer and the Gold balance.
+    /// 2026-12-12 correction: HALF TIME was removed from the Box 10 queue window; the test now checks it is absent there
+    /// and that Half-Time Builds still halve the troop's timer through their own interface, Row 2 Box 9.
     /// </summary>
     public class TroopHalfTimeRealClickPlayModeTests
     {
@@ -67,7 +69,7 @@ namespace Ironveil.BaseMenu.Tests
         }
 
         [UnityTest]
-        public IEnumerator Box10_TroopsTab_HalfTime_ByRealClicks_HalvesTheActualTimer_ChargesTheTableGold()
+        public IEnumerator TroopHalfTime_IsNotInTheQueueWindow_Row2Box9_HalvesTheActualTimer_ChargesTheTableGold()
         {
             yield return new EnterPlayMode();
             LogAssert.ignoreFailingMessages = true;
@@ -114,32 +116,37 @@ namespace Ironveil.BaseMenu.Tests
             // One shared queue, no picker: Box 10 opens on the current construction, the 35(t) in production.
             Assert.IsFalse(option.Window.IsFlakSelected);
             Assert.AreSame(pz, option.Window.SelectedTroop, "the window works on the item in production");
-            Assert.IsTrue(option.Window.HalfTimeButton.gameObject.activeInHierarchy, "troop Half-Time button visible");
+            // 2026-12-12 correction: HALF TIME is not in the queue window any more ...
+            Assert.IsNull(option.Window.Root.Find("Half Time"), "no HALF TIME control in the queue window");
+            Assert.IsFalse(option.Window.Root.GetComponentsInChildren<Text>(true).Any(t => t.text != null && t.text.ToUpperInvariant().Contains("HALF TIME")),
+                "no HALF TIME text in the queue window");
+            // ... the active build's cancel is there instead, reachable by a real click.
+            Assert.IsTrue(option.Window.CurrentCancelButton.gameObject.activeInHierarchy && option.Window.CurrentCancelButton.interactable, "CANCEL ACTIVE BUILD shown");
 
+            // ... and Half-Time Builds stay available for the troop in production through their own interface, Row 2 Box 9.
+            BaseMenuServiceOption half = Object.FindObjectsByType<BaseMenuServiceOption>(FindObjectsInactive.Include).Single(o => o.Kind == Row2ServiceKind.HalfTimeBuilds);
+            half.TryBind();
             yield return Frames(20);
             Assert.IsTrue(line.CurrentInProduction);
             double before = line.CurrentRemainingSeconds;
             Assert.Greater(before, 40.0);
             Assert.IsTrue(res.TryGetBalance(ResourceType.Gold, out long gold0));
-            StringAssert.StartsWith("HALF TIME - 2 GOLD", option.Window.HalfTimeText.text);
-
-            Debug.Log($"[HalfTimeClick] window size {option.Window.Root.sizeDelta} at {option.Window.Root.anchoredPosition}, view screen {BaseMenuView.Instance.ScreenSize}, " +
-                      $"real screen {Screen.width}x{Screen.height}, canvas scale {option.Window.Root.lossyScale}, half-time at {((RectTransform)option.Window.HalfTimeButton.transform).anchoredPosition}");
-            RealClick(option.Window.HalfTimeButton, "HALF TIME");
+            StringAssert.StartsWith("HALF - 2 GOLD", half.BadgeText.text);
+            half.Cell.Click();
             double after = line.CurrentRemainingSeconds;
             Assert.IsTrue(res.TryGetBalance(ResourceType.Gold, out long gold1));
-            Assert.AreEqual(HalfTimeBuildResult.Accelerated, option.Window.LastHalfTime);
+            Assert.AreEqual(HalfTimeBuildResult.Accelerated, half.LastHalfTimeResult, half.LastFeedback);
             Assert.AreEqual(gold0 - HalfTimeBuildRules.GoldCost(before), gold1, "the table price (2 Gold under 10 minutes)");
             Assert.AreEqual(before * 0.5, after, 0.05, "the production system's actual remaining time halved");
             Assert.AreEqual(55.0, line.Queue[1].RemainingSeconds, 1e-6, "the queued order behind is untouched");
             yield return Frames(3);
-            StringAssert.Contains(HalfTimeBuilds.FormatDuration(line.CurrentRemainingSeconds), option.Window.ActiveText.text, "countdown updated immediately");
+            StringAssert.Contains(HalfTimeBuilds.FormatDuration(line.CurrentRemainingSeconds), option.Window.ActiveText.text, "the queue window's countdown updated immediately");
 
             // Repeated purchase after the click guard: priced and halved from the updated timer.
             float until = Time.realtimeSinceStartup + 0.5f;
             while (Time.realtimeSinceStartup < until) yield return null;
             double before2 = line.CurrentRemainingSeconds;
-            RealClick(option.Window.HalfTimeButton, "HALF TIME again");
+            half.Cell.Click();
             Assert.AreEqual(before2 * 0.5, line.CurrentRemainingSeconds, 0.05);
             Assert.IsTrue(res.TryGetBalance(ResourceType.Gold, out long gold2));
             Assert.AreEqual(gold1 - 2, gold2);
@@ -149,12 +156,12 @@ namespace Ironveil.BaseMenu.Tests
             while (Time.realtimeSinceStartup < until) yield return null;
             Assert.IsTrue(res.TrySpend(ResourceType.Gold, gold2, out _));
             double before3 = line.CurrentRemainingSeconds;
-            RealClick(option.Window.HalfTimeButton, "HALF TIME without Gold");
-            Assert.AreEqual(HalfTimeBuildResult.InsufficientGold, option.Window.LastHalfTime);
+            half.Cell.Click();
+            Assert.AreEqual(HalfTimeBuildResult.InsufficientGold, half.LastHalfTimeResult);
             Assert.AreEqual(before3, line.CurrentRemainingSeconds, 0.05, "timer unchanged");
             Assert.IsTrue(res.TryGetBalance(ResourceType.Gold, out long gold3));
             Assert.AreEqual(0, gold3, "nothing charged");
-            Assert.IsFalse(string.IsNullOrEmpty(option.Window.Feedback), "the player sees why");
+            Assert.IsFalse(string.IsNullOrEmpty(half.LastFeedback), "the player sees why");
 
             // Waiting for group capacity: the order has not started, so Half Time is unavailable.
             res.Ledger.TryAddAboveCapacity(ResourceType.Gold, 20, out _);
@@ -165,17 +172,14 @@ namespace Ironveil.BaseMenu.Tests
                 Assert.AreEqual(UnitProductionResult.Started, UnitProductionRules.TryStartOnLine(home, pz));
                 yield return Frames(5);
                 Assert.AreEqual(BaseUnitProduction.ProductionState.WaitingForCapacity, line.State);
-                yield return Frames(3);
-                Assert.AreEqual(option.Window.LastDock.width < 380f ? "HALF TIME" : "HALF TIME - NOTHING IN PRODUCTION", option.Window.HalfTimeText.text);
                 until = Time.realtimeSinceStartup + 0.5f;
                 while (Time.realtimeSinceStartup < until) yield return null;
                 Assert.IsTrue(res.TryGetBalance(ResourceType.Gold, out long gold4));
-                if (option.Window.HalfTimeButton.interactable) RealClick(option.Window.HalfTimeButton, "HALF TIME while waiting");
-                Assert.AreNotEqual(HalfTimeBuildResult.Accelerated, option.Window.LastHalfTime);
+                half.Cell.Click();
+                Assert.AreNotEqual(HalfTimeBuildResult.Accelerated, half.LastHalfTimeResult);
                 Assert.IsTrue(res.TryGetBalance(ResourceType.Gold, out long gold5));
                 Assert.AreEqual(gold4, gold5, "nothing charged while waiting for capacity");
                 Assert.AreEqual(55.0, line.CurrentRemainingSeconds, 1e-6, "the waiting order keeps its full time");
-                Debug.Log($"Troop Half Time while waiting: button interactable {option.Window.HalfTimeButton.interactable}, label '{option.Window.HalfTimeText.text}'");
             }
             finally
             {

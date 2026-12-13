@@ -297,17 +297,22 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
             SetFeedback(controller, "The menu had not shown this base yet; nothing was produced.");
         }
         else if (controller != null && controller.IsPlayerOwned && ProductionQueueRules.UsesSharedQueue(definition) &&
-                 ProductionQueueManager.HasProductionOf(controller, definition))
+                 ProductionQueueManager.HasAnyProduction(controller))
         {
-            // This troop is in production or waiting here: the click opens the queue window for THIS troop (2026-12-12) -
-            // "how often?" with the live Gold price, its own queue state, CANCEL WAITING and CANCEL for the one in
-            // production. Root cause of the old bug: only the ACTIVE troop offered a cancel prompt; a troop that was
-            // only waiting (or any other item) silently added one more copy, so its cancellation never appeared.
+            // The base is producing (an active build or waiting items, of ANY troop or Flak): the click opens the queue
+            // window for THE CLICKED troop - "how often?" with the live Gold price, its own queue state and CANCEL
+            // WAITING - and, always visible below, the ACTIVE build with CANCEL ACTIVE BUILD and the waiting list.
+            // Nothing is queued until the player confirms with OK. Root cause of the bug fixed here (2026-12-12): the
+            // window opened only for the troop that was itself in production or waiting; a click on ANY OTHER troop (or
+            // on Build Flak) while something was being built silently queued one more item, so the active build's
+            // cancellation was not reachable from that click.
             result = UnitProductionResult.QueueOptionsOffered;
             BaseMenuProductionQueueOption box10 = BaseMenuProductionQueueOption.Of(view);
             LastQueueWindowOpened = box10 != null && box10.OpenFor(controller, definition);
             LastPromptOpened = false;
-            SetFeedback(controller, $"{definition.displayName} is already in production here: queue more or cancel in the queue window.");
+            SetFeedback(controller, ProductionQueueManager.IsActiveItem(controller, definition)
+                ? $"{definition.displayName} is in production here: cancel it or queue more in the queue window."
+                : $"Production is running here: queue {definition.displayName} or cancel the active build in the queue window.");
         }
         else if (!quote.CanStart && !(ProductionQueueRules.UsesSharedQueue(definition) && quote.status == UnitProductionResult.InsufficientResources))
         {
@@ -316,9 +321,17 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         }
         else if (!ProductionQueueRules.UsesSharedQueue(definition))
         {
-            // APC / Conquest Truck: never in the shared production queue (and never using its 300 places). Produced
-            // directly on the base's troop line with the unit's existing rules, costs and time.
+            // APC / Conquest Truck: never in the shared queue (nor its 300 places); produced directly on the troop line.
+            bool busy = controller != null && controller.IsPlayerOwned && ProductionQueueManager.HasAnyProduction(controller);
             result = UnitProductionRules.TryStart(controller, definition, shownQueued);
+            // Existing rules, costs and time. While production runs, the queue window also opens on the current
+            // construction, so the active build's cancel stays reachable from this click.
+            if (busy && result == UnitProductionResult.Started)
+            {
+                BaseMenuProductionQueueOption box10 = BaseMenuProductionQueueOption.Of(view);
+                LastQueueWindowOpened = box10 != null && box10.OpenCurrent(controller);
+            }
+            else LastQueueWindowOpened = false;
             switch (result)
             {
                 case UnitProductionResult.Started:
@@ -342,8 +355,9 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         }
         else
         {
-            // One troop, no queue fee and no reservation: it pays its price when it starts (at once on an idle base with
-            // the resources; otherwise it waits in the queue, paused while the resources are short).
+            // IDLE base (nothing active, nothing waiting): one troop, no queue fee and no reservation - it pays its price
+            // when it starts (at once with the resources; otherwise it waits, paused while the resources are short).
+            LastQueueWindowOpened = false;
             ProductionQueueOperation op = ProductionQueueManager.AddTroopOrder(controller, definition, 1, shownQueued);
             result = op.troopStatus;
             switch (result)

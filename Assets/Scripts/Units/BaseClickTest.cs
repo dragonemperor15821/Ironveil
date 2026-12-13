@@ -38,6 +38,26 @@ public static class BaseClickTest
         return best;
     }
 
+    /// <summary>
+    /// Any base NOT owned by the player (NPC / enemy / neutral) whose structures the ray hits first, or null (APC capture
+    /// orders: the player clicks directly on the base). Every base is a footprint owner in GroundNavigation's obstacle set.
+    /// </summary>
+    public static BaseController PickNonPlayerBase(Ray ray)
+    {
+        IReadOnlyList<GroundNavigation.Circle> list = GroundNavigation.Obstacles;
+        BaseController best = null;
+        float bestDistance = float.PositiveInfinity;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!list[i].footprint) continue;
+            BaseController c = list[i].owner;
+            if (c == null || c.IsPlayerOwned || !c.gameObject.activeInHierarchy) continue;
+            if (Raycast(c, ray, out float d) && d < bestDistance) { bestDistance = d; best = c; }
+        }
+
+        return best;
+    }
+
     /// <summary>True when <paramref name="ray"/> enters a visible structure of <paramref name="controller"/>'s base.</summary>
     public static bool Raycast(BaseController controller, Ray ray, out float distance)
     {

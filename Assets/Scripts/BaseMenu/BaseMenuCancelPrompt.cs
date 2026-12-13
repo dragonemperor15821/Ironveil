@@ -96,6 +96,12 @@ public sealed class BaseMenuCancelPrompt
         return true;
     }
 
+    /// <summary>Keeps an open prompt drawn above the menu and the queue window.</summary>
+    public void BringToFront()
+    {
+        if (IsOpen) root.SetAsLastSibling();
+    }
+
     /// <summary>The prompt's explanation (pure): the item, the 90% refund per resource and the Gold rule.</summary>
     public static string Describe(ProductionType type, string label, IReadOnlyList<KeyValuePair<ResourceType, long>> paid)
     {
