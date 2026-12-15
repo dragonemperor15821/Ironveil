@@ -21,7 +21,10 @@ using UnityEngine;
 ///   - Long moves are swept in steps of at most <see cref="MaxSweepStep"/>, so a fast step cannot jump through a hull.
 ///   - Neighbours are found in a fine grid (<see cref="GridCell"/>) built once per simulation step (and again when a
 ///     unit appears or goes); each lookup is widened by the most any vehicle can move within the step, so no hull is
-///     missed while the cost grows with the vehicles nearby, not with every vehicle on the map.
+///     missed while the cost grows with the vehicles nearby, not with every vehicle on the map. Vehicles out of that
+///     range are dropped by their position at grid build, before the full test (2026-12-15); the decisions are those of
+///     the original search, kept as the reference in HullSpacingEquivalenceTests. Code that places a vehicle elsewhere
+///     in the middle of a step (a teleport, not driving) must call <see cref="InvalidateGrid"/>.
 /// Vehicle models, speeds, turn rates, ranges and statistics are unchanged; only where a step may go is limited.
 /// SCOPE: troops in the field (UnitState.Ready: every move order, formation march, reform and base attack).
 /// DEPLOYMENT (approved exemption with safeguards, 2026-12-11): a troop still DEPLOYING from its base is exempt from the
@@ -63,9 +66,10 @@ public static class VehicleHullSpacing
 
     /// <summary>Cell size (world units) of the neighbour grid.</summary>
     public const float GridCell = 2f;
-    private static readonly Dictionary<long, List<GroundUnit>> grid = new Dictionary<long, List<GroundUnit>>(128);
-    private static readonly Stack<List<GroundUnit>> freeCells = new Stack<List<GroundUnit>>();
-    private static readonly List<GroundUnit> nearby = new List<GroundUnit>(32);
+    /// <summary>A vehicle and where it stood when the grid was built.</summary>
+    private struct Entry { public GroundUnit unit; public float x, z; }
+    private static readonly Dictionary<long, List<Entry>> grid = new Dictionary<long, List<Entry>>(128);
+    private static readonly Stack<List<Entry>> freeCells = new Stack<List<Entry>>();
     private static bool gridValid;
     private static int gridRegistryVersion = -1;
     private static float stepSeconds = 0.25f;
@@ -78,6 +82,9 @@ public static class VehicleHullSpacing
         if (deltaSeconds > 0f) stepSeconds = deltaSeconds;
     }
 
+    /// <summary>The grid is rebuilt on next use. Required after placing a vehicle elsewhere in the middle of a step.</summary>
+    public static void InvalidateGrid() => gridValid = false;
+
     private static int GridCoord(float v) => Mathf.FloorToInt(v / GridCell);
     private static long GridKey(int x, int z) => ((long)x << 32) ^ (uint)z;
 
@@ -86,7 +93,7 @@ public static class VehicleHullSpacing
         if (gridValid && gridRegistryVersion == UnitRegistry.Version) return;
         gridValid = true;
         gridRegistryVersion = UnitRegistry.Version;
-        foreach (List<GroundUnit> l in grid.Values) { l.Clear(); freeCells.Push(l); }
+        foreach (List<Entry> l in grid.Values) { l.Clear(); freeCells.Push(l); }
         grid.Clear();
         maxReach = 0f;
         maxDeployGap = 0f;
@@ -98,13 +105,13 @@ public static class VehicleHullSpacing
             if (u == null || !u.IsAlive || u.HullSize.x <= 0f || u.HullSize.y <= 0f) continue;
             Vector3 p = u.transform.position;
             long key = GridKey(GridCoord(p.x), GridCoord(p.z));
-            if (!grid.TryGetValue(key, out List<GroundUnit> list))
+            if (!grid.TryGetValue(key, out List<Entry> list))
             {
-                list = freeCells.Count > 0 ? freeCells.Pop() : new List<GroundUnit>(8);
+                list = freeCells.Count > 0 ? freeCells.Pop() : new List<Entry>(8);
                 grid.Add(key, list);
             }
 
-            list.Add(u);
+            list.Add(new Entry { unit = u, x = p.x, z = p.z });
             maxReach = Mathf.Max(maxReach, Reach(u));
             maxDeployGap = Mathf.Max(maxDeployGap, DeploymentFollowGap(u));
             if (u.Mover != null) maxSpeed = Mathf.Max(maxSpeed, u.Mover.Speed);
@@ -112,20 +119,6 @@ public static class VehicleHullSpacing
 
         // Anyone may have moved this far since the grid was built (drive step plus clearance nudges / yields).
         movePad = 3f * maxSpeed * stepSeconds + 0.5f;
-    }
-
-    /// <summary>Every unit that may be within <see cref="Relevant"/> range of <paramref name="a"/> placed at <paramref name="around"/>.</summary>
-    private static List<GroundUnit> Candidates(GroundUnit a, Vector3 around)
-    {
-        EnsureGrid();
-        nearby.Clear();
-        float r = Reach(a) + maxReach + Mathf.Max(Clearance, maxDeployGap) + MaxSweepStep + movePad;
-        int minX = GridCoord(around.x - r), maxX = GridCoord(around.x + r);
-        int minZ = GridCoord(around.z - r), maxZ = GridCoord(around.z + r);
-        for (int x = minX; x <= maxX; x++)
-        for (int z = minZ; z <= maxZ; z++)
-            if (grid.TryGetValue(GridKey(x, z), out List<GroundUnit> list)) nearby.AddRange(list);
-        return nearby;
     }
 
     // ------------------------------------------------------------------ geometry
@@ -226,17 +219,37 @@ public static class VehicleHullSpacing
     {
         blocker = null;
         if (!Enabled || !Governed(a)) return true;
-        List<GroundUnit> all = Candidates(a, to);
-        for (int i = 0; i < all.Count; i++)
+        EnsureGrid();
+        // Everyone within Relevant range now stood within r when the grid was built (movePad covers the movement since).
+        float r = Reach(a) + maxReach + (a.State == UnitState.Deploying ? Mathf.Max(Clearance, maxDeployGap) : Clearance) + MaxSweepStep + movePad;
+        float r2 = r * r;
+        int minX = GridCoord(to.x - r), maxX = GridCoord(to.x + r);
+        int minZ = GridCoord(to.z - r), maxZ = GridCoord(to.z + r);
+        Vector2 toForward = Forward(toYaw), toCentre = HullCentre(a, to, toForward);
+        Vector2 fromForward = default, fromCentre = default;
+        bool haveFrom = false;
+        // The first blocker found decides slides and nudges: the cell order and the order within a cell matter.
+        for (int x = minX; x <= maxX; x++)
+        for (int z = minZ; z <= maxZ; z++)
         {
-            GroundUnit b = all[i];
-            if (!Relevant(a, b, to)) continue;
-            float after = GapAt(a, to, toYaw, b);
-            if (after >= Mathf.Max(clearance, ClearanceTo(a, b))) continue;
-            float before = GapAt(a, from, fromYaw, b);
-            if (after >= before - 1e-5f) continue; // never closer than now: moving apart is always allowed
-            blocker = b;
-            return false;
+            if (!grid.TryGetValue(GridKey(x, z), out List<Entry> list)) continue;
+            for (int i = 0; i < list.Count; i++)
+            {
+                Entry e = list[i];
+                float dx = e.x - to.x, dz = e.z - to.z;
+                if (dx * dx + dz * dz > r2) continue;
+                GroundUnit b = e.unit;
+                if (!Relevant(a, b, to)) continue;
+                Transform bt = b.transform;
+                Vector2 bForward = Forward(bt.eulerAngles.y), bCentre = HullCentre(b, bt.position, bForward);
+                float after = Gap(toCentre, toForward, a.HullSize, bCentre, bForward, b.HullSize);
+                if (after >= Mathf.Max(clearance, ClearanceTo(a, b))) continue;
+                if (!haveFrom) { fromForward = Forward(fromYaw); fromCentre = HullCentre(a, from, fromForward); haveFrom = true; }
+                float before = Gap(fromCentre, fromForward, a.HullSize, bCentre, bForward, b.HullSize);
+                if (after >= before - 1e-5f) continue; // never closer than now: moving apart is always allowed
+                blocker = b;
+                return false;
+            }
         }
 
         return true;
