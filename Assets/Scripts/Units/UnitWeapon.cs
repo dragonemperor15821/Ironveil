@@ -124,6 +124,8 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
         forcedTarget = null;
         flakTarget = null;
         forcedBase = null;
+        clearBase = null;
+        ownsBase = null;
         // Per-unit damage stream (firepower ranges only): reproducible for a given serial, independent between units.
         damageRng = new System.Random(unchecked((owner != null ? owner.Serial : 0) * 486187739 + 17));
     }
@@ -170,7 +172,10 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
     /// </summary>
     public void PreferFlakInRange(FlakHealth groupTarget)
     {
-        if (forcedBase != null && groupTarget != null && forcedBase.Owns(groupTarget) && IsHostileFlak(groupTarget) && InWeaponRange(groupTarget))
+        if (forcedBase == null) return;
+        forcedBase.Refresh();
+        if (OutOfRangeOfEveryFlak()) return; // nothing to choose from: the search below would change nothing
+        if (groupTarget != null && ForcedBaseOwns(groupTarget) && IsHostileFlak(groupTarget) && InWeaponRange(groupTarget))
         {
             flakTarget = groupTarget;
             target = null;
@@ -188,17 +193,73 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
     {
         if (forcedBase == null || (flakTarget != null && FlakStillValid(flakTarget) && InWeaponRange(flakTarget))) return;
         IReadOnlyList<FlakHealth> flaks = forcedBase.Flaks;
+        List<Vector2> positions = forcedBase.FlakPositions;
+        Vector3 p = transform.position;
+        float range = FlakWeaponRange;
         FlakHealth best = null;
-        float bestD = float.MaxValue;
-        for (int i = 0; i < flaks.Count; i++)
+        float bestD = float.MaxValue, nearest = float.MaxValue;
+        for (int i = 0; i < positions.Count; i++)
         {
-            FlakHealth f = flaks[i];
-            if (f == null || !IsHostileFlak(f)) continue;
-            float d = FlatDistanceTo(f.transform.position);
-            if (d <= FlakWeaponRange && d < bestD) { bestD = d; best = f; }
+            float dx = p.x - positions[i].x, dz = p.z - positions[i].y;
+            float d = Mathf.Sqrt(dx * dx + dz * dz);
+            if (d < nearest) nearest = d;
+            if (d <= range && d < bestD && IsHostileFlak(flaks[i])) { bestD = d; best = flaks[i]; }
         }
 
         if (best != null) { flakTarget = best; target = null; }
+        else RememberClearance(p, nearest, range);
+    }
+
+    // ---- what the last searches found out, kept until it can change (Phase 2D, 2026-12-16; decisions are unchanged)
+
+    /// <summary>Rounding margin of the clearance (world units): it can only cause an extra search, never a missed one.</summary>
+    private const float ClearanceMargin = 0.01f;
+
+    private BaseCombatState clearBase;
+    private int clearVersion;
+    private Vector2 clearFrom;
+    private float clearDistance, clearRange;
+
+    private BaseCombatState ownsBase;
+    private int ownsVersion;
+    private FlakHealth ownsFlak;
+    private bool ownsResult;
+
+    /// <summary>
+    /// True when no Flak of the forced base can be in weapon range: at the last search the nearest one (destroyed ones
+    /// included) was out of range by clearDistance, and this troop has moved less than that since. Ends with any change of
+    /// the order, the base's Flak list or the weapon range.
+    /// </summary>
+    private bool OutOfRangeOfEveryFlak()
+    {
+        if (!ReferenceEquals(clearBase, forcedBase) || clearVersion != forcedBase.FlakListVersion || clearRange != FlakWeaponRange) return false;
+        Vector3 p = transform.position;
+        float dx = p.x - clearFrom.x, dz = p.z - clearFrom.y;
+        return dx * dx + dz * dz < clearDistance * clearDistance;
+    }
+
+    private void RememberClearance(Vector3 from, float nearest, float range)
+    {
+        clearDistance = nearest - range - ClearanceMargin;
+        clearBase = clearDistance > 0f ? forcedBase : null;
+        clearVersion = forcedBase.FlakListVersion;
+        clearFrom = new Vector2(from.x, from.z);
+        clearRange = range;
+    }
+
+    /// <summary>forcedBase.Owns(f), with the last answer kept until the Flak, the order or the base's Flak list changes.</summary>
+    private bool ForcedBaseOwns(FlakHealth f)
+    {
+        forcedBase.Refresh();
+        if (!ReferenceEquals(f, ownsFlak) || !ReferenceEquals(forcedBase, ownsBase) || ownsVersion != forcedBase.FlakListVersion)
+        {
+            ownsFlak = f;
+            ownsBase = forcedBase;
+            ownsVersion = forcedBase.FlakListVersion;
+            ownsResult = forcedBase.Owns(f);
+        }
+
+        return ownsResult;
     }
 
     public void ClearForcedTarget()
@@ -332,7 +393,7 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
 
     private bool FlakStillValid(FlakHealth f) =>
         CanAttackFlaks && IsHostileFlak(f) &&
-        ((forcedBase != null && forcedBase.Owns(f)) || FlatDistanceTo(f.transform.position) <= FlakAcquisitionRange);
+        ((forcedBase != null && ForcedBaseOwns(f)) || FlatDistanceTo(f.transform.position) <= FlakAcquisitionRange);
 
     private bool ForcedBaseStillValid() =>
         forcedBase != null && forcedBase.Controller != null && CanAttackFlaks &&

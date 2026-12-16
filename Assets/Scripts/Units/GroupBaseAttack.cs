@@ -222,7 +222,7 @@ public static class GroupBaseAttack
             }
 
             if (a.members.Count == 0) { attacks.RemoveAt(i); continue; }
-            if (a.target == null || a.target.NearestAttackableFlak(a.target.transform.position) == null)
+            if (a.target == null || !a.target.HasAttackableFlak)
             {
                 foreach (GroundUnit u in a.members) u.SetFormationAttackHold(false);
                 attacks.RemoveAt(i);

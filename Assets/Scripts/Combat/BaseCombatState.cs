@@ -28,6 +28,8 @@ public sealed class BaseCombatState : MonoBehaviour
     private int boundVersion = -1;
     private bool wasDefended;
     private float flakRadius;
+    // Flat (x, z) position of each Flak in the list, read when the list is built: a constructed Flak never moves.
+    private readonly List<Vector2> flakPositions = new List<Vector2>(28);
 
     /// <summary>Raised when one of this base's Flaks is destroyed: (state, flak).</summary>
     public event Action<BaseCombatState, FlakHealth> FlakDestroyed;
@@ -101,6 +103,8 @@ public sealed class BaseCombatState : MonoBehaviour
         if (!force && boundVersion == BuildingSlot.OccupancyVersion) return;
         boundVersion = BuildingSlot.OccupancyVersion;
         flaks.Clear();
+        flakPositions.Clear();
+        FlakListVersion++;
         flakRadius = 0f;
         if (defence == null || defence.Layout == null) return;
         foreach (FlakDefensiveLayout.Position p in defence.Layout.InConstructionOrder())
@@ -110,6 +114,8 @@ public sealed class BaseCombatState : MonoBehaviour
             FlakHealth h = FlakHealth.For(slot.Occupant);
             if (h == null) continue;
             flaks.Add(h);
+            Vector3 at = h.transform.position;
+            flakPositions.Add(new Vector2(at.x, at.z));
             flakRadius = Mathf.Max(flakRadius, FlatDistance(transform.position, h.transform.position));
         }
 
@@ -188,6 +194,27 @@ public sealed class BaseCombatState : MonoBehaviour
 
     /// <summary>True when <paramref name="flak"/> is one of this base's Flaks.</summary>
     public bool Owns(FlakHealth flak) { Refresh(); return flak != null && flaks.Contains(flak); }
+
+    /// <summary>
+    /// Changes whenever the Flak list is rebuilt (a Flak built, removed or replaced). Lets a troop keep what it worked out
+    /// from the list until the list changes. A destroyed Flak stays in the list: that does not change the version.
+    /// Call <see cref="Refresh"/> (or read <see cref="Flaks"/>) first.
+    /// </summary>
+    internal int FlakListVersion { get; private set; }
+
+    /// <summary>Flat (x, z) positions of <see cref="Flaks"/>, same order. Call <see cref="Refresh"/> first.</summary>
+    internal List<Vector2> FlakPositions => flakPositions;
+
+    /// <summary>True while at least one Flak can be attacked (the same answer as NearestAttackableFlak != null).</summary>
+    public bool HasAttackableFlak
+    {
+        get
+        {
+            Refresh();
+            for (int i = 0; i < flaks.Count; i++) if (flaks[i] != null && flaks[i].CanBeAttacked) return true;
+            return false;
+        }
+    }
 
     public static float FlatDistance(Vector3 a, Vector3 b)
     {
