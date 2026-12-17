@@ -147,13 +147,17 @@ namespace Ironveil.BaseMenu.Tests
             Assert.IsTrue(BuildingUpgradeRules.TryGetMaxUpgradeCost(BuildingType.MilitaryCentral, 1, out BuildingUpgradeCost max));
             Assert.AreEqual(50, max.gold, "MAX price unchanged");
 
+            // The Phase 3B stand-in catalogue lists every original mesh as a lookup key (original -> stand-in); it does not place
+            // the model, so it is not a consumer. It is still checked for the old model like every other file.
+            const string standInCatalogue = "Assets/Phase3B/Generated/Resources/Phase3BStandIns.asset";
             var users = new List<string>();
             foreach (string path in Directory.GetFiles("Assets", "*.*", SearchOption.AllDirectories)
                          .Where(p => p.EndsWith(".prefab") || p.EndsWith(".unity") || p.EndsWith(".asset") || p.EndsWith(".mat")))
             {
                 string text = File.ReadAllText(path);
                 Assert.IsFalse(text.Contains(oldGuid), $"{path} still references the old L10 Military Central model");
-                if (text.Contains(newGuid)) users.Add(path.Replace('\\', '/'));
+                string unixPath = path.Replace('\\', '/');
+                if (text.Contains(newGuid) && unixPath != standInCatalogue) users.Add(unixPath);
             }
 
             foreach (string expected in new[]

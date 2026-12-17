@@ -1,0 +1,1486 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 45b557fc0626eb046a7c1f5aae3eae20, type: 3}
+  m_Name: Phase3BStandIns
+  m_EditorClassIdentifier: Assembly-CSharp::StandInCatalogue
+  standInMaterial: {fileID: 2100000, guid: cf7ceb59b9b579c49866f27768f6a9d6, type: 2}
+  entries:
+  - source: {fileID: 3608626040855894843, guid: 1e5e3f5a83f79354bba5f02eb39ebfad, type: 3}
+    lod3: {fileID: 4300000, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4300000, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4641
+    lod3Triangles: 301
+    lod2Triangles: 1254
+  - source: {fileID: -2827294740696517276, guid: 39b746d7ee7015d438bccec3b335becf, type: 3}
+    lod3: {fileID: 4432928874695657239, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4339773260290804804, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 5735
+    lod3Triangles: 293
+    lod2Triangles: 2213
+  - source: {fileID: -1584538669457346924, guid: 04815a486d6d4474bc9e96c1e599e376, type: 3}
+    lod3: {fileID: -6592969093195385207, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7721046175689452974, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4756
+    lod3Triangles: 316
+    lod2Triangles: 2021
+  - source: {fileID: -5427051000429931768, guid: 9f12635f7ed1d5844a67f986c9865122, type: 3}
+    lod3: {fileID: 8393530308349928056, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3817803997744326292, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4491
+    lod3Triangles: 264
+    lod2Triangles: 2084
+  - source: {fileID: 1332007459424379043, guid: 110f44271ef003f4f82210df7fa092e4, type: 3}
+    lod3: {fileID: -7209446323681694986, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3623894478458254667, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 19468
+    lod3Triangles: 229
+    lod2Triangles: 1876
+  - source: {fileID: -792060628388572406, guid: 109ccf93d63a5e7468c45da552ed700a, type: 3}
+    lod3: {fileID: 2863151303435412129, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6990320412494370787, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4413
+    lod3Triangles: 334
+    lod2Triangles: 2113
+  - source: {fileID: 4725400538191425953, guid: b82c477c4ad52e44eb39b5aefbfe713f, type: 3}
+    lod3: {fileID: 476229942384982021, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4685805714796840071, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4675
+    lod3Triangles: 270
+    lod2Triangles: 2015
+  - source: {fileID: 3488869142174422402, guid: 740bf143d8d31f94580e6c3db860bcf8, type: 3}
+    lod3: {fileID: -5581638748258784842, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6677878411884077304, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4679
+    lod3Triangles: 312
+    lod2Triangles: 1939
+  - source: {fileID: -7933067088884956438, guid: 411638ee1f1d40ba857928bcc8ae8451, type: 3}
+    lod3: {fileID: -4484562334051203442, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 810000763718766422, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 18986
+    lod3Triangles: 298
+    lod2Triangles: 2413
+  - source: {fileID: -7244606442575436943, guid: e257c00f91d69524bade1f02e95d63cb, type: 3}
+    lod3: {fileID: 2010136981416736220, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4931080781583602736, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4856
+    lod3Triangles: 290
+    lod2Triangles: 1139
+  - source: {fileID: -1154858428570854147, guid: e621e58070e66404ab76ba1ba13a64f4, type: 3}
+    lod3: {fileID: -1800556741042457644, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5288734880396413869, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4715
+    lod3Triangles: 280
+    lod2Triangles: 1257
+  - source: {fileID: 6697684412701672444, guid: 764484aa65d21194c97db7b1cebd1254, type: 3}
+    lod3: {fileID: -8113446773138497648, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1741764672440672516, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4680
+    lod3Triangles: 179
+    lod2Triangles: 893
+  - source: {fileID: 9132735168940831998, guid: 253759fe108d7ca4aad0ac5d377c0c2e, type: 3}
+    lod3: {fileID: -1377076640021277286, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3580208343818763595, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4776
+    lod3Triangles: 220
+    lod2Triangles: 914
+  - source: {fileID: 1323319019445192744, guid: 847f09460954db240bae2ae963e7cab9, type: 3}
+    lod3: {fileID: 3228162837849860940, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4952438572825244300, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 9429
+    lod3Triangles: 62
+    lod2Triangles: 1126
+  - source: {fileID: 4300000, guid: 5357ca0deecfef443b85c9cd7c198dfb, type: 2}
+    lod3: {fileID: -8724787278244850759, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7314688550081473267, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4096
+    lod3Triangles: 70
+    lod2Triangles: 724
+  - source: {fileID: 4300000, guid: 53fda2eb4efaee1438270d9c48ae16fa, type: 2}
+    lod3: {fileID: 2647274356280564266, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7216124390477295185, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 655
+    lod3Triangles: 72
+    lod2Triangles: 124
+  - source: {fileID: 4300000, guid: 1988628059e4ece43be4ee5a870f83c0, type: 2}
+    lod3: {fileID: -6193161449351589293, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3452843277393325177, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3194
+    lod3Triangles: 81
+    lod2Triangles: 660
+  - source: {fileID: 1721884990515742218, guid: 79434a562bb7d7741a2e7c3135237f87, type: 3}
+    lod3: {fileID: -1518132912170188747, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3332400154453490697, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4599
+    lod3Triangles: 105
+    lod2Triangles: 1547
+  - source: {fileID: 4300000, guid: 49289e7d79d603f49ab1a71921475904, type: 2}
+    lod3: {fileID: 4345797028258034469, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2794138631495887470, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3029
+    lod3Triangles: 50
+    lod2Triangles: 891
+  - source: {fileID: 4300000, guid: c31b6589ceaa13e478d683d641b3fa4d, type: 2}
+    lod3: {fileID: 8556167822072643414, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2219833815865069864, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2009
+    lod3Triangles: 48
+    lod2Triangles: 613
+  - source: {fileID: 4300000, guid: 29319e78b02490344bd8273e9bd86f1c, type: 2}
+    lod3: {fileID: -5370172697455145882, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 8955189236602156576, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 286
+    lod3Triangles: 56
+    lod2Triangles: 216
+  - source: {fileID: -3065838067205154202, guid: 69c722d75ea74a3c958652009204e6cb, type: 3}
+    lod3: {fileID: -440658401789853831, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8454150429990046051, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 5545
+    lod3Triangles: 118
+    lod2Triangles: 1458
+  - source: {fileID: 4300000, guid: 6df7381664e13a442a1a991a9528ecbe, type: 2}
+    lod3: {fileID: -3264040577421799907, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5810621691467149873, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4922
+    lod3Triangles: 82
+    lod2Triangles: 1036
+  - source: {fileID: 4300000, guid: a343dcdedecebf446a018e19ae314178, type: 2}
+    lod3: {fileID: -3793048756684584925, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4154842341748397565, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2444
+    lod3Triangles: 17
+    lod2Triangles: 399
+  - source: {fileID: -2384122810408971301, guid: 82c27e8d5023b4f42929bbeb6aad3b3e, type: 3}
+    lod3: {fileID: -4173804683550153724, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4416114883967414026, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4607
+    lod3Triangles: 116
+    lod2Triangles: 1390
+  - source: {fileID: 672507048407576689, guid: d5b3e6b719e24b3c9d884dca42deabbe, type: 3}
+    lod3: {fileID: 3283048228168640807, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8621912768810523103, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4828
+    lod3Triangles: 90
+    lod2Triangles: 1348
+  - source: {fileID: -7557208693679482648, guid: 57350f0b93db19648baaaf9de2824de1, type: 3}
+    lod3: {fileID: 7892876644135814905, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3087305102958641283, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4748
+    lod3Triangles: 88
+    lod2Triangles: 1576
+  - source: {fileID: 7648268264240146524, guid: 79db298391024c6e9141c0514d9082ca, type: 3}
+    lod3: {fileID: -7026376293762005228, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1860090109259994109, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 18490
+    lod3Triangles: 72
+    lod2Triangles: 1875
+  - source: {fileID: -530570343929697892, guid: 1073756ecc254474b94af28df5336e66, type: 3}
+    lod3: {fileID: -3496230240501365109, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5740962546850728459, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4723
+    lod3Triangles: 85
+    lod2Triangles: 1489
+  - source: {fileID: 4300000, guid: ad4a3378f95bf9343bdd239093b58bb8, type: 2}
+    lod3: {fileID: -2585946895362446247, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6439890388275647936, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 6938
+    lod3Triangles: 104
+    lod2Triangles: 1584
+  - source: {fileID: 4300000, guid: e97d5a281d5330b49a38841cb9d05b32, type: 2}
+    lod3: {fileID: 6656218582037586232, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5986032119558191860, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 258
+    lod3Triangles: 92
+    lod2Triangles: 192
+  - source: {fileID: -8404650159337597725, guid: 49623100bd154c679f1bb0acd3df3b60, type: 3}
+    lod3: {fileID: -4918835396106455494, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7414548765285054659, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 9550
+    lod3Triangles: 68
+    lod2Triangles: 1155
+  - source: {fileID: 4300000, guid: 36226e72f40746b4db4562cdcb4fb183, type: 2}
+    lod3: {fileID: -5498000862496403349, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 2979184709135437656, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2784
+    lod3Triangles: 73
+    lod2Triangles: 927
+  - source: {fileID: 4300000, guid: e4d681853cc9cd247be9a86a63b21af7, type: 2}
+    lod3: {fileID: 964101788387583125, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -589422119875853165, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 220
+    lod3Triangles: 79
+    lod2Triangles: 196
+  - source: {fileID: 4300000, guid: 3ebed4ffd8b46b34e8e753816d674ac6, type: 2}
+    lod3: {fileID: -1424779064747559926, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8533708573114582282, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4706
+    lod3Triangles: 84
+    lod2Triangles: 753
+  - source: {fileID: -6392702131331714092, guid: 2bd986c4fc2146df987aaa0aeec2c5b9, type: 3}
+    lod3: {fileID: -24196642546373161, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 2300807887312579114, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4758
+    lod3Triangles: 94
+    lod2Triangles: 1551
+  - source: {fileID: 4300000, guid: 1997b88469cccb749bcf6829ae98d48b, type: 2}
+    lod3: {fileID: -1674397822367202305, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8595621548477546971, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3504
+    lod3Triangles: 55
+    lod2Triangles: 931
+  - source: {fileID: 4300000, guid: 888d35839aa28614bbda6c0188f79a46, type: 2}
+    lod3: {fileID: 7694415312341111558, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -568406370643116628, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1573
+    lod3Triangles: 50
+    lod2Triangles: 537
+  - source: {fileID: 4300000, guid: 9e6dbd5f2dad8344388ae3607ed48796, type: 2}
+    lod3: {fileID: -3190248361227726193, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5009787002225069481, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 230
+    lod3Triangles: 56
+    lod2Triangles: 162
+  - source: {fileID: -6216065950886956053, guid: ee87a09042f14b96b3de99942ae2a313, type: 3}
+    lod3: {fileID: 7744886355696447537, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4942871205874096730, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4686
+    lod3Triangles: 96
+    lod2Triangles: 1563
+  - source: {fileID: 4300000, guid: 966e6b23322a9e64a8a1cd2c629fa656, type: 2}
+    lod3: {fileID: -1304497919922979248, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7082528045804754027, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 5838
+    lod3Triangles: 75
+    lod2Triangles: 1102
+  - source: {fileID: 4300000, guid: a58ba541c1b1ff848a8a8ff7b20f46e0, type: 2}
+    lod3: {fileID: -1818063700385394386, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1840322494680772982, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 836
+    lod3Triangles: 34
+    lod2Triangles: 209
+  - source: {fileID: 4300000, guid: 0d0484d37b8be8a488ff274ccbd564a0, type: 2}
+    lod3: {fileID: -4386006578216726306, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 431448293746832194, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 702
+    lod3Triangles: 51
+    lod2Triangles: 219
+  - source: {fileID: -3484242865043770371, guid: 96ba1b6b5d344cfc8e7f1332dcba8cc1, type: 3}
+    lod3: {fileID: -4823382816736472510, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -786845189499971586, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 6804
+    lod3Triangles: 99
+    lod2Triangles: 1539
+  - source: {fileID: -5011545889485281864, guid: 25dec8cfdbbe438a93e0f6eb7e56023c, type: 3}
+    lod3: {fileID: -8992991633163391677, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7255520082294848205, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4655
+    lod3Triangles: 78
+    lod2Triangles: 1348
+  - source: {fileID: 5674742938623608295, guid: 6f58987f61d14e38b99dd3893fe87995, type: 3}
+    lod3: {fileID: 2868412536268309897, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1911016230941609056, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4617
+    lod3Triangles: 103
+    lod2Triangles: 1706
+  - source: {fileID: 5861653110850517775, guid: 380e2d07b01c4cc1a6dfe9e2a6a645d9, type: 3}
+    lod3: {fileID: -1959354353928451948, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8040431965915887248, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 18634
+    lod3Triangles: 65
+    lod2Triangles: 2068
+  - source: {fileID: 4300000, guid: b05b31bea43589e4b8b8a9c56ba9ba60, type: 2}
+    lod3: {fileID: -4078959959269718071, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4223591173234886497, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 6796
+    lod3Triangles: 89
+    lod2Triangles: 1759
+  - source: {fileID: 4163750394930251945, guid: b7f1f472cccb49568527ddb1dfb3ddf4, type: 3}
+    lod3: {fileID: -4657826399606609824, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4877426343874834304, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 9650
+    lod3Triangles: 66
+    lod2Triangles: 1259
+  - source: {fileID: -985367822134971186, guid: d2d973f6ac654518abdc31b4a555c5ec, type: 3}
+    lod3: {fileID: -5809602094301323896, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7830318684945321974, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4580
+    lod3Triangles: 94
+    lod2Triangles: 1489
+  - source: {fileID: 4300000, guid: 8dea134e6d93fe145a71a878794cfe12, type: 2}
+    lod3: {fileID: -2382316115688246410, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1568329102432892961, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3192
+    lod3Triangles: 55
+    lod2Triangles: 913
+  - source: {fileID: 4300000, guid: cd7ba960a6926a642ab9590ac8a1d9bd, type: 2}
+    lod3: {fileID: -5317665079194387719, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5091632259247359831, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1738
+    lod3Triangles: 53
+    lod2Triangles: 462
+  - source: {fileID: 4300000, guid: aebf978bdc4b5934787ce5cc42552b6c, type: 2}
+    lod3: {fileID: 4378686812373983887, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4542796958601948258, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 264
+    lod3Triangles: 56
+    lod2Triangles: 206
+  - source: {fileID: 3052675989339251336, guid: b0c547961ff64a81942ebd615f7ea16e, type: 3}
+    lod3: {fileID: -971102299957191300, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5795015264260005093, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 6146
+    lod3Triangles: 96
+    lod2Triangles: 1517
+  - source: {fileID: -6017504219948512186, guid: 18548c5428234e8ba456138f49b4b2f0, type: 3}
+    lod3: {fileID: -729691630736648997, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -206087014033548141, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4469
+    lod3Triangles: 99
+    lod2Triangles: 1748
+  - source: {fileID: -297051163484173298, guid: cba568b0daad4099bf1cc4838eaa6136, type: 3}
+    lod3: {fileID: -2564326914231343057, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4999682231810851840, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 7582
+    lod3Triangles: 100
+    lod2Triangles: 1857
+  - source: {fileID: -6479481785627963856, guid: 2bcd4b76e8914486b04c23a16c056553, type: 3}
+    lod3: {fileID: 5482522610617175807, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7551617873611930421, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 9360
+    lod3Triangles: 74
+    lod2Triangles: 1385
+  - source: {fileID: 7685155334716459817, guid: 2d41a20d35434f27bd2ae9f69f12d557, type: 3}
+    lod3: {fileID: 3122770967265774687, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5424517259651713902, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 7518
+    lod3Triangles: 94
+    lod2Triangles: 1871
+  - source: {fileID: 4300000, guid: efc5884369d686b4998bc3538edba934, type: 2}
+    lod3: {fileID: 7651815887486967325, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 9181115843334371290, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3618
+    lod3Triangles: 55
+    lod2Triangles: 979
+  - source: {fileID: 4300000, guid: 797f334e9f1f11f4db92c5b2c59889dc, type: 2}
+    lod3: {fileID: -7583324169775044762, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1478532855095871263, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2057
+    lod3Triangles: 44
+    lod2Triangles: 721
+  - source: {fileID: 4300000, guid: b13e89747a2a5f84baf6c7c9fbd459b3, type: 2}
+    lod3: {fileID: -3505579599156388360, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1206841702722019798, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 828
+    lod3Triangles: 52
+    lod2Triangles: 244
+  - source: {fileID: 4869706628991704072, guid: 061d7d83b6b14ae586ce68468a84945b, type: 3}
+    lod3: {fileID: -2955470285679262306, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -548195777086485678, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 5240
+    lod3Triangles: 101
+    lod2Triangles: 1507
+  - source: {fileID: -3318405161515031278, guid: bcb29f8681c2430e98eb1a1caeeff90f, type: 3}
+    lod3: {fileID: -7096206652847068683, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5776680741243084678, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4500
+    lod3Triangles: 95
+    lod2Triangles: 1806
+  - source: {fileID: 5239812473006346880, guid: e58fc1ad79fd496b9b34ba29b357abba, type: 3}
+    lod3: {fileID: -2283884506080311677, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7435854739291128853, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4537
+    lod3Triangles: 101
+    lod2Triangles: 1533
+  - source: {fileID: 9032733973243470089, guid: 2c6e9bc32faf4e62a16e882d8f67b8f0, type: 3}
+    lod3: {fileID: -3570046836980519572, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7552685489980169327, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4399
+    lod3Triangles: 90
+    lod2Triangles: 1673
+  - source: {fileID: -6768419683404158057, guid: bffab6917ed8444d88480b24fe5f2440, type: 3}
+    lod3: {fileID: -8344641535608087138, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3347185745647398588, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4691
+    lod3Triangles: 98
+    lod2Triangles: 1437
+  - source: {fileID: 1292197276354413416, guid: 13f041ec51c14a76b197d58be3a22a41, type: 3}
+    lod3: {fileID: -165807287812023860, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4294695868749497211, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4506
+    lod3Triangles: 96
+    lod2Triangles: 1775
+  - source: {fileID: 5387466546623460833, guid: 3cc82f4c655e4d939fc5b363d08f2339, type: 3}
+    lod3: {fileID: -4850667363255693187, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3661269789910512214, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4534
+    lod3Triangles: 101
+    lod2Triangles: 1656
+  - source: {fileID: -7819540126142864464, guid: 062844fdae824f138076825c46192fe2, type: 3}
+    lod3: {fileID: -6190681249914872334, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5034042579760663688, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4681
+    lod3Triangles: 92
+    lod2Triangles: 1543
+  - source: {fileID: 8300320755047061742, guid: b82024af52884216b6dcc378daf401a2, type: 3}
+    lod3: {fileID: 5821790937334906674, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8423147147308162400, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4648
+    lod3Triangles: 104
+    lod2Triangles: 1612
+  - source: {fileID: 1411025628421944349, guid: 7280d12ec279461b8732487f010fd488, type: 3}
+    lod3: {fileID: -326943591730173680, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6043113141574069288, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4661
+    lod3Triangles: 95
+    lod2Triangles: 1635
+  - source: {fileID: -4385796889981058449, guid: e545d05554d04867848e6ede4e205c47, type: 3}
+    lod3: {fileID: 5125294440996508969, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4765288635300504395, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4838
+    lod3Triangles: 98
+    lod2Triangles: 1651
+  - source: {fileID: -109197329388583798, guid: b0f276b374584d0dafb3139d2960cbeb, type: 3}
+    lod3: {fileID: -4068207694478214855, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1726823830951466024, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4398
+    lod3Triangles: 115
+    lod2Triangles: 1791
+  - source: {fileID: -2921411636812082587, guid: f05bf1156a3650a40b12914c6cd6c3ae, type: 3}
+    lod3: {fileID: 1686653009759425873, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8108519867000878387, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4121
+    lod3Triangles: 226
+    lod2Triangles: 1262
+  - source: {fileID: -7433914695027197329, guid: d1262f1f85762244e84bbae6a95d1ceb, type: 3}
+    lod3: {fileID: -3006904327869540225, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4349476842739251068, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 5493
+    lod3Triangles: 236
+    lod2Triangles: 2123
+  - source: {fileID: 4300000, guid: 1fd0cfdafaf06f3439490ecccf9320fa, type: 2}
+    lod3: {fileID: -5025355583182177147, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8432448049575093252, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3204
+    lod3Triangles: 40
+    lod2Triangles: 1196
+  - source: {fileID: 4300000, guid: eecaa6c1a21d454418f1765c4f4cf6d4, type: 2}
+    lod3: {fileID: 8583684646590005968, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6634921989809479454, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2081
+    lod3Triangles: 10
+    lod2Triangles: 847
+  - source: {fileID: 4300000, guid: 2fd9c91343583c8419877ae8a3c1b5a3, type: 2}
+    lod3: {fileID: 1521510674825101511, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 2099194682706040456, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: a901425cf4cd94d4faa3ce042c1010da, type: 2}
+    lod3: {fileID: 5554006983336325193, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2288428079264112606, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 525
+    lod3Triangles: 54
+    lod2Triangles: 197
+  - source: {fileID: 4300000, guid: 25c4a63fd66e6034c9f8cd3b257b6a50, type: 2}
+    lod3: {fileID: 4408747635954287683, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1800771376528386143, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 118
+    lod3Triangles: 24
+    lod2Triangles: 88
+  - source: {fileID: 4300000, guid: 8133b57ab0783f3468be3e2d50495fb3, type: 2}
+    lod3: {fileID: 8682432937125523696, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1511678603775885095, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4346
+    lod3Triangles: 40
+    lod2Triangles: 1697
+  - source: {fileID: 4300000, guid: a63e725d5a1a77f49bef64c54ff23d24, type: 2}
+    lod3: {fileID: -3577058407872234100, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1839480566053991782, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1440
+    lod3Triangles: 10
+    lod2Triangles: 380
+  - source: {fileID: 4300000, guid: 453322d01ce613949adee6f5e925f07a, type: 2}
+    lod3: {fileID: 3320100075015422268, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1206153793191630947, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 188
+    lod3Triangles: 28
+    lod2Triangles: 145
+  - source: {fileID: 4300000, guid: c421e835551d373448facb2544875ede, type: 2}
+    lod3: {fileID: -8600616076401299110, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5440975136421150328, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3111
+    lod3Triangles: 40
+    lod2Triangles: 1370
+  - source: {fileID: 4300000, guid: 88b199841f633d2479c8af68a1cc5338, type: 2}
+    lod3: {fileID: 2775526387951418305, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7258223072194887301, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1300
+    lod3Triangles: 10
+    lod2Triangles: 497
+  - source: {fileID: 4300000, guid: 30aaeba53ec3ec54ab027424a5c1c641, type: 2}
+    lod3: {fileID: 1470468834198434947, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 8386356960513092308, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 144
+    lod3Triangles: 28
+    lod2Triangles: 114
+  - source: {fileID: 4300000, guid: 2fcfb7364ccdb1f49aac56ebdff64c08, type: 2}
+    lod3: {fileID: 2480042077970632772, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 626185267663065457, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 152
+    lod3Triangles: 28
+    lod2Triangles: 124
+  - source: {fileID: 4300000, guid: 645f5c66660e5d84fb0c6b76e7f65424, type: 2}
+    lod3: {fileID: -4845536034638066031, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7422281104782742515, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: 707ed6324e387f647974a72d043ddf47, type: 2}
+    lod3: {fileID: 7888852077166035464, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3832961925870282286, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 546
+    lod3Triangles: 56
+    lod2Triangles: 192
+  - source: {fileID: 4300000, guid: 333dcd5317004264685a2b141b8192c3, type: 2}
+    lod3: {fileID: 4563177731571881214, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2514874777141597269, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 613
+    lod3Triangles: 56
+    lod2Triangles: 264
+  - source: {fileID: 4300000, guid: ab09b0cb940c90c4388452d30c1ccacd, type: 2}
+    lod3: {fileID: -7615485862599001621, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6197373223644284412, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2879
+    lod3Triangles: 40
+    lod2Triangles: 1381
+  - source: {fileID: 4300000, guid: dba04c7a931b2054880afe1b2ec14a5a, type: 2}
+    lod3: {fileID: 6506845689696455846, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 8095901771704013155, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1393
+    lod3Triangles: 10
+    lod2Triangles: 644
+  - source: {fileID: 4300000, guid: 87b88efcbb1c2f04f8e170547916a21d, type: 2}
+    lod3: {fileID: -7993313873373961768, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8926322864356206412, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 170
+    lod3Triangles: 29
+    lod2Triangles: 146
+  - source: {fileID: 4300000, guid: fcb32ed0ac5d09b4a9bb462a25c87425, type: 2}
+    lod3: {fileID: -4446497322943867429, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 9074850569603482067, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 146
+    lod3Triangles: 28
+    lod2Triangles: 115
+  - source: {fileID: 4300000, guid: 85b04dbd68035f34aa78f2f83a9f320b, type: 2}
+    lod3: {fileID: -5903532078940639453, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6354200594574559877, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 176
+    lod3Triangles: 34
+    lod2Triangles: 149
+  - source: {fileID: 4300000, guid: f7c3ff182b8cdab4891cbbe0f554d2f4, type: 2}
+    lod3: {fileID: -7323610953971211839, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3224273204272458264, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 140
+    lod3Triangles: 28
+    lod2Triangles: 112
+  - source: {fileID: 4300000, guid: 457a05fb5ed17b245b580a94ad7396ac, type: 2}
+    lod3: {fileID: -3687283197165789256, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6907810703062254304, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 158
+    lod3Triangles: 30
+    lod2Triangles: 133
+  - source: {fileID: 4300000, guid: 163be17a34159564d8b1e6cd537e1a40, type: 2}
+    lod3: {fileID: -417166056392334140, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 889814808359300389, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 172
+    lod3Triangles: 31
+    lod2Triangles: 138
+  - source: {fileID: 4300000, guid: 96da501188784634c96aa567fd7ffae1, type: 2}
+    lod3: {fileID: 2122734461351019326, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3609099827613681011, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 192
+    lod3Triangles: 31
+    lod2Triangles: 160
+  - source: {fileID: 4300000, guid: c10a3c01c1b401e439fa0b2e4372232a, type: 2}
+    lod3: {fileID: 331155281423748833, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8984652952887008441, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 170
+    lod3Triangles: 31
+    lod2Triangles: 142
+  - source: {fileID: 4300000, guid: bf335199c8b38ca478053bf40e9ad812, type: 2}
+    lod3: {fileID: 8638406132443156988, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 346347250796925893, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: 67c384d1704913a42b201ce351989020, type: 2}
+    lod3: {fileID: 1191505834568569317, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3837323989612842974, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 303
+    lod3Triangles: 45
+    lod2Triangles: 219
+  - source: {fileID: 4300000, guid: 5685bf632dab4cf4c8765a8d67978e32, type: 2}
+    lod3: {fileID: -572376968211089646, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2309733990222912832, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 71
+    lod3Triangles: 20
+    lod2Triangles: 57
+  - source: {fileID: 4300000, guid: 0ae3dc300ed7a334aaf2dc82e87ba7ae, type: 2}
+    lod3: {fileID: 1263720849840127563, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 317402430945218669, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 8214
+    lod3Triangles: 40
+    lod2Triangles: 2286
+  - source: {fileID: 4300000, guid: 6fcc3f05975b1c6438191a77e9c8457e, type: 2}
+    lod3: {fileID: -4952283739526787765, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -736350929819265072, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1147
+    lod3Triangles: 10
+    lod2Triangles: 216
+  - source: {fileID: 4300000, guid: e45b48691246af549a6aac1d6d5962a4, type: 2}
+    lod3: {fileID: -5292249387305514225, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7083585424738796336, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 307
+    lod3Triangles: 28
+    lod2Triangles: 209
+  - source: {fileID: 4300000, guid: 83e975f2117527341b956103cad6bc6e, type: 2}
+    lod3: {fileID: 8251971676740542584, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5874472304488224328, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 7363
+    lod3Triangles: 40
+    lod2Triangles: 2242
+  - source: {fileID: 4300000, guid: c7f6eaf91b367bf4fa6cdf2f808fd1ef, type: 2}
+    lod3: {fileID: 9036008210822278779, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5935324977740784552, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2081
+    lod3Triangles: 10
+    lod2Triangles: 625
+  - source: {fileID: 4300000, guid: 25638af67d7085c42969d7ff7c288f7e, type: 2}
+    lod3: {fileID: 146418163319025454, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1923018486795428995, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 424
+    lod3Triangles: 34
+    lod2Triangles: 156
+  - source: {fileID: 4300000, guid: ab9c5b5d81103d54aa80b73756067456, type: 2}
+    lod3: {fileID: -5869172832929819903, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 8433059236397242501, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2053
+    lod3Triangles: 28
+    lod2Triangles: 873
+  - source: {fileID: 4300000, guid: 68bac9597cf898e49b0e3ff859a4ccd9, type: 2}
+    lod3: {fileID: -8356982239306943115, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 2837551353069072106, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 219
+    lod3Triangles: 10
+    lod2Triangles: 161
+  - source: {fileID: 4300000, guid: 248319a2d7d8e1c40bf3ea7dcd1a367c, type: 2}
+    lod3: {fileID: 2853977267893324834, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3643040342171727719, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 56
+    lod3Triangles: 30
+    lod2Triangles: 50
+  - source: {fileID: 4300000, guid: 9b9470e26440fd547bbdf6801c216e87, type: 2}
+    lod3: {fileID: -2672404721830231041, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7327688897499566775, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 38
+    lod3Triangles: 35
+    lod2Triangles: 27
+  - source: {fileID: 4300000, guid: ecead31294255bc44aef626c7cd4a457, type: 2}
+    lod3: {fileID: 6166246901897796870, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7197764605406085363, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 14
+    lod3Triangles: 40
+    lod2Triangles: 11
+  - source: {fileID: 4300000, guid: e6d74bca446addd4b9904d5b33d68f14, type: 2}
+    lod3: {fileID: 7749941636119051566, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1468369836626949094, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 133
+    lod3Triangles: 40
+    lod2Triangles: 116
+  - source: {fileID: 4300000, guid: db22af3a8fa54384dbce33fd8aab1ead, type: 2}
+    lod3: {fileID: 1366080686666183313, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6850064849257190080, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 140
+    lod3Triangles: 40
+    lod2Triangles: 111
+  - source: {fileID: 4300000, guid: e33c31ac43c746d45979d07cb928cc09, type: 2}
+    lod3: {fileID: -3988583185718023034, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8252132450943241401, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 71
+    lod3Triangles: 32
+    lod2Triangles: 59
+  - source: {fileID: 4300000, guid: 72e770560fd6ff6469af4e38603e18e4, type: 2}
+    lod3: {fileID: -3038378864415615653, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 8511752891008519235, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 67
+    lod3Triangles: 37
+    lod2Triangles: 55
+  - source: {fileID: 4300000, guid: e315971483cfc734ba8514a97f3f5b0f, type: 2}
+    lod3: {fileID: -3292525135990650564, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4455998892797226173, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 86
+    lod3Triangles: 40
+    lod2Triangles: 67
+  - source: {fileID: 4300000, guid: 9389622a769fcc342a995bd7c4ce8bdb, type: 2}
+    lod3: {fileID: -7507144193091796166, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4983304256073674039, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1842
+    lod3Triangles: 38
+    lod2Triangles: 520
+  - source: {fileID: 4300000, guid: f4fcccc852da69e43b8b8d360e262c34, type: 2}
+    lod3: {fileID: 7658415938986333178, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1414858981816187868, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 6911
+    lod3Triangles: 40
+    lod2Triangles: 2035
+  - source: {fileID: 4300000, guid: a9283e0b8876cce479757a0b79b5815c, type: 2}
+    lod3: {fileID: 2370640936385978495, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7414582015565486176, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2821
+    lod3Triangles: 10
+    lod2Triangles: 595
+  - source: {fileID: 4300000, guid: 93009bfb0d629cc4d982883b757ebcf9, type: 2}
+    lod3: {fileID: 5745409216431952142, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7159757921035074255, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 170
+    lod3Triangles: 28
+    lod2Triangles: 138
+  - source: {fileID: 4300000, guid: 3754beba179736f49a92c74dce6c4980, type: 2}
+    lod3: {fileID: -6773916143921373395, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 2279597408640799421, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4558
+    lod3Triangles: 40
+    lod2Triangles: 1508
+  - source: {fileID: 4300000, guid: 6fef04d97755a7442985df8d61e97bf1, type: 2}
+    lod3: {fileID: -4652872495058774863, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5067818819619375802, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2758
+    lod3Triangles: 10
+    lod2Triangles: 667
+  - source: {fileID: 4300000, guid: 3cb63a137dc9d954993614226aebdd89, type: 2}
+    lod3: {fileID: -5394909544259653493, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5470436826273759000, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 201
+    lod3Triangles: 25
+    lod2Triangles: 156
+  - source: {fileID: 4300000, guid: e5ccdda568046f34a8d94f32ab9a470c, type: 2}
+    lod3: {fileID: 2228178566232542963, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3477591219308697645, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3149
+    lod3Triangles: 40
+    lod2Triangles: 1026
+  - source: {fileID: 4300000, guid: 5fe1ec09a4ba28e44952d04fff986d42, type: 2}
+    lod3: {fileID: 2328118442502218518, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6748463761270053328, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1248
+    lod3Triangles: 10
+    lod2Triangles: 325
+  - source: {fileID: 4300000, guid: de5d60e11a83aff47b138cb545207976, type: 2}
+    lod3: {fileID: 6795124591371863726, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6421256780097329339, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 20
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: 7e9ca41679f4d034f83b2e46a15bf61e, type: 2}
+    lod3: {fileID: 7033562622779978931, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2691730642525580449, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 312
+    lod3Triangles: 40
+    lod2Triangles: 291
+  - source: {fileID: 4300000, guid: 3ddbb3d512bbc024ca6fdb91628b198d, type: 2}
+    lod3: {fileID: 2636555985952880185, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2387669102280817854, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 48
+    lod3Triangles: 28
+    lod2Triangles: 34
+  - source: {fileID: 4300000, guid: c9f82a82e711bfe4c840d3e843e18d79, type: 2}
+    lod3: {fileID: 503751296265110338, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1136885507244096600, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2330
+    lod3Triangles: 40
+    lod2Triangles: 698
+  - source: {fileID: 4300000, guid: 4e5f3eca7d04eb545a2e2f022bd25a84, type: 2}
+    lod3: {fileID: 784211482321303952, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3922286754579037273, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1891
+    lod3Triangles: 10
+    lod2Triangles: 461
+  - source: {fileID: 4300000, guid: 05d01b09476a10e43a11d8393195b36a, type: 2}
+    lod3: {fileID: 1753786957644093459, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1291359510774421031, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 20
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: ada0cb30deb2a234db0bcbfeba4a8c53, type: 2}
+    lod3: {fileID: -447674759283294125, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5538639246586289259, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 484
+    lod3Triangles: 42
+    lod2Triangles: 173
+  - source: {fileID: 4300000, guid: 20304fe08ddb3014981d4e69317bc609, type: 2}
+    lod3: {fileID: 6622117832988663761, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4443879468316225887, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 73
+    lod3Triangles: 28
+    lod2Triangles: 54
+  - source: {fileID: 4300000, guid: 83fee981e6d459347b9ce083f47664f1, type: 2}
+    lod3: {fileID: -7137546926534264487, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8453605393218573377, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3566
+    lod3Triangles: 52
+    lod2Triangles: 992
+  - source: {fileID: 4300000, guid: 8f89aa09156bd5043af9d58e2ed6415b, type: 2}
+    lod3: {fileID: -2144229519716439040, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3746238635109608750, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2412
+    lod3Triangles: 10
+    lod2Triangles: 530
+  - source: {fileID: 4300000, guid: e3b4b744b274c6f4496d881be8253b8a, type: 2}
+    lod3: {fileID: -6389935459360900027, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6343231412596344595, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: a013c788a9737db45ba1fe417b656e82, type: 2}
+    lod3: {fileID: -8348502008842992123, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3077979983791087943, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 677
+    lod3Triangles: 36
+    lod2Triangles: 212
+  - source: {fileID: 4300000, guid: b148fb5cb06d4784d9a8e6fd7dab80ac, type: 2}
+    lod3: {fileID: -5553897917632642409, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 2866843688338119899, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 93
+    lod3Triangles: 28
+    lod2Triangles: 70
+  - source: {fileID: 4300000, guid: 14ebf53b0785669418281dbee794e403, type: 2}
+    lod3: {fileID: -7657362504828888703, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 8645059323599843174, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2287
+    lod3Triangles: 40
+    lod2Triangles: 884
+  - source: {fileID: 4300000, guid: e278ea548308c4f4c8d9c406d13d30b8, type: 2}
+    lod3: {fileID: -1611113915374816604, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3301675019619057874, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2098
+    lod3Triangles: 10
+    lod2Triangles: 658
+  - source: {fileID: 4300000, guid: 663e7f15c648e6f42a8a0e56b65c5740, type: 2}
+    lod3: {fileID: 150150102360393299, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -826512862490845800, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 20
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: 592ba705ec381c9478aaf3f19b308a70, type: 2}
+    lod3: {fileID: -7078218154062830396, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6826464055792705066, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 322
+    lod3Triangles: 42
+    lod2Triangles: 251
+  - source: {fileID: 4300000, guid: 9c6fd7bf89f2668479f63c6c5cdbae63, type: 2}
+    lod3: {fileID: 6819107245245054839, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6498652422012615597, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 17
+    lod3Triangles: 7
+    lod2Triangles: 14
+  - source: {fileID: 4300000, guid: 1b51f1448e27ba94d81c8d95b8602d43, type: 2}
+    lod3: {fileID: 1929836720412956145, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8221045043673791494, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4352
+    lod3Triangles: 40
+    lod2Triangles: 838
+  - source: {fileID: 4300000, guid: 059ecc4ab7f1cd947b3556ab5f01f78f, type: 2}
+    lod3: {fileID: 843144974303899942, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4762327708976913097, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 14413
+    lod3Triangles: 10
+    lod2Triangles: 1519
+  - source: {fileID: 4300000, guid: 6526891a40d8d6d4eba295973d58bcd1, type: 2}
+    lod3: {fileID: -9103962939911737485, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5005836378400660752, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 20
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: f8f9c7d6987c4c5478621d623c739b1b, type: 2}
+    lod3: {fileID: 3825297895151944099, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1604045844552808172, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 530
+    lod3Triangles: 52
+    lod2Triangles: 202
+  - source: {fileID: 4300000, guid: 0cd10f199177252469605f83b423e6ff, type: 2}
+    lod3: {fileID: -5418822527972147811, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1940324261429345161, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 147
+    lod3Triangles: 13
+    lod2Triangles: 120
+  - source: {fileID: 4300000, guid: 23ea7f7394a91ce4589d30688612a123, type: 2}
+    lod3: {fileID: 1699398864667436178, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7740222947836870035, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1407
+    lod3Triangles: 40
+    lod2Triangles: 563
+  - source: {fileID: 4300000, guid: ee6229763a1d436429aeb5260ce0f33e, type: 2}
+    lod3: {fileID: -6586748209885532531, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4851043651258796833, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3270
+    lod3Triangles: 10
+    lod2Triangles: 874
+  - source: {fileID: 4300000, guid: 9cfe51f26d2b0334397720115c079277, type: 2}
+    lod3: {fileID: 3504043817604460942, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5973934591440564923, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 20
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: ad957bfbe8802cd41a5fa158f1e8f653, type: 2}
+    lod3: {fileID: -1964578145794166839, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2352802560050091167, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 127
+    lod3Triangles: 42
+    lod2Triangles: 118
+  - source: {fileID: 4300000, guid: 25cdc2f46bce3b44eb3bfa7b879ccad5, type: 2}
+    lod3: {fileID: -3119496731840578043, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4309392937692189200, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3
+    lod3Triangles: 19
+    lod2Triangles: 2
+  - source: {fileID: 4300000, guid: d1721ec174032cc4cb1ab5cd9109c9e0, type: 2}
+    lod3: {fileID: -35701052122303202, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4880558418970102704, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1601
+    lod3Triangles: 40
+    lod2Triangles: 738
+  - source: {fileID: 4300000, guid: 793d60b9b56ff524194b9d3922834dcd, type: 2}
+    lod3: {fileID: -7129199868483914553, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4233586941320913599, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2873
+    lod3Triangles: 10
+    lod2Triangles: 757
+  - source: {fileID: 4300000, guid: 34f5d243f5a25ea4da8633dbf9b17623, type: 2}
+    lod3: {fileID: 5848817080290448666, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7046214481728930010, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: e3f3c5d83ae4c524bb66d28a717753ed, type: 2}
+    lod3: {fileID: 7013773267406881582, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6040379551398394320, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 332
+    lod3Triangles: 41
+    lod2Triangles: 284
+  - source: {fileID: 4300000, guid: c851d8cadd9ea324693fcb3f6f02b255, type: 2}
+    lod3: {fileID: -3525399570958436166, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7577592246519787143, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 19
+    lod3Triangles: 6
+    lod2Triangles: 12
+  - source: {fileID: 4300000, guid: e3b67e5cb6654c641b40d80e23864d51, type: 2}
+    lod3: {fileID: -6633654083501019380, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5998266068544015743, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2417
+    lod3Triangles: 40
+    lod2Triangles: 718
+  - source: {fileID: 4300000, guid: b05fe8fe5d85b6f4684f04d5057ce8d8, type: 2}
+    lod3: {fileID: -3112916523644751240, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -151974031465620967, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 263
+    lod3Triangles: 10
+    lod2Triangles: 211
+  - source: {fileID: 4300000, guid: 50dcb27880cae354a86d58800dc187a0, type: 2}
+    lod3: {fileID: 6144307174341930329, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3776518391188614010, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 306
+    lod3Triangles: 36
+    lod2Triangles: 261
+  - source: {fileID: 4300000, guid: a5d3eed3787c8dc4db43615e743eb702, type: 2}
+    lod3: {fileID: 3847028109396030865, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2104839493806320868, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 335
+    lod3Triangles: 35
+    lod2Triangles: 286
+  - source: {fileID: 4300000, guid: cc6d445967714844595981a82451ac41, type: 2}
+    lod3: {fileID: -1341218183752289931, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5341250079628445524, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 310
+    lod3Triangles: 30
+    lod2Triangles: 265
+  - source: {fileID: 4300000, guid: 3b3f01ed4309e174895acb79b3d5576a, type: 2}
+    lod3: {fileID: 3427737648847603899, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6083858740366976286, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 293
+    lod3Triangles: 36
+    lod2Triangles: 255
+  - source: {fileID: 4300000, guid: 35a389bf435f45048b72b35a18137293, type: 2}
+    lod3: {fileID: -3540693340083890235, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -590569541160312024, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 313
+    lod3Triangles: 34
+    lod2Triangles: 275
+  - source: {fileID: 4300000, guid: 806fd932aa768a24db1ef4b58f9d9530, type: 2}
+    lod3: {fileID: 6552936730234886983, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1901419088628797001, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 253
+    lod3Triangles: 35
+    lod2Triangles: 223
+  - source: {fileID: 4300000, guid: fa31514a714449a4bb049b7bc26bf17c, type: 2}
+    lod3: {fileID: 878301810348218666, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4140877609923787241, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 12
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: 721e8464e18ab514d876a10631263050, type: 2}
+    lod3: {fileID: -7505754117442104577, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -137179956871679093, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 199
+    lod3Triangles: 10
+    lod2Triangles: 190
+  - source: {fileID: 4300000, guid: 231ec0cf4eac56841b956b28a13990f6, type: 2}
+    lod3: {fileID: -645072102957060661, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 2070248276771992752, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 127
+    lod3Triangles: 16
+    lod2Triangles: 108
+  - source: {fileID: 4300000, guid: 2cb9294077b86964f8f1d007f4717963, type: 2}
+    lod3: {fileID: -7231784075828237516, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7668872531571670184, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 7896
+    lod3Triangles: 40
+    lod2Triangles: 952
+  - source: {fileID: 4300000, guid: 9e0abc1b5c18a6a448f1607af0c1389d, type: 2}
+    lod3: {fileID: 1658253541737065697, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2832326512087239856, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 8205
+    lod3Triangles: 10
+    lod2Triangles: 879
+  - source: {fileID: 4300000, guid: b7e027734ef2dc3409658281c2fcb8b1, type: 2}
+    lod3: {fileID: -1317020966244339285, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 2955505270060600518, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: 9a1aa8d97690965479a8e02d7367d042, type: 2}
+    lod3: {fileID: 863664136899887220, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3339267420536411787, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3294
+    lod3Triangles: 54
+    lod2Triangles: 716
+  - source: {fileID: 4300000, guid: 8f8087f0b115b6c429aa1f6bdac2dc4f, type: 2}
+    lod3: {fileID: 281013120734690306, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -371333049343126580, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 119
+    lod3Triangles: 28
+    lod2Triangles: 86
+  - source: {fileID: 4300000, guid: a8bdd7f7fce62b74e91018cf0d4a141a, type: 2}
+    lod3: {fileID: 2493320247527020491, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6915018028227082333, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 7283
+    lod3Triangles: 40
+    lod2Triangles: 1495
+  - source: {fileID: 4300000, guid: 65225bdf97284864b86cc49cbb7895b1, type: 2}
+    lod3: {fileID: 1553087477487341242, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7123856657414504981, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 8621
+    lod3Triangles: 10
+    lod2Triangles: 1092
+  - source: {fileID: 4300000, guid: ff69a55157dbade4a8a71551778753b0, type: 2}
+    lod3: {fileID: 1725571839942884189, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1391242549882485500, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: a308b58099b342741b4ec4b1817a57c1, type: 2}
+    lod3: {fileID: -1720920081166196950, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7553614097014189874, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2677
+    lod3Triangles: 56
+    lod2Triangles: 621
+  - source: {fileID: 4300000, guid: 566358a8644a07f488887c2b5d45e72a, type: 2}
+    lod3: {fileID: -7541796173766097423, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 953641775575860201, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 259
+    lod3Triangles: 7
+    lod2Triangles: 201
+  - source: {fileID: 4300000, guid: c0ed98d8a00424e44a3f6e1eb57a08dd, type: 2}
+    lod3: {fileID: -7450008741189026420, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6392269261435571258, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 5724
+    lod3Triangles: 40
+    lod2Triangles: 885
+  - source: {fileID: 4300000, guid: b566bf81d8a95a64a9098989300155b0, type: 2}
+    lod3: {fileID: -8861720077907223661, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7653515600516378443, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 9083
+    lod3Triangles: 10
+    lod2Triangles: 846
+  - source: {fileID: 4300000, guid: a1c86158cfdec6c4cba2705e16701c46, type: 2}
+    lod3: {fileID: -2649670764117080731, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 2581939406304605661, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: 7eb9ccf5816e5dd49b23bd5657000912, type: 2}
+    lod3: {fileID: -3290486300093749990, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4220186271283913186, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3590
+    lod3Triangles: 48
+    lod2Triangles: 798
+  - source: {fileID: 4300000, guid: 6356afe77a94e5d4b9d7c81df19e84f0, type: 2}
+    lod3: {fileID: 6733110267350360370, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -54586651746194789, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 333
+    lod3Triangles: 30
+    lod2Triangles: 235
+  - source: {fileID: 4300000, guid: d99a926377628e94f9cade053837f6fe, type: 2}
+    lod3: {fileID: 6890282976445159973, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 418705045213462026, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2650
+    lod3Triangles: 40
+    lod2Triangles: 1020
+  - source: {fileID: 4300000, guid: 2fced1e952e3de24a8b1b05e28f33cae, type: 2}
+    lod3: {fileID: -4201587042824885282, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1743021984674974721, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1245
+    lod3Triangles: 10
+    lod2Triangles: 414
+  - source: {fileID: 4300000, guid: 1ac153a0c5676ea459a358493b778c45, type: 2}
+    lod3: {fileID: -5879990134372769849, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 2716143495114493457, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 20
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: e1c775c7090f4b441a5e63d01fc5b430, type: 2}
+    lod3: {fileID: 3967720969052515166, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6938857932616505347, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 921
+    lod3Triangles: 49
+    lod2Triangles: 389
+  - source: {fileID: 4300000, guid: 1bd54d9fae31e7c4ea91b0de85cc4e64, type: 2}
+    lod3: {fileID: -8090402997600473280, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2659978139135464004, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 118
+    lod3Triangles: 10
+    lod2Triangles: 89
+  - source: {fileID: 4300000, guid: 646730157ec8c2c489936f309e713130, type: 2}
+    lod3: {fileID: 4556212985076560265, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5686218880885510973, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3041
+    lod3Triangles: 40
+    lod2Triangles: 1483
+  - source: {fileID: 4300000, guid: d9f23c0862a1a474694069a3ee9da107, type: 2}
+    lod3: {fileID: 5507407797302018126, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2308177929919839720, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1527
+    lod3Triangles: 10
+    lod2Triangles: 531
+  - source: {fileID: 4300000, guid: daa4da90ea859004caf256d096e6ba10, type: 2}
+    lod3: {fileID: 5262988086678394654, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 8219361996764218123, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: 0dec497c98f1af04f9427e78440aee80, type: 2}
+    lod3: {fileID: 128881232570494947, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3746278267025300616, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 374
+    lod3Triangles: 47
+    lod2Triangles: 298
+  - source: {fileID: 4300000, guid: 4cda0d2fab624c74d9c71788d2c1addd, type: 2}
+    lod3: {fileID: 2113738839737521602, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -9086315091744764729, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 22
+    lod3Triangles: 13
+    lod2Triangles: 16
+  - source: {fileID: 4300000, guid: 1cceea94c01dac74da6010ea58d9afc2, type: 2}
+    lod3: {fileID: 4519660578036268212, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7978308076072555136, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2800
+    lod3Triangles: 40
+    lod2Triangles: 1211
+  - source: {fileID: 4300000, guid: b6db1cf445a3b2d4e9e586b2ba7af5be, type: 2}
+    lod3: {fileID: -5455882236893820382, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2861743643048966281, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1231
+    lod3Triangles: 10
+    lod2Triangles: 418
+  - source: {fileID: 4300000, guid: 14855c7375159f847ba69377ffd76ed1, type: 2}
+    lod3: {fileID: 869895274358823403, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3034346438584092683, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 20
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: 2cbedf35fb93fdd46bfed80e602a25a3, type: 2}
+    lod3: {fileID: -2221593208557854613, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4397537685801944514, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 840
+    lod3Triangles: 64
+    lod2Triangles: 345
+  - source: {fileID: 4300000, guid: 640be10318a03b742834e7e1ad381086, type: 2}
+    lod3: {fileID: 2357781956272508255, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -769262184735278406, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 93
+    lod3Triangles: 7
+    lod2Triangles: 74
+  - source: {fileID: 4300000, guid: cb5df28ed840fda429089efdb7ff38b6, type: 2}
+    lod3: {fileID: -4764027401613212901, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1374216279796020953, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2669
+    lod3Triangles: 40
+    lod2Triangles: 1016
+  - source: {fileID: 4300000, guid: ddbb960fd2141a04c9a9e7607ae6651e, type: 2}
+    lod3: {fileID: -5485686170027838508, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3096052130634468677, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1345
+    lod3Triangles: 10
+    lod2Triangles: 501
+  - source: {fileID: 4300000, guid: 60af0b6128ac8ac4ba76673dce019f08, type: 2}
+    lod3: {fileID: 3043533976693269389, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2545376643348255394, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: b7b1b4b0cd7ecb5458afbdf871bc98a6, type: 2}
+    lod3: {fileID: -8793294347195532608, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7883876664786182826, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 806
+    lod3Triangles: 52
+    lod2Triangles: 363
+  - source: {fileID: 4300000, guid: dbe95806aca683945ad24b9fcf658a1f, type: 2}
+    lod3: {fileID: -3576255914532154391, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 9023877722452394973, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 166
+    lod3Triangles: 10
+    lod2Triangles: 117
+  - source: {fileID: 4300000, guid: 9f796f6fba69d40439ad31fb9a8b974c, type: 2}
+    lod3: {fileID: -8829764364309237825, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4142740164142589988, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2119
+    lod3Triangles: 40
+    lod2Triangles: 628
+  - source: {fileID: 4300000, guid: 0ca4047d759c9c34eb3b63d0699448a5, type: 2}
+    lod3: {fileID: 7763780150345993866, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 8585952119255299093, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2591
+    lod3Triangles: 10
+    lod2Triangles: 531
+  - source: {fileID: 4300000, guid: d6cff0ab9ecb61141bea30ff62a874de, type: 2}
+    lod3: {fileID: -4064486316224690859, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8601746618921991328, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 125
+    lod3Triangles: 26
+    lod2Triangles: 92
+  - source: {fileID: 4300000, guid: 7287d8312816519408bbc42e770169d9, type: 2}
+    lod3: {fileID: -3289688967476704801, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -639892612768648811, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2752
+    lod3Triangles: 40
+    lod2Triangles: 511
+  - source: {fileID: 4300000, guid: 2dc15cc00f9574b4a9fef4686a6974c6, type: 2}
+    lod3: {fileID: -7904036719392364941, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 920127372306280534, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1636
+    lod3Triangles: 10
+    lod2Triangles: 255
+  - source: {fileID: 4300000, guid: d1af4658853afce4cab40822fa76026a, type: 2}
+    lod3: {fileID: -8547490644633171563, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5010652476196846603, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 20
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: dde27e4814a2b594a831b94c98a0e29a, type: 2}
+    lod3: {fileID: 2272843603057611995, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 4516289664307008105, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 328
+    lod3Triangles: 46
+    lod2Triangles: 310
+  - source: {fileID: 4300000, guid: 3a48355eb51b1824a9d47aa7c2de4771, type: 2}
+    lod3: {fileID: 6931183810396135675, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -3095540401607106368, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 63
+    lod3Triangles: 16
+    lod2Triangles: 52
+  - source: {fileID: 4300000, guid: 5ea85172e9b84d44386e1588329a0255, type: 2}
+    lod3: {fileID: 5693505496284090322, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8823417063849579887, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 5531
+    lod3Triangles: 40
+    lod2Triangles: 1939
+  - source: {fileID: 4300000, guid: 8c8c084600c14cc4fa497d5d3d285519, type: 2}
+    lod3: {fileID: 7099109221104806461, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1028279646503874385, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2143
+    lod3Triangles: 10
+    lod2Triangles: 505
+  - source: {fileID: 4300000, guid: 2d05277181bebf74690c35840cd36120, type: 2}
+    lod3: {fileID: 8131692345744940182, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7396115300270290439, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3466
+    lod3Triangles: 40
+    lod2Triangles: 1348
+  - source: {fileID: 4300000, guid: 27ee911aa1b9f51438bb6d36fd5a0965, type: 2}
+    lod3: {fileID: 7515086257793566666, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1906656910380019888, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 242
+    lod3Triangles: 10
+    lod2Triangles: 193
+  - source: {fileID: 4300000, guid: 7decf2d64ddbe704899d856199f39759, type: 2}
+    lod3: {fileID: 172227966286465187, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1509638368932220, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 323
+    lod3Triangles: 31
+    lod2Triangles: 263
+  - source: {fileID: 4300000, guid: 4e6ec2da5b0410f4eb1d6eff7f3f8f52, type: 2}
+    lod3: {fileID: -6769775105380800237, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -7525561965616808098, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 271
+    lod3Triangles: 40
+    lod2Triangles: 213
+  - source: {fileID: 4300000, guid: 8d8ca77413e9d0e4bb40d3c2ce3da85f, type: 2}
+    lod3: {fileID: 4239867881029786128, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8779872296870400612, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 272
+    lod3Triangles: 31
+    lod2Triangles: 226
+  - source: {fileID: 4300000, guid: db931b0cdf249e74ca8285305501afd3, type: 2}
+    lod3: {fileID: -495806724641675382, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3079771756325967304, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 260
+    lod3Triangles: 40
+    lod2Triangles: 207
+  - source: {fileID: 4300000, guid: 6dd6a5b9440449f4eaf5a5843515c090, type: 2}
+    lod3: {fileID: 529541226073417239, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2602781021030059017, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 4525
+    lod3Triangles: 40
+    lod2Triangles: 1558
+  - source: {fileID: 4300000, guid: 6f4094a729f6da740947b139b16f08af, type: 2}
+    lod3: {fileID: 6849188550631749062, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2854833623713166260, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3237
+    lod3Triangles: 10
+    lod2Triangles: 767
+  - source: {fileID: 4300000, guid: 6b55937903adc214d807993fd682f527, type: 2}
+    lod3: {fileID: -1265617703769649118, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 352904913956488111, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 970
+    lod3Triangles: 36
+    lod2Triangles: 330
+  - source: {fileID: 4300000, guid: b161334256a044f49ab49e113980c890, type: 2}
+    lod3: {fileID: 1057725727076063023, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6444520656544040599, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2804
+    lod3Triangles: 10
+    lod2Triangles: 560
+  - source: {fileID: 4300000, guid: 6e7ce33e41fed3c48b42262ee31a24bf, type: 2}
+    lod3: {fileID: 3936382018914753846, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4154722013501381577, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2
+    lod3Triangles: 32
+    lod2Triangles: 2
+  - source: {fileID: 4300000, guid: f197ff55c6db2374892e7ba9ee737e9b, type: 2}
+    lod3: {fileID: -3841348594357544906, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6483647312803036580, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 983
+    lod3Triangles: 49
+    lod2Triangles: 310
+  - source: {fileID: 4300000, guid: f3b16f15e23c7ec479364a8d5c14ccb8, type: 2}
+    lod3: {fileID: 2358866748720461066, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7158437348008998027, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 77
+    lod3Triangles: 20
+    lod2Triangles: 62
+  - source: {fileID: 4300000, guid: 60442405156cfb24385db5afe88a0fd0, type: 2}
+    lod3: {fileID: -2354546544722470477, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 3395333184738831431, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 919
+    lod3Triangles: 40
+    lod2Triangles: 297
+  - source: {fileID: 4300000, guid: 68a76563afa62c641bb821a72a6a089e, type: 2}
+    lod3: {fileID: 5313595354602160684, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2017737663957158906, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 3171
+    lod3Triangles: 10
+    lod2Triangles: 737
+  - source: {fileID: 4300000, guid: c6b868ecc64d8524f80111f74d363867, type: 2}
+    lod3: {fileID: -8797759858858002923, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1168180796288920870, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2
+    lod3Triangles: 24
+    lod2Triangles: 2
+  - source: {fileID: 4300000, guid: 7d8e0d61c8b62ab4ea3b16deaee2a255, type: 2}
+    lod3: {fileID: 7621485526140294195, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -4358611143304895806, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 643
+    lod3Triangles: 32
+    lod2Triangles: 253
+  - source: {fileID: 4300000, guid: d1321b1bedfa32b42a236c6f7e79a552, type: 2}
+    lod3: {fileID: -8108745408627141410, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -1537212102092092636, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 52
+    lod3Triangles: 16
+    lod2Triangles: 41
+  - source: {fileID: 4300000, guid: b04918f26e4cc4c43b92e3bd65de177e, type: 2}
+    lod3: {fileID: 4172513112321676797, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 5445401676860723756, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1772
+    lod3Triangles: 40
+    lod2Triangles: 568
+  - source: {fileID: 4300000, guid: bd362a57f2afa7f4fbb597ac2a98d7be, type: 2}
+    lod3: {fileID: -8111604471278703524, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -5566742566309769114, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2571
+    lod3Triangles: 10
+    lod2Triangles: 686
+  - source: {fileID: 4300000, guid: a0f034c7c45e56b4d85489ee788c6a50, type: 2}
+    lod3: {fileID: 3851645797783311119, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -8145411412252952590, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 24
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: c644939e2750bc346af652501ed71059, type: 2}
+    lod3: {fileID: -8245677770330405322, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -6237054825560345436, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 507
+    lod3Triangles: 46
+    lod2Triangles: 237
+  - source: {fileID: 4300000, guid: 6ea55d57eac55a2459cb2174fd2a627d, type: 2}
+    lod3: {fileID: 2725879222872952285, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6514801350251813363, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 46
+    lod3Triangles: 10
+    lod2Triangles: 32
+  - source: {fileID: 4300000, guid: afdded37862b29b408e32c5244d4bb5f, type: 2}
+    lod3: {fileID: 4370860686518787544, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -2996597754496217325, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 1744
+    lod3Triangles: 40
+    lod2Triangles: 593
+  - source: {fileID: 4300000, guid: 86e07da98366d7e4a8b0a065f3492a87, type: 2}
+    lod3: {fileID: -8506605803391048841, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: -536583738689941601, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 2400
+    lod3Triangles: 10
+    lod2Triangles: 748
+  - source: {fileID: 4300000, guid: 9374066d593e528488c7b58af8c85ef6, type: 2}
+    lod3: {fileID: 2155925448273204147, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 1958451353692084809, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 40
+    lod3Triangles: 20
+    lod2Triangles: 40
+  - source: {fileID: 4300000, guid: a0f2ab27ffe95004fb3c89267dc8ff1f, type: 2}
+    lod3: {fileID: -6091350706413034972, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 7555394405254624666, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 500
+    lod3Triangles: 46
+    lod2Triangles: 219
+  - source: {fileID: 4300000, guid: ae53a98b6754ad248b381c7045e2e356, type: 2}
+    lod3: {fileID: 3748422701568348951, guid: 5e96fdd9869e50943b9e541c69d23989, type: 2}
+    lod2: {fileID: 6143770633291874029, guid: ae7c28740ba1173468c9f024c767daf8, type: 2}
+    sourceTriangles: 64
+    lod3Triangles: 28
+    lod2Triangles: 43
