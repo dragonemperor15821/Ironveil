@@ -203,7 +203,7 @@ public sealed class TroopQueueAdapter : IProductionAdapter
                 return check;
         }
 
-        if (!TroopGroups.GroupLimit.HasValue || TroopGroups.AvailableFor(def) <= 0)
+        if (!TroopGroups.GroupLimit.HasValue || TroopGroups.AvailableFor(def, controller) <= 0)
         {
             check.reason = ProductionPauseReason.GroupCapacity;
             check.reasonText = TroopGroups.GroupLimit.HasValue

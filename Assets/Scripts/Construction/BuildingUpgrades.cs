@@ -71,6 +71,13 @@ public static class BuildingUpgrades
         return levels != null ? levels.StoredLevel(type) : BuildingUpgradeRules.StartingLevel;
     }
 
+    /// <summary>Gold spent on completed single-level upgrades of <paramref name="type"/> on this base (reduces its MAX price).</summary>
+    public static long GoldPaidForUpgrades(BaseController controller, BuildingType type)
+    {
+        BaseBuildingLevels levels = controller != null ? controller.GetComponent<BaseBuildingLevels>() : null;
+        return levels != null ? levels.GoldPaidForUpgrades(type) : 0;
+    }
+
     public static bool IsUpgrading(BaseController controller)
     {
         BaseBuildingLevels levels = controller != null ? controller.GetComponent<BaseBuildingLevels>() : null;
@@ -242,6 +249,7 @@ public static class BuildingUpgrades
             spent.Clear(); // committed
             placed.Commit();
             levels.SetStoredLevel(type, quote.nextLevel);
+            levels.RecordPaidUpgrade(type, quote.cost.gold); // reduces the MAX price (Military Central, Power Plant)
             BuildingStatGrants.Apply(controller, type, quote.currentLevel, quote.nextLevel, resources); // Economy / Military, once
             levels.NotifyChanged(type); // still marked upgrading: listeners cannot buy again re-entrantly
             return BuildingUpgradeResult.Upgraded;
@@ -449,7 +457,7 @@ public static class BuildingUpgrades
     /// Read-only MAX quote: the same base checks as <see cref="Evaluate(BaseController, BuildingType, BuildingDefinition, ResourceManager)"/>
     /// (base, upgradable type, foundation, upgrade running, ownership, fallen base, Factory standing, below the maximum),
     /// then the maximum level's model, the resource system, and the complete MAX price
-    /// (BuildingUpgradeRules.TryGetMaxUpgradeCost). There is deliberately NO storage check and no material cost:
+    /// (BuildingUpgradeRules.TryGetMaxUpgradeCost, less the Gold already paid for single upgrades on this base). There is deliberately NO storage check and no material cost:
     /// MAX is a premium shortcut. Short of Gold only: InsufficientGold; of Economy only: InsufficientEconomy;
     /// of both: InsufficientResources.
     /// </summary>
@@ -481,12 +489,12 @@ public static class BuildingUpgrades
             case BuildingUpgradeResult.AtMaximumLevel:
                 if (quote.status == BuildingUpgradeResult.AtMaximumLevel) quote.nextLevel = 0;
                 else if (quote.currentLevel < quote.maxLevel) quote.nextLevel = quote.maxLevel;
-                BuildingUpgradeRules.TryGetMaxUpgradeCost(type, quote.currentLevel, out quote.cost);
+                BuildingUpgradeRules.TryGetMaxUpgradeCost(type, quote.currentLevel, GoldPaidForUpgrades(controller, type), out quote.cost);
                 return quote;
         }
 
         quote.nextLevel = quote.maxLevel;
-        BuildingUpgradeRules.TryGetMaxUpgradeCost(type, quote.currentLevel, out quote.cost);
+        BuildingUpgradeRules.TryGetMaxUpgradeCost(type, quote.currentLevel, GoldPaidForUpgrades(controller, type), out quote.cost);
         if (definition == null || definition.Type != type || !definition.HasLevel(quote.maxLevel))
         {
             quote.status = BuildingUpgradeResult.ModelMissing;
@@ -582,7 +590,7 @@ public static class BuildingUpgrades
             goldSpent = 0; // committed
             pending?.Commit();
             levels.SetStoredLevel(type, quote.maxLevel);
-            BuildingStatGrants.Apply(controller, type, quote.currentLevel, quote.maxLevel, resources); // Economy / Military, once
+            BuildingStatGrants.ApplyMax(controller, type, quote.currentLevel, resources); // Economy / Military, once
             levels.NotifyChanged(type); // still marked upgrading: listeners cannot buy again re-entrantly
             return BuildingUpgradeResult.Upgraded;
         }

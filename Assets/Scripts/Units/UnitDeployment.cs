@@ -169,12 +169,11 @@ public static class UnitDeployment
     // ------------------------------------------------------------------ deployment
 
     /// <summary>
-    /// Centre of the members of the group a new <paramref name="definition"/> troop will join that still stand in
+    /// Centre of the members of <paramref name="g"/> (the group a new troop will join) that still stand in
     /// <paramref name="controller"/>'s formation, or null (a new group, or its members have left the base).
     /// </summary>
-    public static Vector3? GroupMatesCentre(BaseController controller, UnitDefinition definition)
+    public static Vector3? GroupMatesCentre(BaseController controller, TroopGroups.Group g)
     {
-        TroopGroups.Group g = TroopGroups.PeekGroupFor(definition);
         if (g == null) return null;
         Vector3 sum = Vector3.zero;
         int n = 0;
@@ -200,7 +199,11 @@ public static class UnitDeployment
     /// GateBusy when the previous unit still stands on the threshold; NoFormationSlot when no safe slot can be found
     /// right now - nothing is spawned (no fallback position) and the caller retries later.
     /// </summary>
-    public static Outcome TryDeploy(BaseController controller, UnitDefinition definition, out GroundUnit unit)
+    public static Outcome TryDeploy(BaseController controller, UnitDefinition definition, out GroundUnit unit) =>
+        TryDeploy(controller, definition, TroopGroups.PeekGroupFor(definition, controller), out unit);
+
+    /// <summary>As above; <paramref name="joins"/>: the group the troop will join (it parks beside its mates), null for a new one.</summary>
+    public static Outcome TryDeploy(BaseController controller, UnitDefinition definition, TroopGroups.Group joins, out GroundUnit unit)
     {
         unit = null;
         if (definition == null || definition.prefab == null || definition.prefab.GetComponent<GroundUnit>() == null) return Outcome.NoDefinition;
@@ -209,7 +212,7 @@ public static class UnitDeployment
 
         BaseFormation formation = BaseFormation.For(controller, true);
         // Group assembly: beside the group-mates already standing in this base's formation (the group it will join).
-        if (!formation.TryReserve(definition, formationPath, out int slotIndex, GroupMatesCentre(controller, definition)))
+        if (!formation.TryReserve(definition, formationPath, out int slotIndex, GroupMatesCentre(controller, joins)))
             return Outcome.NoFormationSlot;
 
         GameObject go = Object.Instantiate(definition.prefab, route.spawn, Quaternion.Euler(0f, route.yaw, 0f), UnitsRoot());

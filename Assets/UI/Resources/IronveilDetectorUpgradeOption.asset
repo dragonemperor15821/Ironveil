@@ -23,4 +23,4 @@ MonoBehaviour:
   column: 5
   cellPadding: 0.08
   clickGuardSeconds: 0.35
-  description: 'Detector: a wall-mounted radar installation with a rotating dish. Two installations stand on the base wall, one on each side of the entrance.'
+  description: 'Detector: a wall-mounted radar installation with a rotating dish. Two installations stand on the base wall, one on each side of the entrance. Adds 10 to this base''s sight range.'

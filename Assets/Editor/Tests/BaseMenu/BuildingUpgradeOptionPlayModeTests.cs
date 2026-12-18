@@ -327,6 +327,32 @@ namespace Ironveil.BaseMenu.Tests
             Assert.AreEqual("POWER PLANT MAXED OUT", maxPower.Info.Title.text);
             maxPower.Cell.SetHovered(false);
 
+            // Boxes 4 + 7 on the Home Base (2026-12-18): two single upgrades (10 Gold), then MAX shows and charges 40, once.
+            OpenOn(home);
+            yield return Frames(2);
+            BaseMenuBuildingUpgradeOption singleMilitary = Object.FindObjectsByType<BaseMenuBuildingUpgradeOption>(FindObjectsInactive.Include)
+                .Single(x => x.BuildingType == BuildingType.MilitaryCentral && !x.IsMax);
+            long goldHome = Bal(ResourceType.Gold);
+            for (int i = 0; i < 2; i++)
+            {
+                yield return WaitRealtime(singleMilitary.Config.clickGuardSeconds + 0.05f);
+                yield return Frames(2);
+                singleMilitary.Cell.Click();
+                Assert.AreEqual(BuildingUpgradeResult.Upgraded, singleMilitary.LastClickResult, singleMilitary.LastFeedback);
+            }
+
+            yield return Frames(2);
+            maxMilitary.Cell.SetHovered(true);
+            yield return Frames(1);
+            Assert.AreEqual("40 Gold", Row(maxMilitary, "Cost"));
+            maxMilitary.Cell.Click();
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, maxMilitary.LastClickResult, maxMilitary.LastFeedback);
+            maxMilitary.Cell.Click();
+            Assert.AreNotEqual(BuildingUpgradeResult.Upgraded, maxMilitary.LastClickResult, "double click refused");
+            Assert.AreEqual(goldHome - 50, Bal(ResourceType.Gold), "10 + 40 Gold");
+            Assert.AreEqual(10, BuildingUpgrades.CurrentLevel(home, BuildingType.MilitaryCentral));
+            maxMilitary.Cell.SetHovered(false);
+
             // Boxes 1 and 2 unaffected.
             Assert.AreSame(_view.GetSlot(0, 0), box1.Cell);
             Assert.AreSame(_view.GetSlot(0, 1), box2.Cell);

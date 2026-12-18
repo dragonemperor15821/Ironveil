@@ -35,6 +35,15 @@ public static class GroupReform
         Reformed = 0;
     }
 
+    /// <summary>
+    /// A troop that never reached <paramref name="g"/> moved to another group at its base (TroopGroups.SettleArrival): not a
+    /// loss, so the group is not re-formed for it.
+    /// </summary>
+    internal static void MemberTransferred(TroopGroups.Group g)
+    {
+        if (lastCount.TryGetValue(g, out int n) && n > g.Count) lastCount[g] = n - 1;
+    }
+
     public static void Tick(float deltaSeconds)
     {
         if (!(deltaSeconds >= 0f)) return;

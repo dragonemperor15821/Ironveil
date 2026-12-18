@@ -1163,7 +1163,7 @@ public sealed class BaseMenuProductionQueueWindow
             {
                 if (o.remaining <= 0) continue;
                 pendingSeconds += OrderSeconds(o, nextFlak);
-                bool waiting = o.type == ProductionType.Troop && capacityWait && TroopGroups.GroupLimit.HasValue && TroopGroups.AvailableFor(o.unit) <= 0;
+                bool waiting = o.type == ProductionType.Troop && capacityWait && TroopGroups.GroupLimit.HasValue && TroopGroups.AvailableFor(o.unit, shownBase) <= 0;
                 if (listed < rowLimit)
                 {
                     rowTexts[listed].text = QueueRowLine(listed, o, nextFlak, waiting);

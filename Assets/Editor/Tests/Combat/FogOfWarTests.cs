@@ -118,6 +118,96 @@ namespace Ironveil.Combat.Tests
             Assert.IsFalse(FogOfWar.IsVisible(new Vector3(46f, 0f, 0f)));
         }
 
+        // ------------------------------------------------------------------ Detector (radar): +10 on its own base (2026-12-18)
+
+        private void BuildDetector(BaseController b)
+        {
+            Grant(ResourceType.Gold, 1000);
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgrade(b, BuildingType.Detector));
+        }
+
+        private static void AssertLit(BaseController b, float radius, string message)
+        {
+            FogOfWar.Recompute();
+            Assert.AreEqual(radius, Circle(b).radius, 1e-4f, message);
+            Vector3 p = b.transform.position;
+            foreach (Vector3 d in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back })
+            {
+                Assert.Greater(FogOfWar.SampleVisibility(p + d * (radius - 2f)), 0.99f, message + ": lit inside the radius");
+                Assert.AreEqual(0f, FogOfWar.SampleVisibility(p + d * (radius + 2.5f)), message + ": dark beyond it");
+            }
+        }
+
+        [Test]
+        public void Detector_Adds10_ToEverySightTowerLevel_OnEveryBaseType(
+            [Values("Tank", "Air", "Heli", "Naval", "Rail", "Air Naval", "Air Rail", "Heli Naval", "Heli Rail")] string type)
+        {
+            BaseController b = NewBase(type, 0f, Vector3.zero);
+            FogOfWar.InvalidateBases();
+            AssertLit(b, 12f, "no Detector");
+            BuildDetector(b);
+            AssertLit(b, 22f, "Detector");
+            Assert.AreEqual(VisionSourceKind.Base, Circle(b).kind);
+            SightLevel(b, 1);
+            AssertLit(b, 40f, "Detector + Sight Tower L1");
+            SightLevel(b, 2);
+            AssertLit(b, 55f, "Detector + Sight Tower L2");
+            Assert.AreEqual(BuildingUpgradeResult.AtMaximumLevel, BuildingUpgrades.TryUpgrade(b, BuildingType.Detector), "single level");
+            AssertLit(b, 55f, "never added twice");
+        }
+
+        [Test]
+        public void Detector_OnlyItsOwnBase_LostWithTheBuilding()
+        {
+            BaseController a = NewBase("Tank", 0f, new Vector3(-100f, 0f, 0f)), b = NewBase("Tank", 0f, new Vector3(100f, 0f, 0f));
+            SightLevel(b, 1);
+            BuildDetector(a);
+            FogOfWar.InvalidateBases();
+            AssertLit(a, 22f, "its own base");
+            AssertLit(b, 30f, "the other base is unchanged");
+            BuildDetector(b);
+            AssertLit(b, 40f, "its own Detector");
+
+            foreach (BuildingSlot slot in BuildingUpgrades.FindSlots(a, BuildingType.Detector)) BuildingPlacement.Remove(slot);
+            AssertLit(a, 12f, "Detector destroyed");
+            AssertLit(b, 40f, "the other base keeps its bonus");
+            BuildDetector(a);
+            AssertLit(a, 22f, "rebuilt");
+        }
+
+        [Test]
+        public void Detector_OwnershipChange_VisionLostAndRegained()
+        {
+            BaseController b = NewBase("Tank", 0f, Vector3.zero);
+            BuildDetector(b);
+            FogOfWar.InvalidateBases();
+            AssertLit(b, 22f, "owned");
+            b.SetOwner(BaseController.NeutralOwnerId);
+            FogOfWar.Recompute();
+            Assert.IsFalse(FogOfWar.Circles.Any(c => c.owner == b), "a base the player lost gives no vision");
+            Assert.AreEqual(0f, FogOfWar.SampleVisibility(new Vector3(15f, 0f, 0f)));
+            b.SetOwner(BaseController.PlayerOwnerId);
+            FogOfWar.InvalidateBases();
+            AssertLit(b, 22f, "recaptured with its Detector standing");
+        }
+
+        [Test]
+        public void Detector_Vision_RevealsEnemyBase_ButNeverThroughAJammer()
+        {
+            BaseController own = NewBase("Tank", 0f, Vector3.zero);
+            BaseController enemy = EnemyBase(new Vector3(20f, 0f, 0f));
+            EnemyBaseConcealment c = EnemyBaseConcealment.For(enemy);
+            FogOfWar.InvalidateBases();
+            FogOfWar.Recompute();
+            Assert.IsTrue(c.IsConcealed, "outside 12");
+            BuildDetector(own);
+            FogOfWar.Recompute();
+            Assert.IsTrue(c.IsVisibleToPlayer, "inside 22");
+            c.SetJammed(this, true);
+            FogOfWar.Recompute();
+            Assert.IsTrue(c.IsConcealed, "a Jammer still hides it");
+        }
+
         [Test]
         public void Troops_UseTheirOwnSightRange_AndSourcesCombine()
         {

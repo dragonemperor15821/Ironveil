@@ -76,7 +76,7 @@ public sealed class BaseUnitProduction : MonoBehaviour
     {
         Idle = 0,
         Producing = 1,
-        /// <summary>Paused: troops + orders in production fill the player's group capacity.</summary>
+        /// <summary>Paused: no local group has room and the Group Limit allows no new one (also a finished unit whose group left).</summary>
         WaitingForCapacity = 2,
         /// <summary>A finished unit waits for the previous one to clear the gate.</summary>
         WaitingForGate = 3,
@@ -228,7 +228,7 @@ public sealed class BaseUnitProduction : MonoBehaviour
             Order head = queue[0];
             if (!head.CapacityReserved)
             {
-                if (!TroopGroups.TryReserve(head, head.Definition)) { State = ProductionState.WaitingForCapacity; break; }
+                if (!TroopGroups.TryReserve(head, head.Definition, Controller)) { State = ProductionState.WaitingForCapacity; break; }
                 head.CapacityReserved = true;
             }
 
@@ -249,7 +249,11 @@ public sealed class BaseUnitProduction : MonoBehaviour
                 if (formationRetryIn > 0.0) break; // nothing was freed and the retry interval has not passed
             }
 
-            UnitDeployment.Outcome outcome = TryComplete(head);
+            // The group it was to join may have left the base meanwhile (TroopGroups assembly radius): without a local place
+            // or a free group the finished troop waits inside; it never follows a distant group.
+            if (!TroopGroups.CanAdmit(head, out TroopGroups.Group joins)) { State = ProductionState.WaitingForCapacity; break; }
+
+            UnitDeployment.Outcome outcome = TryComplete(head, joins);
             if (outcome == UnitDeployment.Outcome.GateBusy) { State = ProductionState.WaitingForGate; break; }
             if (outcome == UnitDeployment.Outcome.NoFormationSlot)
             {
@@ -280,10 +284,10 @@ public sealed class BaseUnitProduction : MonoBehaviour
         return completed;
     }
 
-    private UnitDeployment.Outcome TryComplete(Order order)
+    private UnitDeployment.Outcome TryComplete(Order order, TroopGroups.Group joins)
     {
         BaseController controller = Controller;
-        UnitDeployment.Outcome outcome = UnitDeployment.TryDeploy(controller, order.Definition, out GroundUnit unit);
+        UnitDeployment.Outcome outcome = UnitDeployment.TryDeploy(controller, order.Definition, joins, out GroundUnit unit);
         if (outcome == UnitDeployment.Outcome.GateBusy || outcome == UnitDeployment.Outcome.NoFormationSlot) return outcome;
 
         RemoveHead(order);
@@ -417,7 +421,7 @@ public sealed class BaseUnitProduction : MonoBehaviour
         if (queue.Count == 0) return false;
         Order head = queue[0];
         if (head.CapacityReserved) return true;
-        if (!TroopGroups.TryReserve(head, head.Definition)) { State = ProductionState.WaitingForCapacity; return false; }
+        if (!TroopGroups.TryReserve(head, head.Definition, Controller)) { State = ProductionState.WaitingForCapacity; return false; }
         head.CapacityReserved = true;
         State = ProductionState.Producing;
         return true;

@@ -348,7 +348,7 @@ public sealed class GroundUnit : MonoBehaviour
     {
         if (State != UnitState.Deploying) return;
         SetState(UnitState.Ready);
-        GroupFormation.JoinAnchoredGroup(this); // a group already sent elsewhere: drive out to its formation
+        TroopGroups.SettleArrival(this); // a local group standing in the field: drive out to it; a distant one is never followed
     }
 
     private void OnDied(UnitHealth h, GroundUnit killer)

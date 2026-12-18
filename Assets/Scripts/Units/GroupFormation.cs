@@ -372,7 +372,7 @@ public static class GroupFormation
 
     /// <summary>
     /// A troop that joined a group already sent somewhere drives to its place in that group's formation (called when it
-    /// has finished leaving its base). No effect for a group that was never ordered.
+    /// has finished leaving its base, TroopGroups.SettleArrival, which checks the assembly radius). No effect for a group that was never ordered.
     /// </summary>
     public static bool JoinAnchoredGroup(GroundUnit unit)
     {

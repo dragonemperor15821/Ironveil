@@ -43,6 +43,12 @@ public sealed class UnitDeploymentSettings : ScriptableObject
              "vehicle's size plus this. 0.045 keeps the original 98 positions for the Panzerkampfwagen 35(t).")]
     [Min(0f)] public float vehicleClearance = 0.045f;
 
+    [Header("Group assembly (world units)")]
+    [Tooltip("A produced troop joins an incomplete group only within this distance of its producing base (flat, from the " +
+             "base centre); otherwise it stays at its base and forms a new group. 15 covers the whole original assembly " +
+             "area (12.9) and stays below the typical distance to the next base. Not multiplied by the base scale.")]
+    [Min(0f)] public float groupAssemblyRadius = 15f;
+
     [Header("Dynamic overflow (no slot limit)")]
     [Tooltip("New formation slots validated per deployment attempt (spreads the work over frames; NOT a capacity limit).")]
     [Min(1)] public int maxSlotChecksPerAttempt = 128;

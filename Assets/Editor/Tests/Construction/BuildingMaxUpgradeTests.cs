@@ -149,7 +149,7 @@ namespace Ironveil.Construction.Tests
         // ------------------------------------------------------------ 2. Military Central / Power Plant
 
         [Test]
-        public void GoldMax_FromEveryLevel_ToL10_Exactly50Gold([Values(BuildingType.MilitaryCentral, BuildingType.PowerPlant)] BuildingType type)
+        public void GoldMax_FromEveryUnpaidLevel_ToL10_Exactly50Gold([Values(BuildingType.MilitaryCentral, BuildingType.PowerPlant)] BuildingType type)
         {
             for (int start = 1; start <= 9; start++)
             {
@@ -174,6 +174,174 @@ namespace Ironveil.Construction.Tests
                 Assert.AreEqual(BuildingUpgradeResult.AtMaximumLevel, BuildingUpgrades.TryUpgradeToMax(b, type));
                 Assert.AreEqual(gold, Bal(G));
             }
+        }
+
+        // ------------------------------------------------------------ 2b. single upgrades already paid reduce MAX (2026-12-18)
+
+        private void BuySingles(BaseController b, BuildingType type, int n)
+        {
+            for (int i = 0; i < n; i++) Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgrade(b, type), $"{type} single upgrade {i + 1}");
+        }
+
+        [Test]
+        public void GoldMax_PaidSingleUpgrades_ReduceThePrice_ChargedExactlyOnce(
+            [Values(BuildingType.MilitaryCentral, BuildingType.PowerPlant)] BuildingType type, [NUnit.Framework.Range(0, 8)] int singles)
+        {
+            BaseController b = NewBase("BASE_TANK_001");
+            long startGold = Bal(G), startEconomy = Bal(E);
+            BuySingles(b, type, singles);
+            Assert.AreEqual(startGold - 5 * singles, Bal(G));
+            Assert.AreEqual(5 * singles, BuildingUpgrades.GoldPaidForUpgrades(b, type));
+
+            long expected = 50 - 5 * singles;
+            BuildingUpgradeQuote q = BuildingUpgrades.EvaluateMax(b, type);
+            Assert.AreEqual(BuildingUpgradeResult.Available, q.status);
+            Assert.AreEqual(expected, q.cost.gold);
+            Assert.AreEqual(1 + singles, q.currentLevel);
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgradeToMax(b, type, q.currentLevel));
+            Assert.AreEqual(startGold - 50, Bal(G), "singles + MAX = 50 Gold in total");
+            Assert.AreEqual(10, BuildingUpgrades.CurrentLevel(b, type));
+            Assert.AreEqual(startEconomy + (type == BuildingType.PowerPlant ? BuildingStatGrants.AmountFor(type, 1, 10) : 0), Bal(E), "level rewards unchanged, granted once");
+
+            Assert.AreEqual(BuildingUpgradeResult.LevelChanged, BuildingUpgrades.TryUpgradeToMax(b, type, q.currentLevel), "repeated click");
+            Assert.AreEqual(BuildingUpgradeResult.AtMaximumLevel, BuildingUpgrades.TryUpgradeToMax(b, type));
+            Assert.AreEqual(startGold - 50, Bal(G), "nothing deducted twice");
+        }
+
+        [TestCase(BuildingType.MilitaryCentral, BuildingType.PowerPlant)]
+        [TestCase(BuildingType.PowerPlant, BuildingType.MilitaryCentral)]
+        public void GoldMax_Reduction_IsPerBuildingAndPerBase(BuildingType bought, BuildingType other)
+        {
+            BaseController a = NewBase("A"), b = NewBase("B");
+            BuySingles(a, bought, 2);
+            BuySingles(a, Command, 1);
+            Assert.AreEqual(40, BuildingUpgrades.EvaluateMax(a, bought).cost.gold);
+            Assert.AreEqual(50, BuildingUpgrades.EvaluateMax(a, other).cost.gold, "the other building paid nothing");
+            Assert.AreEqual(50, BuildingUpgrades.EvaluateMax(b, bought).cost.gold, "another base paid nothing");
+            Assert.AreEqual(15, BuildingUpgrades.EvaluateMax(a, Factory).cost.gold, "MAX Factory unchanged");
+            Assert.AreEqual(100, BuildingUpgrades.EvaluateMax(a, Factory).cost.economy);
+        }
+
+        [TestCase(BuildingType.MilitaryCentral)]
+        [TestCase(BuildingType.PowerPlant)]
+        public void GoldMax_FailedOrRefusedSingleUpgrades_EarnNothing(BuildingType type)
+        {
+            BaseController b = NewBase("BASE_TANK_001");
+            BuySingles(b, type, 1);
+            BuildingUpgrades.ReplacementFaultForTests = true;
+            Assert.AreEqual(BuildingUpgradeResult.ReplacementFailed, BuildingUpgrades.TryUpgrade(b, type), "rolled back and refunded");
+            Assert.AreEqual(BuildingUpgradeResult.LevelChanged, BuildingUpgrades.TryUpgrade(b, type, 1), "stale click");
+            SpendTo(G, 4);
+            Assert.AreEqual(BuildingUpgradeResult.InsufficientGold, BuildingUpgrades.TryUpgrade(b, type));
+            Assert.AreEqual(5, BuildingUpgrades.GoldPaidForUpgrades(b, type), "only the completed one counts");
+            Assert.AreEqual(45, BuildingUpgrades.EvaluateMax(b, type).cost.gold);
+        }
+
+        [TestCase(BuildingType.MilitaryCentral)]
+        [TestCase(BuildingType.PowerPlant)]
+        public void GoldMax_ReducedPrice_InsufficientGold_AndFailedMax_KeepPriceAndGold(BuildingType type)
+        {
+            BaseController b = NewBase("BASE_TANK_001");
+            BuySingles(b, type, 2);
+            SpendTo(G, 39);
+            BuildingUpgradeQuote q = BuildingUpgrades.EvaluateMax(b, type);
+            Assert.AreEqual(BuildingUpgradeResult.InsufficientGold, q.status);
+            Assert.AreEqual(1, q.missing.Single(m => m.Key == G).Value, "1 of 40 short");
+            Assert.AreEqual(BuildingUpgradeResult.InsufficientGold, BuildingUpgrades.TryUpgradeToMax(b, type));
+            Assert.AreEqual(39, Bal(G));
+            Assert.AreEqual(3, BuildingUpgrades.CurrentLevel(b, type));
+
+            Assert.IsTrue(_resources.Ledger.TryAdd(G, 1));
+            BuildingUpgrades.MaxSpendFaultForTests = G;
+            Assert.AreEqual(BuildingUpgradeResult.SpendFailed, BuildingUpgrades.TryUpgradeToMax(b, type));
+            BuildingUpgrades.ReplacementFaultForTests = true;
+            Assert.AreEqual(BuildingUpgradeResult.ReplacementFailed, BuildingUpgrades.TryUpgradeToMax(b, type));
+            Assert.AreEqual(40, Bal(G));
+            Assert.AreEqual(40, BuildingUpgrades.EvaluateMax(b, type).cost.gold, "a failed MAX changes no price");
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgradeToMax(b, type));
+            Assert.AreEqual(0, Bal(G), "exactly the remaining 40");
+        }
+
+        [Test]
+        public void Rules_RemainingMaxGold_NeverNegative_FactoryIgnoresPaidGold()
+        {
+            foreach (BuildingType type in new[] { Military, Power })
+            {
+                foreach (long paid in new long[] { 50, 55, 1000 })
+                {
+                    Assert.IsTrue(BuildingUpgradeRules.TryGetMaxUpgradeCost(type, 2, paid, out BuildingUpgradeCost c));
+                    Assert.AreEqual(0, c.gold);
+                }
+
+                Assert.IsTrue(BuildingUpgradeRules.TryGetMaxUpgradeCost(type, 2, -5, out BuildingUpgradeCost full));
+                Assert.AreEqual(50, full.gold, "never above the full price");
+            }
+
+            Assert.IsTrue(BuildingUpgradeRules.TryGetMaxUpgradeCost(Factory, 2, 10, out BuildingUpgradeCost f));
+            Assert.AreEqual(15, f.gold);
+            Assert.AreEqual(75, f.economy);
+        }
+
+        // ------------------------------------------------------------ 2c. full Military Central = 1,000 Military (2026-12-18)
+
+        private const ResourceType MilitaryPoints = ResourceType.Military;
+
+        [Test]
+        public void MilitaryMax_FullUpgrade_GrantsExactly1000Military_Once_WithRemainingGoldPrice([NUnit.Framework.Range(0, 8)] int singles)
+        {
+            BaseController b = NewBase("BASE_TANK_001");
+            long start = Bal(MilitaryPoints), gold = Bal(G);
+            for (int i = 1; i <= singles; i++)
+            {
+                BuySingles(b, Military, 1);
+                Assert.AreEqual(start + 100 * i, Bal(MilitaryPoints), "a single upgrade still grants 100");
+            }
+
+            int level = BuildingUpgrades.CurrentLevel(b, Military);
+            Assert.AreEqual(50 - 5 * singles, BuildingUpgrades.EvaluateMax(b, Military).cost.gold, "Fix 2 price");
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgradeToMax(b, Military, level));
+            Assert.AreEqual(start + 1_000, Bal(MilitaryPoints), "1,000 Military in total");
+            Assert.AreEqual(gold - 50, Bal(G));
+
+            Assert.AreEqual(BuildingUpgradeResult.LevelChanged, BuildingUpgrades.TryUpgradeToMax(b, Military, level), "repeated click");
+            Assert.AreEqual(BuildingUpgradeResult.AtMaximumLevel, BuildingUpgrades.TryUpgradeToMax(b, Military));
+            Assert.AreEqual(BuildingUpgradeResult.AtMaximumLevel, BuildingUpgrades.TryUpgrade(b, Military));
+            Assert.AreEqual(start + 1_000, Bal(MilitaryPoints), "never granted twice");
+
+            BaseController other = NewBase("BASE_TANK_002");
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgradeToMax(other, Military));
+            Assert.AreEqual(start + 2_000, Bal(MilitaryPoints), "1,000 per base");
+        }
+
+        [Test]
+        public void MilitaryMax_RefusedOrFailed_GrantsNothing_ThenExactly1000()
+        {
+            BaseController b = NewBase("BASE_TANK_001");
+            long start = Bal(MilitaryPoints);
+            SpendTo(G, 49);
+            Assert.AreEqual(BuildingUpgradeResult.InsufficientGold, BuildingUpgrades.TryUpgradeToMax(b, Military));
+            Assert.AreEqual(start, Bal(MilitaryPoints));
+            Assert.IsTrue(_resources.Ledger.TryAdd(G, 1));
+            BuildingUpgrades.MaxSpendFaultForTests = G;
+            Assert.AreEqual(BuildingUpgradeResult.SpendFailed, BuildingUpgrades.TryUpgradeToMax(b, Military));
+            BuildingUpgrades.ReplacementFaultForTests = true;
+            Assert.AreEqual(BuildingUpgradeResult.ReplacementFailed, BuildingUpgrades.TryUpgradeToMax(b, Military));
+            Assert.AreEqual(start, Bal(MilitaryPoints), "failed purchases grant nothing");
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgradeToMax(b, Military));
+            Assert.AreEqual(start + 1_000, Bal(MilitaryPoints));
+        }
+
+        [Test]
+        public void MaxRewards_OtherBuildingsUnchanged()
+        {
+            BaseController b = NewBase("BASE_TANK_001");
+            long military = Bal(MilitaryPoints), economy = Bal(E);
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgradeToMax(b, Power));
+            Assert.AreEqual(economy + 900, Bal(E), "Power Plant: still 900 Economy");
+            Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgradeToMax(b, Factory));
+            Assert.AreEqual(economy + 900 - 100, Bal(E), "Factory: only its price");
+            Assert.AreEqual(military, Bal(MilitaryPoints));
+            Assert.AreEqual(0, BuildingStatGrants.AmountForMax(Military, 10), "nothing at the maximum");
         }
 
         [Test]

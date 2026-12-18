@@ -25,7 +25,15 @@ public sealed class BaseBuildingLevels : MonoBehaviour
         public int level;
     }
 
+    [Serializable]
+    private struct PaidGold
+    {
+        public BuildingType type;
+        public long gold;
+    }
+
     [SerializeField] private List<Entry> levels = new List<Entry>();
+    [SerializeField] private List<PaidGold> paidGold = new List<PaidGold>();
 
     /// <summary>Raised after a building level on this base changed: (base levels, building type).</summary>
     public static event Action<BaseBuildingLevels, BuildingType> Changed;
@@ -64,6 +72,32 @@ public sealed class BaseBuildingLevels : MonoBehaviour
         }
 
         levels.Add(new Entry { type = type, level = level });
+    }
+
+    /// <summary>
+    /// Gold really spent on COMPLETED single-level upgrades of <paramref name="type"/> on this base (0 when none). The MAX
+    /// price of Military Central / Power Plant is reduced by it. Never derived from the level: a level that was not bought
+    /// earns nothing.
+    /// </summary>
+    public long GoldPaidForUpgrades(BuildingType type)
+    {
+        for (int i = 0; i < paidGold.Count; i++)
+            if (paidGold[i].type == type) return paidGold[i].gold;
+        return 0;
+    }
+
+    /// <summary>BuildingUpgrades.TryUpgrade, once per completed purchase (after the price was spent and the model placed).</summary>
+    internal void RecordPaidUpgrade(BuildingType type, long gold)
+    {
+        if (gold <= 0) return;
+        for (int i = 0; i < paidGold.Count; i++)
+        {
+            if (paidGold[i].type != type) continue;
+            paidGold[i] = new PaidGold { type = type, gold = paidGold[i].gold + gold };
+            return;
+        }
+
+        paidGold.Add(new PaidGold { type = type, gold = gold });
     }
 
     public void NotifyChanged(BuildingType type)

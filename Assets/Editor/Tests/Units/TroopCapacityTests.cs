@@ -110,7 +110,7 @@ namespace Ironveil.Units.Tests
         }
 
         [Test]
-        public void MixedTroopTypes_AndSeveralBases_ShareOneCapacity()
+        public void MixedTroopTypes_ShareGroups_SeveralDistantBases_ShareOneGroupLimit()
         {
             UnitDefinition a = TestTroop("Test Troop A", 10, 5f);
             UnitDefinition c = TestTroop("Test Troop B", 10, 8f);
@@ -121,19 +121,20 @@ namespace Ironveil.Units.Tests
             foreach (UnitDefinition d in new[] { c, a, c, a }) Queue(b2, d, 1);
             BaseUnitProduction l1 = UnitProductionRules.GetQueue(b1), l2 = UnitProductionRules.GetQueue(b2);
 
-            Assert.AreEqual(5, Produce(l1, l2), "both types, both bases: 5 troops in total");
-            Assert.AreEqual(5, TroopGroups.TroopCount);
-            Assert.AreEqual(3, l1.Count + l2.Count);
-            Assert.IsTrue(l1.State == BaseUnitProduction.ProductionState.WaitingForCapacity || l1.Count == 0);
-            Assert.IsTrue(l2.State == BaseUnitProduction.ProductionState.WaitingForCapacity || l2.Count == 0);
+            // The bases are 300 apart: a troop never joins a group at the other base (assembly radius, 2026-12-18).
+            Assert.AreEqual(4, Produce(l1, l2), "the one allowed group belongs to the first base");
+            Assert.AreEqual(0, l1.Count);
+            Assert.AreEqual(4, l2.Count, "the second base would need a second group");
+            Assert.AreEqual(BaseUnitProduction.ProductionState.WaitingForCapacity, l2.State);
             Assert.AreEqual(1, TroopGroups.Groups.Count);
-            Assert.IsTrue(UnitRegistry.All.Any(u => u.Definition == a) && UnitRegistry.All.Any(u => u.Definition == c));
+            Assert.IsTrue(UnitRegistry.All.Any(u => u.Definition == a) && UnitRegistry.All.Any(u => u.Definition == c), "both types in one group");
             AssertGroupsConsistent("mixed");
 
-            UnitRegistry.All[0].Remove();
-            Assert.AreEqual(1, Produce(l1, l2), "one destroyed troop lets exactly one more in, whatever its type");
-            Assert.AreEqual(2, l1.Count + l2.Count);
-            AssertGroupsConsistent("mixed after resume");
+            TroopGroups.GroupLimitOverride = 2;
+            Assert.AreEqual(4, Produce(l1, l2), "a second group is allowed: the second base fills its own");
+            CollectionAssert.AreEqual(new[] { 4, 4 }, TroopGroups.Groups.Select(g => g.Count).ToArray());
+            Assert.IsTrue(TroopGroups.Groups.All(g => g.Members.Select(m => m.HomeBase).Distinct().Count() == 1), "one base per group");
+            AssertGroupsConsistent("two bases");
         }
 
         [Test]

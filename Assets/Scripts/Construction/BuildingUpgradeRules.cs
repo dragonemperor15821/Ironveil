@@ -170,9 +170,9 @@ public static class BuildingUpgradeRules
     public const long BaseCommandGoldPerUpgrade = 7;
 
     // ---- Row 1 Boxes 7-9: one-click MAX upgrades (current level -> the building's maximum, one purchase).
-    /// <summary>Box 7: MAX Military Central, a flat price from any level below the maximum.</summary>
+    /// <summary>Box 7: full MAX Military Central price, less the Gold already paid for its single upgrades on that base.</summary>
     public const long MilitaryCentralMaxGold = 50;
-    /// <summary>Box 8: MAX Power Plant, a flat price from any level below the maximum.</summary>
+    /// <summary>Box 8: full MAX Power Plant price, less the Gold already paid for its single upgrades on that base.</summary>
     public const long PowerPlantMaxGold = 50;
     /// <summary>Box 9: MAX Factory / Refinery Gold part (flat).</summary>
     public const long FactoryMaxGold = 15;
@@ -192,21 +192,32 @@ public static class BuildingUpgradeRules
     /// Price of the one-click MAX upgrade from <paramref name="currentLevel"/> to <see cref="MaxLevel"/>; false at the
     /// maximum, for an invalid level, or for a building without a MAX option. MAX Factory / Refinery is a deliberate
     /// premium shortcut: Economy + Gold only, no materials and no storage prerequisite. Single-level prices are unchanged.
+    /// This is the full price: nothing paid before.
     /// </summary>
-    public static bool TryGetMaxUpgradeCost(BuildingType type, int currentLevel, out BuildingUpgradeCost cost)
+    public static bool TryGetMaxUpgradeCost(BuildingType type, int currentLevel, out BuildingUpgradeCost cost) =>
+        TryGetMaxUpgradeCost(type, currentLevel, 0, out cost);
+
+    /// <summary>
+    /// As above, with <paramref name="goldAlreadyPaid"/> = the Gold spent on completed single upgrades of this building on
+    /// this base (BaseBuildingLevels.GoldPaidForUpgrades): it reduces the Military Central and Power Plant price (50 - paid,
+    /// never below 0). MAX Factory / Refinery ignores it.
+    /// </summary>
+    public static bool TryGetMaxUpgradeCost(BuildingType type, int currentLevel, long goldAlreadyPaid, out BuildingUpgradeCost cost)
     {
         cost = default;
         if (!HasMaxUpgrade(type) || !CanUpgradeFrom(type, currentLevel)) return false;
         switch (type)
         {
-            case BuildingType.MilitaryCentral: cost = BuildingUpgradeCost.FromGold(MilitaryCentralMaxGold); return true;
-            case BuildingType.PowerPlant: cost = BuildingUpgradeCost.FromGold(PowerPlantMaxGold); return true;
+            case BuildingType.MilitaryCentral: cost = BuildingUpgradeCost.FromGold(RemainingMaxGold(MilitaryCentralMaxGold, goldAlreadyPaid)); return true;
+            case BuildingType.PowerPlant: cost = BuildingUpgradeCost.FromGold(RemainingMaxGold(PowerPlantMaxGold, goldAlreadyPaid)); return true;
             case BuildingType.FactoryRefinery:
                 cost = new BuildingUpgradeCost { gold = FactoryMaxGold, economy = FactoryMaxEconomyPerLevel * (MaxLevel(type) - currentLevel) };
                 return true;
             default: return false;
         }
     }
+
+    private static long RemainingMaxGold(long full, long paid) => System.Math.Max(0L, full - System.Math.Max(0L, paid));
 
     /// <summary>The Row 1 Box 3..6 buildings, in box order.</summary>
     public static readonly IReadOnlyList<BuildingType> UpgradableTypes = new[]

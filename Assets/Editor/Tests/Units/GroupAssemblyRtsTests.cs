@@ -424,7 +424,7 @@ namespace Ironveil.Units.Tests
             TroopGroups.Group g = TroopGroups.Groups.Single();
             UnitSelectionController s = NewSelection();
             s.SelectGroup(g);
-            Vector3 destination = b.transform.position + new Vector3(12f, 0f, -18f);
+            Vector3 destination = b.transform.position + new Vector3(10f, 0f, -9f); // within the assembly radius (15)
             Assert.IsTrue(s.CommandMove(destination));
             Run(60f);
 

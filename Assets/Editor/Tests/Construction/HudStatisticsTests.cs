@@ -178,10 +178,10 @@ namespace Ironveil.Construction.Tests
             Assert.AreEqual(ResourceHudFormat.UsedOfTotal(0, start + 1_600), HudText(ResourceHudEntry.Military), "Military Central +100 on the HUD at once");
 
             Assert.AreEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgradeToMax(home, BuildingType.MilitaryCentral));
-            Assert.AreEqual(start + 1_600 + 800, Bal(ResourceType.Military), "MAX L2 -> L10 = 8 levels x 100");
+            Assert.AreEqual(start + 1_500 + 1_000, Bal(ResourceType.Military), "single upgrade + MAX = 1,000 for the full Military Central");
 
             Assert.AreNotEqual(BuildingUpgradeResult.Upgraded, BuildingUpgrades.TryUpgrade(home, BuildingType.MilitaryOffice), "already at max");
-            Assert.AreEqual(start + 2_400, Bal(ResourceType.Military), "a refused purchase credits nothing");
+            Assert.AreEqual(start + 2_500, Bal(ResourceType.Military), "a refused purchase credits nothing");
         }
 
         [Test]

@@ -155,7 +155,7 @@ public static class UnitProductionRules
         if (definition == null) { q.status = UnitProductionResult.NoDefinition; return q; }
         q.unitGroupSize = TroopGroups.GroupSizeOf(definition);
         q.unitHasOwnGroups = TroopGroups.HasOwnGroups(definition);
-        q.availableForUnit = TroopGroups.AvailableFor(definition);
+        q.availableForUnit = TroopGroups.AvailableFor(definition, controller);
         // Registered units with an incomplete specification are refused before anything else: never a placeholder price.
         if (!definition.CanBeProduced) { q.status = UnitProductionResult.SpecificationsUnresolved; return q; }
         if (definition.prefab == null || definition.prefab.GetComponent<GroundUnit>() == null) { q.status = UnitProductionResult.PrefabMissing; return q; }

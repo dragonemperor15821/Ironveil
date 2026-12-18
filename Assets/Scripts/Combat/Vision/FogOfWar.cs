@@ -37,6 +37,7 @@ public struct VisionCircle
 ///   - player base without a Sight Tower ......... 12 units
 ///   - player base with Sight Tower L1 ........... 30 units
 ///   - player base with Sight Tower L2 ........... 45 units (the tower's left / right sweep stays visual only)
+///   - Detector (radar) on a player base ........ +10 on that base's own radius above (22 / 40 / 55; approved 2026-12-18)
 ///   - friendly ground troop ..................... its own UnitDefinition sight range (5 - 17, unchanged)
 /// Enemy bases never give friendly vision.
 ///
@@ -56,6 +57,8 @@ public static class FogOfWar
     public const float BaseVisionRadius = 12f;
     public const float SightTowerL1Radius = 30f;
     public const float SightTowerL2Radius = 45f;
+    /// <summary>Added to the vision radius of the player base a Detector (radar) stands on (approved 2026-12-18).</summary>
+    public const float DetectorBonusRadius = 10f;
     /// <summary>Width of the soft vision edge (world units, centred on the radius).</summary>
     public const float EdgeWidth = 2f;
     public const int Resolution = 1024;
@@ -69,6 +72,7 @@ public static class FogOfWar
     private static readonly List<VisionCircle> circles = new List<VisionCircle>(128);
     private static readonly List<BaseController> playerBases = new List<BaseController>(8);
     private static readonly Dictionary<BaseController, int> sightLevelCache = new Dictionary<BaseController, int>();
+    private static readonly Dictionary<BaseController, bool> detectorCache = new Dictionary<BaseController, bool>();
     private static readonly Dictionary<BaseController, int> sightLevelVersion = new Dictionary<BaseController, int>();
     private static byte[] buffer;
     private static Texture2D texture;
@@ -92,6 +96,7 @@ public static class FogOfWar
         circles.Clear();
         playerBases.Clear();
         sightLevelCache.Clear();
+        detectorCache.Clear();
         sightLevelVersion.Clear();
         hasDirty = false;
         nextBaseScan = -1f;
@@ -110,6 +115,10 @@ public static class FogOfWar
     /// <summary>Vision radius of a player base with the given Sight Tower level (0 = none).</summary>
     public static float BaseRadiusFor(int sightTowerLevel) =>
         sightTowerLevel >= 2 ? SightTowerL2Radius : sightTowerLevel == 1 ? SightTowerL1Radius : BaseVisionRadius;
+
+    /// <summary>Vision radius of a player base with the given Sight Tower level and, when built, its Detector's bonus.</summary>
+    public static float BaseRadiusFor(int sightTowerLevel, bool hasDetector) =>
+        BaseRadiusFor(sightTowerLevel) + (hasDetector ? DetectorBonusRadius : 0f);
 
     public static VisionSourceKind BaseKindFor(int sightTowerLevel) =>
         sightTowerLevel >= 2 ? VisionSourceKind.SightTowerL2 : sightTowerLevel == 1 ? VisionSourceKind.SightTowerL1 : VisionSourceKind.Base;
@@ -181,8 +190,8 @@ public static class FogOfWar
         {
             BaseController b = playerBases[i];
             if (b == null || !b.isActiveAndEnabled || !b.IsPlayerOwned) { playerBases.RemoveAt(i); continue; }
-            int level = SightTowerLevel(b);
-            Add(scoutingScratch, b.transform.position, BaseRadiusFor(level), BaseKindFor(level), b);
+            ReadInstallations(b, out int level, out bool hasDetector);
+            Add(scoutingScratch, b.transform.position, BaseRadiusFor(level, hasDetector), BaseKindFor(level), b);
         }
 
         // Friendly ground troops: their own sight range.
@@ -236,14 +245,20 @@ public static class FogOfWar
     /// <summary>Forces the next Recompute to rescan the player's bases (ownership changed, a base was generated).</summary>
     public static void InvalidateBases() => nextBaseScan = -1f;
 
-    private static int SightTowerLevel(BaseController b)
+    /// <summary>
+    /// The base's Sight Tower level and whether its Detector stands (both installations), cached until any building slot
+    /// changes (BuildingSlot.OccupancyVersion: construction, upgrade, removal).
+    /// </summary>
+    private static void ReadInstallations(BaseController b, out int sightLevel, out bool hasDetector)
     {
         int version = BuildingSlot.OccupancyVersion;
-        if (sightLevelVersion.TryGetValue(b, out int v) && v == version && sightLevelCache.TryGetValue(b, out int cached)) return cached;
-        int level = Mathf.Max(0, BuildingUpgrades.CurrentLevel(b, BuildingType.SightTower));
-        sightLevelCache[b] = level;
+        if (sightLevelVersion.TryGetValue(b, out int v) && v == version && sightLevelCache.TryGetValue(b, out sightLevel) &&
+            detectorCache.TryGetValue(b, out hasDetector)) return;
+        sightLevel = Mathf.Max(0, BuildingUpgrades.CurrentLevel(b, BuildingType.SightTower));
+        hasDetector = BuildingUpgrades.CurrentLevel(b, BuildingType.Detector) > BuildingUpgradeRules.NotBuiltLevel;
+        sightLevelCache[b] = sightLevel;
+        detectorCache[b] = hasDetector;
         sightLevelVersion[b] = version;
-        return level;
     }
 
     private static void UpdateWorldRect()
