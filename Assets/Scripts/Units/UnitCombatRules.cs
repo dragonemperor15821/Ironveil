@@ -45,6 +45,12 @@ public static class UnitCombatRules
     /// <summary>True when the troop can attack Flaks: a resolved positive firepower vs base and a confirmed reload (CanFire).</summary>
     public static bool CanAttackBases(UnitDefinition d) => FirepowerAgainstBase(d) > 0f && d.CanFire;
 
+    /// <summary>
+    /// Fix 8 (2026-12-18): no troop fires NORMALLY beyond the firing range of an L1 base, whatever its own weapon range
+    /// (SC units; the outer end of the Flak L1 band, 10). Special engagements are exempt: UnitDefinition.HasSpecialRangeAgainst.
+    /// </summary>
+    public static readonly float NormalFiringRangeLimitSC = FlakLevelRanges.GetRangeSC(1).Maximum;
+
     /// <summary>SC units to Unity units, with the same provisional factor as the Flak ranges.</summary>
     public static float ScToUnity(float sc) => sc * FlakRangeTable.ProvisionalScToUnity;
 }

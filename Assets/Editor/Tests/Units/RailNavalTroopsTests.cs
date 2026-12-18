@@ -491,7 +491,7 @@ namespace Ironveil.Units.Tests
                 }
                 else
                 {
-                    Assert.AreSame(t, gun.Weapon.Target, n + ": acquired within sight");
+                    Assert.IsNull(gun.Weapon.Target, n + ": seen, but not acquired beyond its firing range (Fix 8)");
                     Assert.AreEqual(0, gun.Weapon.ShotsFired, n + ": holds fire beyond its weapon range");
                     Assert.IsTrue(gun.CommandAttack(t), n);
                     Run(20f, 0.05f);

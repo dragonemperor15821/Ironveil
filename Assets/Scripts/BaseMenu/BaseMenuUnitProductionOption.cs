@@ -566,7 +566,7 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         $"Firepower vs troops {Spec(def, UnitSpecField.FirepowerVsTroops, def.firepower.ToString("0.##"))} · " +
         $"vs base {Spec(def, UnitSpecField.FirepowerVsBase, ResourceHudFormat.Amount((long)def.firepowerVsBase))} · " +
         $"Armour {Spec(def, UnitSpecField.Armour, def.armour.ToString("0.##"))}\n" +
-        $"Range {Spec(def, UnitSpecField.WeaponRange, def.weaponRangeSC.ToString("0.#"))} · " +
+        $"Range {Spec(def, UnitSpecField.WeaponRange, def.EffectiveWeaponRangeSC.ToString("0.#"))} · " +
         $"Sight {Spec(def, UnitSpecField.SightRange, def.sightRangeSC.ToString("0.#"))} · " +
         $"Speed {Spec(def, UnitSpecField.Speed, def.speedSC.ToString("0.0#"))} · " +
         $"Reload {Spec(def, UnitSpecField.Reload, def.reloadSeconds.ToString("0.##") + " s")}";
@@ -821,7 +821,7 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
         if (ShowsFullStatCard(def))
         {
             rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[0],
-                def.IsSupportVehicle ? NoWeaponRangeText : Spec(def, UnitSpecField.WeaponRange, def.weaponRangeSC.ToString("0.#"))));
+                def.IsSupportVehicle ? NoWeaponRangeText : Spec(def, UnitSpecField.WeaponRange, def.EffectiveWeaponRangeSC.ToString("0.#"))));
             rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[1], Spec(def, UnitSpecField.SightRange, def.sightRangeSC.ToString("0.#"))));
             rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[2], Spec(def, UnitSpecField.Speed, def.speedSC.ToString("0.0#"))));
             if (!def.IsSupportVehicle)
@@ -831,7 +831,7 @@ public sealed class BaseMenuUnitProductionOption : MonoBehaviour
             return;
         }
         if (!ShowsHeavyCardExtras(def)) return;
-        rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[0], Spec(def, UnitSpecField.WeaponRange, def.weaponRangeSC.ToString("0.#"))));
+        rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[0], Spec(def, UnitSpecField.WeaponRange, def.EffectiveWeaponRangeSC.ToString("0.#"))));
         rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[1], Spec(def, UnitSpecField.SightRange, def.sightRangeSC.ToString("0.#"))));
         rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[2], Spec(def, UnitSpecField.Speed, def.speedSC.ToString("0.0#"))));
         rowBuffer.Add(new KeyValuePair<string, string>(HeavyCardExtraLabels[3], Spec(def, UnitSpecField.Reload, def.reloadSeconds.ToString("0.##") + " s")));

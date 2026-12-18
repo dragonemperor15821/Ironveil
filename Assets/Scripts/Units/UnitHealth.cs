@@ -13,6 +13,7 @@ public sealed class UnitHealth : MonoBehaviour, IRepairableUnit, IRepairIndicato
     [SerializeField] private float currentHealth = 100f;
 
     private GroundUnit unit;
+    private TroopHpDisplay.Entry hpDisplay;
 
     /// <summary>Raised after damage was applied: (health, amount applied, attacker or null).</summary>
     public event Action<UnitHealth, float, GroundUnit> Damaged;
@@ -43,6 +44,7 @@ public sealed class UnitHealth : MonoBehaviour, IRepairableUnit, IRepairIndicato
         if (!(amount > 0f) || currentHealth <= 0f) return 0f;
         float applied = Mathf.Min(amount, currentHealth);
         currentHealth -= applied;
+        TroopHpDisplay.NotifyChanged(this, ref hpDisplay);
         Damaged?.Invoke(this, applied, attacker);
         if (currentHealth <= 0f)
         {
@@ -59,12 +61,16 @@ public sealed class UnitHealth : MonoBehaviour, IRepairableUnit, IRepairIndicato
     public RepairUnitCategory Category => unit != null && unit.Definition != null ? unit.Definition.repairCategory : RepairUnitCategory.GroundTroop;
     public bool IsAlive => currentHealth > 0f && this != null;
     public float HealthFraction => maxHealth > 0f ? currentHealth / maxHealth : 0f;
+    /// <summary>Current / maximum HP as the displayed whole percentage, by the Flaks' rule (<see cref="FlakHealth.PercentOf"/>).</summary>
+    public int HealthPercent => FlakHealth.PercentOf(currentHealth, maxHealth);
     public Vector3 Position => transform.position;
     public Transform IndicatorAnchor => this != null ? transform : null;
 
     public void Repair(float fractionOfMaxHealth)
     {
         if (!(fractionOfMaxHealth > 0f) || currentHealth <= 0f) return;
+        if (currentHealth >= maxHealth) return;
         currentHealth = Mathf.Min(maxHealth, currentHealth + fractionOfMaxHealth * maxHealth);
+        TroopHpDisplay.NotifyChanged(this, ref hpDisplay);
     }
 }

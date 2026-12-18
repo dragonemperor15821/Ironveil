@@ -18,6 +18,9 @@ namespace Ironveil.Economy
     /// - Only current amounts are shown: no capacities, storage bars or FULL badges for any item.
     /// - GROUP LIMIT and BASE LIMIT come from <see cref="PlayerLimits"/> (9 / 10 on a map with a Home Base, plus every
     ///   Group Extension level / placed Base Command on owned bases), refreshed on <see cref="PlayerLimits.Changed"/>.
+    ///   Fix 7 (2026-12-18): shown as "current/maximum": the player's existing troop groups (<see cref="TroopGroups.Groups"/>,
+    ///   refreshed on <see cref="TroopGroups.Changed"/>) and owned bases (PlayerLimitsSnapshot.ownedBases, Home Base included).
+    ///   The HUD keeps no counters of its own.
     ///   Without a Home Base Group Limit falls back to a ledger value if one is ever configured, otherwise "-".
     /// - World Explorer: its information and controls panels are hidden, so the bar starts at the left margin.
     ///
@@ -214,6 +217,7 @@ namespace Ironveil.Economy
             if (limitsSubscribed) return;
             PlayerLimits.Attach();
             PlayerLimits.Changed += OnLimitsChanged;
+            TroopGroups.Changed += OnGroupsChanged;
             limitsSubscribed = true;
         }
 
@@ -221,7 +225,14 @@ namespace Ironveil.Economy
         {
             if (!limitsSubscribed) return;
             PlayerLimits.Changed -= OnLimitsChanged;
+            TroopGroups.Changed -= OnGroupsChanged;
             limitsSubscribed = false;
+        }
+
+        private void OnGroupsChanged()
+        {
+            if (this == null) { TroopGroups.Changed -= OnGroupsChanged; return; } // destroyed without OnDestroy (Edit Mode)
+            RefreshLimits();
         }
 
         private void OnLimitsChanged(PlayerLimitsSnapshot snapshot)
@@ -332,13 +343,13 @@ namespace Ironveil.Economy
             ResourceLedger ledger = bound != null ? bound.Ledger : null;
 
             int? groupLimit = snapshot.EffectiveGroupLimit;
-            if (groupLimit.HasValue) group.ShowValue(groupLimit.Value);
+            if (groupLimit.HasValue) group.ShowLimit(TroopGroups.Groups.Count, groupLimit.Value);
             else if (ledger != null && ledger.IsConfigured(ResourceType.GroupLimit)) group.ShowValue(ledger.GetBalance(ResourceType.GroupLimit));
             else group.ShowUnavailable();
             group.ShowNoCaption();
 
             int? limit = snapshot.EffectiveBaseLimit;
-            if (limit.HasValue) baseLimit.ShowValue(limit.Value);
+            if (limit.HasValue) baseLimit.ShowLimit(snapshot.ownedBases, limit.Value);
             else baseLimit.ShowUnavailable();
             baseLimit.ShowNoCaption();
         }
@@ -385,6 +396,7 @@ namespace Ironveil.Economy
             explorerUi = null;
             explorerIndicator = null;
             if (Application.isPlaying) EnsureEventSystem();
+            RefreshLimits(); // the previous scene's bases are gone
             UpdateLayout(true);
         }
 

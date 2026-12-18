@@ -236,7 +236,7 @@ namespace Ironveil.Units.Tests
                 Assert.AreEqual(row.range, d.weaponRangeSC, n);
                 Assert.AreEqual(row.sight, d.sightRangeSC, n);
                 Assert.AreEqual(row.range, d.WeaponRangeUnityAgainst(UnitDomain.Ground), 1e-4f, n);
-                Assert.AreEqual(row.sight, d.MaxAcquisitionRangeUnity, 1e-4f, n + ": acquires within sight");
+                Assert.AreEqual(Mathf.Min(row.sight, row.range), d.MaxAcquisitionRangeUnity, 1e-4f, n + ": acquires within sight and firing range (Fix 8)");
                 Assert.AreEqual(row.speed, d.speedSC, 1e-5f, n);
                 Assert.AreEqual(row.reload, d.reloadSeconds, n + ": reload");
                 Assert.IsTrue(d.IsResolved(UnitSpecField.Reload), n);

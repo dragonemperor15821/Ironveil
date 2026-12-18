@@ -91,7 +91,7 @@ public struct PlayerLimitsSnapshot
 ///   - a Group Extension, Military Office or Base Command is placed, replaced (upgrade) or removed (BuildingPlacement.Changed);
 ///   - a base changes owner (BaseController.OwnerChanged) or falls (BaseController.BaseDestroyed);
 ///   - the Home Base changes (PlayerHomeBase.Changed, e.g. a New World);
-///   - a base that contributed has been destroyed as a GameObject (detected when the limits are read).
+///   - an owned base has been destroyed as a GameObject (detected when the limits are read).
 ///
 /// Integration points (systems that do not exist yet; see PlayerLimitRules):
 ///   - the map's group system reads <see cref="Current"/>.EffectiveGroupLimit (or the bonus) to cap groups;
@@ -168,14 +168,17 @@ public static class PlayerLimits
 
     private static void OnOwnerChanged(BaseController controller, string previous, string next) => Recalculate();
 
-    private static void OnBaseDestroyed(BaseController controller) => Recalculate();
+    private static void OnBaseDestroyed(BaseController controller) => Recalculate(controller);
 
     private static void OnHomeBaseChanged(BaseController home) => Recalculate();
 
     /// <summary>Rebuilds the limits from scratch and raises Changed when a value differs.</summary>
-    public static PlayerLimitsSnapshot Recalculate()
+    public static PlayerLimitsSnapshot Recalculate() => Recalculate(null);
+
+    /// <param name="dying">A base being destroyed right now: it may still be found, but no longer counts.</param>
+    private static PlayerLimitsSnapshot Recalculate(BaseController dying)
     {
-        PlayerLimitsSnapshot next = Calculate(contributors);
+        PlayerLimitsSnapshot next = Calculate(contributors, dying);
         RecalculationCount++;
         bool changed = !computed || !next.SameValues(current);
         current = next;
@@ -188,16 +191,17 @@ public static class PlayerLimits
     /// Pure calculation over every active base the player owns: the sum of the Group Extension and Military Office bonuses
     /// of the models standing on those bases (each base has at most one of each, BuildingUpgrades.FindModel).
     /// </summary>
-    public static PlayerLimitsSnapshot Calculate() => Calculate(null);
+    public static PlayerLimitsSnapshot Calculate() => Calculate(null, null);
 
-    private static PlayerLimitsSnapshot Calculate(List<BaseController> contributing)
+    private static PlayerLimitsSnapshot Calculate(List<BaseController> contributing, BaseController dying)
     {
         contributing?.Clear();
         var snapshot = new PlayerLimitsSnapshot { hasHomeBase = PlayerHomeBase.HasHomeBase };
         foreach (BaseController controller in Object.FindObjectsByType<BaseController>(FindObjectsInactive.Exclude))
         {
-            if (controller == null || !controller.IsPlayerOwned) continue;
+            if (controller == null || !controller.IsPlayerOwned || ReferenceEquals(controller, dying)) continue;
             snapshot.ownedBases++;
+            contributing?.Add(controller); // every owned base is shown in the Base Limit's current count
             BuildingInstance ge = BuildingUpgrades.FindModel(controller, BuildingType.GroupExtension);
             BuildingInstance mo = BuildingUpgrades.FindModel(controller, BuildingType.MilitaryOffice);
             BuildingInstance bc = BuildingUpgrades.FindModel(controller, BuildingType.BaseCommand);
@@ -213,8 +217,6 @@ public static class PlayerLimits
                 snapshot.militaryOffices++;
                 snapshot.militaryCapacityBonus += PlayerLimitRules.MilitaryCapacityBonus(mo.BuildingLevel);
             }
-
-            if ((ge != null || mo != null || bc != null) && contributing != null) contributing.Add(controller);
         }
 
         return snapshot;

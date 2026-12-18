@@ -235,8 +235,8 @@ namespace Ironveil.Economy.Tests
                     yield return null;
                 }
                 yield return null;
-                Assert.AreEqual("9", hud.Items[(int)ResourceType.GroupLimit].Value.text, "Group Limit on a Home Base map");
-                Assert.AreEqual("10", hud.Item(ResourceHudEntry.BaseLimit).Value.text, "Base Limit on a Home Base map");
+                Assert.AreEqual("0/9", hud.Items[(int)ResourceType.GroupLimit].Value.text, "Group Limit on a Home Base map");
+                Assert.AreEqual("1/10", hud.Item(ResourceHudEntry.BaseLimit).Value.text, "Base Limit on a Home Base map");
 
                 // Real-time replenishment through Update -> ledger -> event -> HUD.
                 manager.TrySpend(ResourceType.Aluminium, 50_000);

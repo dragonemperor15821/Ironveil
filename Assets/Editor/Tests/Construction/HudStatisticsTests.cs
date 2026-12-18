@@ -92,19 +92,19 @@ namespace Ironveil.Construction.Tests
 
             BaseController home = NewHomeBase();
             Assert.AreEqual(9, PlayerLimits.Current.EffectiveGroupLimit);
-            Assert.AreEqual("9", HudText(ResourceHudEntry.GroupLimit), "HUD updated by PlayerLimits.Changed");
+            Assert.AreEqual("0/9", HudText(ResourceHudEntry.GroupLimit), "HUD updated by PlayerLimits.Changed");
 
             for (int level = 1; level <= 3; level++)
             {
                 Upgrade(home, BuildingType.GroupExtension);
                 Assert.AreEqual(9 + level, PlayerLimits.Current.EffectiveGroupLimit, "GE L" + level);
-                Assert.AreEqual((9 + level).ToString(), HudText(ResourceHudEntry.GroupLimit), "immediately on the HUD");
+                Assert.AreEqual("0/" + (9 + level), HudText(ResourceHudEntry.GroupLimit), "immediately on the HUD");
             }
 
             // Repeated recalculations / events never double-count.
             PlayerLimits.Recalculate();
             PlayerLimits.Recalculate();
-            Assert.AreEqual("12", HudText(ResourceHudEntry.GroupLimit));
+            Assert.AreEqual("0/12", HudText(ResourceHudEntry.GroupLimit));
             Assert.AreEqual(12, PlayerLimits.Current.EffectiveGroupLimit);
         }
 
@@ -114,13 +114,13 @@ namespace Ironveil.Construction.Tests
             BaseController home = NewHomeBase();
             BaseController other = NewBase("BASE_TANK_002");
             Upgrade(other, BuildingType.GroupExtension);
-            Assert.AreEqual("10", HudText(ResourceHudEntry.GroupLimit));
+            Assert.AreEqual("0/10", HudText(ResourceHudEntry.GroupLimit));
             long military = Bal(ResourceType.Military);
             Upgrade(other, BuildingType.MilitaryOffice);
             Assert.AreEqual(military + 500, Bal(ResourceType.Military));
             other.SetOwner("ENEMY_1");
             Assert.AreEqual(military + 500, Bal(ResourceType.Military), "approved: credited Military is permanent, losing the base keeps it");
-            Assert.AreEqual("9", HudText(ResourceHudEntry.GroupLimit), "a lost base no longer contributes");
+            Assert.AreEqual("0/9", HudText(ResourceHudEntry.GroupLimit), "a lost base no longer contributes");
             Assert.IsNotNull(home);
         }
 
@@ -133,28 +133,28 @@ namespace Ironveil.Construction.Tests
             BaseController home = NewHomeBase();
             Assert.IsNull(BuildingUpgrades.FindModel(home, BuildingType.BaseCommand), "the Base Command slot starts empty (L1, not built)");
             Assert.AreEqual(10, PlayerLimits.Current.EffectiveBaseLimit);
-            Assert.AreEqual("10", HudText(ResourceHudEntry.BaseLimit));
+            Assert.AreEqual("1/10", HudText(ResourceHudEntry.BaseLimit));
 
             Upgrade(home, BuildingType.BaseCommand); // L1 -> L2 places the Home Base's Base Command model
             Assert.IsNotNull(BuildingUpgrades.FindModel(home, BuildingType.BaseCommand));
-            Assert.AreEqual("10", HudText(ResourceHudEntry.BaseLimit), "the Home Base is already in the starting 10: never counted twice");
+            Assert.AreEqual("1/10", HudText(ResourceHudEntry.BaseLimit), "the Home Base is already in the starting 10: never counted twice");
 
             BaseController second = NewBase("BASE_TANK_002");
-            Assert.AreEqual("10", HudText(ResourceHudEntry.BaseLimit), "an owned base without a Base Command does not qualify");
+            Assert.AreEqual("2/10", HudText(ResourceHudEntry.BaseLimit), "an owned base without a Base Command does not qualify");
             Upgrade(second, BuildingType.BaseCommand);
-            Assert.AreEqual("11", HudText(ResourceHudEntry.BaseLimit), "first additional qualifying base: +1");
+            Assert.AreEqual("2/11", HudText(ResourceHudEntry.BaseLimit), "first additional qualifying base: +1");
             Upgrade(second, BuildingType.BaseCommand); // L2 -> L3: same base, no extra base limit
-            Assert.AreEqual("11", HudText(ResourceHudEntry.BaseLimit), "its level does not matter");
+            Assert.AreEqual("2/11", HudText(ResourceHudEntry.BaseLimit), "its level does not matter");
 
             BaseController third = NewBase("BASE_TANK_003");
             Upgrade(third, BuildingType.BaseCommand);
-            Assert.AreEqual("12", HudText(ResourceHudEntry.BaseLimit), "second additional qualifying base: +1");
+            Assert.AreEqual("3/12", HudText(ResourceHudEntry.BaseLimit), "second additional qualifying base: +1");
 
             third.SetOwner("ENEMY_1");
-            Assert.AreEqual("11", HudText(ResourceHudEntry.BaseLimit), "losing a qualifying base removes its contribution");
+            Assert.AreEqual("2/11", HudText(ResourceHudEntry.BaseLimit), "losing a qualifying base removes its contribution");
             Assert.AreEqual(11, PlayerLimits.Current.EffectiveBaseLimit);
             PlayerLimits.Recalculate();
-            Assert.AreEqual("11", HudText(ResourceHudEntry.BaseLimit), "recalculation never double-counts");
+            Assert.AreEqual("2/11", HudText(ResourceHudEntry.BaseLimit), "recalculation never double-counts");
         }
 
         // ------------------------------------------------------------ Military / Economy

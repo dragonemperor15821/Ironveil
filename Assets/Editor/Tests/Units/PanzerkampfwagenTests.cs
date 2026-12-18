@@ -443,15 +443,20 @@ namespace Ironveil.Units.Tests
         }
 
         [Test]
-        public void Combat_InSightButOutOfRange_AimsWithoutFiring()
+        public void Combat_InSightButOutOfRange_IsNotATarget()
         {
             GroundUnit me = Spawn(BaseController.PlayerOwnerId, Vector3.zero);
             GroundUnit enemy = Spawn("ENEMY_1", new Vector3(8.5f, 0f, 0f));
             me.Mover.Stop();
             Run(3f);
-            Assert.AreSame(enemy, me.Weapon.Target, "acquired within sight 9");
+            Assert.IsNull(me.Weapon.Target, "seen (sight 9), but not acquired beyond its firing range 8 (Fix 8)");
             Assert.AreEqual(0, me.Weapon.ShotsFired, "not within range 8");
-            Assert.AreEqual(90f, me.Turret.LocalYaw, 1f);
+            enemy.transform.position = new Vector3(7.5f, 0f, 0f);
+            enemy.Weapon.enabled = false;
+            Run(0.5f);
+            Assert.AreSame(enemy, me.Weapon.Target, "acquired once in range");
+            Run(2f);
+            Assert.Greater(me.Weapon.ShotsFired, 0, "and fired at");
         }
 
         [Test]

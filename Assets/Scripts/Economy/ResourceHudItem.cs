@@ -108,6 +108,13 @@ namespace Ironveil.Economy
             SetText(Value, ResourceHudFormat.UsedOfTotal(used, total));
         }
 
+        /// <summary>Group Limit / Base Limit: "current/maximum" (Fix 7, 2026-12-18).</summary>
+        internal void ShowLimit(long current, long maximum)
+        {
+            Value.color = ResourceHudStyle.Value;
+            SetText(Value, ResourceHudFormat.CountOfLimit(current, maximum));
+        }
+
         /// <summary>Resources that do not replenish, and the limits: no caption, no status.</summary>
         internal void ShowNoCaption()
         {

@@ -507,10 +507,10 @@ namespace Ironveil.Units.Tests
                 Run(2f, 0.05f);
                 Assert.IsNull(gun.Weapon.Target, n + ": not acquired beyond its sight");
                 Object.DestroyImmediate(far.gameObject);
-                // Within sight but beyond weapon range (sight is above range for all four): tracked, not fired at.
+                // Within sight but beyond weapon range (sight is above range for all four): not a target.
                 GroundUnit seen = Target(Far + new Vector3(0f, 0f, (d.sightRangeSC + d.weaponRangeSC) * 0.5f));
                 Run(3f, 0.05f);
-                Assert.AreSame(seen, gun.Weapon.Target, n + ": acquired within sight");
+                Assert.IsNull(gun.Weapon.Target, n + ": seen, but not acquired beyond its firing range (Fix 8)");
                 Assert.AreEqual(0, gun.Weapon.ShotsFired, n + ": holds fire beyond its weapon range");
                 Assert.IsFalse(gun.Weapon.InWeaponRange(seen), n);
                 // Attack order: it closes to weapon range and fires.

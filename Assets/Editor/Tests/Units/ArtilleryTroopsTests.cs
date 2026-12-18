@@ -435,10 +435,10 @@ namespace Ironveil.Units.Tests
         }
 
         [Test]
-        public void Range_KarlGeraet_AcquiresWithinSight8_FiresTo13OnAnAttackOrder()
+        public void Range_KarlGeraet_AcquiresWithinSight8_FiresTo10OnAnAttackOrder()
         {
             GroundUnit gun = Spawn(karl, BaseController.PlayerOwnerId, Far);
-            GroundUnit target = Target(Far + new Vector3(0f, 0f, 11f)); // beyond sight 8, within weapon range 13
+            GroundUnit target = Target(Far + new Vector3(0f, 0f, 9f)); // beyond sight 8, within its range: specified 13, normal fire at most 10 (Fix 8)
             Run(3f, 0.05f);
             Assert.IsNull(gun.Weapon.Target, "not auto-acquired beyond its sight");
             Assert.AreEqual(0, gun.Weapon.ShotsFired);
@@ -495,7 +495,7 @@ namespace Ironveil.Units.Tests
                 Assert.AreEqual($"Ground {A((long)row.ground)} · Base {A((long)row.vsBase)}", Value("Damage"), n + ": both firepowers");
                 Assert.AreEqual(row.armour.ToString("0.##"), Value("Armour"), n);
                 Assert.AreEqual(A(row.fuel) + " / " + A(Bal(ResourceType.Fuel)), Value("Fuel per piece"), n);
-                Assert.AreEqual(row.range.ToString("0.#"), Value("Weapon range"), n);
+                Assert.AreEqual(Mathf.Min(row.range, UnitCombatRules.NormalFiringRangeLimitSC).ToString("0.#"), Value("Weapon range"), n + ": the range it really fires at (Fix 8)");
                 Assert.AreEqual(row.sight.ToString("0.#"), Value("Sight range"), n);
                 Assert.AreEqual(row.speed.ToString("0.0#"), Value("Speed"), n);
                 Assert.AreEqual(row.reload.ToString("0.##") + " s", Value("Reload"), n);

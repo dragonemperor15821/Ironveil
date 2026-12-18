@@ -359,7 +359,7 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual((true, true), Probe(wirbelwind, UnitDomain.Helicopter, 15.5f), "helicopter at 15.5: within 16");
             Assert.AreEqual((false, false), Probe(wirbelwind, UnitDomain.Helicopter, 16.5f), "helicopter beyond 16");
             Assert.AreEqual((true, true), Probe(wirbelwind, UnitDomain.Aircraft, 7.5f), "aircraft within 8");
-            Assert.AreEqual((true, false), Probe(wirbelwind, UnitDomain.Aircraft, 8.5f), "aircraft at 8.5: seen (sight 9), out of the normal range 8");
+            Assert.AreEqual((false, false), Probe(wirbelwind, UnitDomain.Aircraft, 8.5f), "aircraft at 8.5: seen (sight 9), out of the normal range 8: not a target (Fix 8)");
             Assert.AreEqual((false, false), Probe(wirbelwind, UnitDomain.Aircraft, 12f), "aircraft range NOT doubled");
         }
 
@@ -369,7 +369,7 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual((true, true), Probe(type98, UnitDomain.Aircraft, 15.5f), "aircraft within 16");
             Assert.AreEqual((false, false), Probe(type98, UnitDomain.Aircraft, 16.5f));
             Assert.AreEqual((true, true), Probe(type98, UnitDomain.Helicopter, 7.5f));
-            Assert.AreEqual((true, false), Probe(type98, UnitDomain.Helicopter, 8.5f));
+            Assert.AreEqual((false, false), Probe(type98, UnitDomain.Helicopter, 8.5f));
             Assert.AreEqual((false, false), Probe(type98, UnitDomain.Helicopter, 12f), "helicopter range NOT doubled");
         }
 
@@ -379,10 +379,10 @@ namespace Ironveil.Units.Tests
             foreach (UnitDomain domain in new[] { UnitDomain.Helicopter, UnitDomain.Aircraft })
             {
                 Assert.AreEqual((true, true), Probe(ostwind, domain, 7.5f), domain + " within 8");
-                Assert.AreEqual((true, false), Probe(ostwind, domain, 8.5f), domain + " seen, out of range");
+                Assert.AreEqual((false, false), Probe(ostwind, domain, 8.5f), domain + " seen, out of range: not a target (Fix 8)");
                 Assert.AreEqual((false, false), Probe(ostwind, domain, 9.5f), domain + " beyond sight 9");
                 Assert.AreEqual(8f, ostwind.WeaponRangeUnityAgainst(domain), 1e-4f);
-                Assert.AreEqual(9f, ostwind.AcquisitionRangeUnityAgainst(domain), 1e-4f);
+                Assert.AreEqual(8f, ostwind.AcquisitionRangeUnityAgainst(domain), 1e-4f);
             }
 
             foreach (UnitDefinition d in All) Assert.AreEqual(9f, d.SightRangeUnity, 1e-4f, d.displayName + ": sight 9 for all three");
@@ -578,7 +578,7 @@ namespace Ironveil.Units.Tests
                 Assert.AreEqual(UnitDomainMask.Ground, d.engages, d.displayName + ": ground only");
                 Assert.AreEqual(1f, d.WeaponRangeMultiplierAgainst(UnitDomain.Helicopter));
                 Assert.AreEqual(d.WeaponRangeUnity, d.WeaponRangeUnityAgainst(UnitDomain.Ground));
-                Assert.AreEqual(d.SightRangeUnity, d.MaxAcquisitionRangeUnity, d.displayName + ": acquisition = sight (unchanged)");
+                Assert.AreEqual(Mathf.Min(d.SightRangeUnity, d.WeaponRangeUnity), d.MaxAcquisitionRangeUnity, d.displayName + ": acquisition = sight, at most the firing range (Fix 8)");
                 Assert.AreEqual(d.firepower, d.FirepowerAgainst(UnitDomain.Ground), d.displayName);
                 Assert.IsFalse(d.Engages(UnitDomain.Helicopter) || d.Engages(UnitDomain.Aircraft), d.displayName + " has no anti-air");
             }

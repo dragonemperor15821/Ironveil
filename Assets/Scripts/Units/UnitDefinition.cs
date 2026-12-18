@@ -266,8 +266,9 @@ public sealed class UnitDefinition : ScriptableObject
 
     // Weapon range above sight range is allowed (Breda 501: range 10, sight 7, as specified): the unit acquires targets
     // within sight and fires within weapon range, so it reaches past its sight only on an attack order.
+    // weaponRangeSC is the SPECIFIED range; what the weapon really reaches is EffectiveWeaponRangeSC / WeaponRange...Against.
     public float MaxHealth => armour;
-    public float WeaponRangeUnity => UnitCombatRules.ScToUnity(weaponRangeSC);
+    public float WeaponRangeUnity => UnitCombatRules.ScToUnity(EffectiveWeaponRangeSC);
     public float SightRangeUnity => UnitCombatRules.ScToUnity(sightRangeSC);
     public float SpeedUnity => UnitCombatRules.ScToUnity(speedSC);
 
@@ -369,20 +370,38 @@ public sealed class UnitDefinition : ScriptableObject
         d == UnitDomain.Helicopter ? Mathf.Max(0.01f, weaponRangeMultiplierVsHelicopters)
         : d == UnitDomain.Aircraft ? Mathf.Max(0.01f, weaponRangeMultiplierVsAircraft) : 1f;
 
-    /// <summary>Weapon range against <paramref name="d"/>, SC units (base weapon range x the domain's multiplier).</summary>
-    public float WeaponRangeSCAgainst(UnitDomain d) => weaponRangeSC * WeaponRangeMultiplierAgainst(d);
+    /// <summary>
+    /// True when attacking <paramref name="d"/> is a SPECIAL engagement with its own longer range, not normal fire (Fix 8):
+    /// a domain with an extended range multiplier (Wirbelwind vs helicopters, Type 98 vs aircraft: 2 x 8), or an Anti-Rail /
+    /// Anti-Boat specialist, which fires at nothing but its special target (Panzerwerfer 42, M40: 20).
+    /// </summary>
+    public bool HasSpecialRangeAgainst(UnitDomain d) => WeaponRangeMultiplierAgainst(d) > 1f || IsRailOrNavalSpecialist;
+
+    /// <summary>
+    /// The weapon range before any multiplier, SC units: the specified range, for normal fire at most the L1 base firing
+    /// range (UnitCombatRules.NormalFiringRangeLimitSC). A specialist without normal fire keeps its specified range.
+    /// </summary>
+    public float EffectiveWeaponRangeSC =>
+        IsRailOrNavalSpecialist ? weaponRangeSC : Mathf.Min(weaponRangeSC, UnitCombatRules.NormalFiringRangeLimitSC);
+
+    /// <summary>
+    /// Weapon range against <paramref name="d"/>, SC units. The one range every check uses (acquisition, chase, group
+    /// attack positions, firing). Special: specified range x multiplier; normal: limited to the L1 base firing range.
+    /// </summary>
+    public float WeaponRangeSCAgainst(UnitDomain d) =>
+        HasSpecialRangeAgainst(d) ? weaponRangeSC * WeaponRangeMultiplierAgainst(d) : EffectiveWeaponRangeSC * WeaponRangeMultiplierAgainst(d);
 
     /// <summary>Weapon (firing) range against <paramref name="d"/>, Unity units.</summary>
     public float WeaponRangeUnityAgainst(UnitDomain d) => UnitCombatRules.ScToUnity(WeaponRangeSCAgainst(d));
 
     /// <summary>
-    /// Range within which a target of domain <paramref name="d"/> is AUTO-ACQUIRED, Unity units. Normally the sight range
-    /// (unchanged rule: Breda 501 range 10 / sight 7 acquires within 7). A domain with an extended engagement range
-    /// (multiplier above 1: Wirbelwind vs helicopters, Type 98 vs aircraft) is acquired out to that range, so the doubled
-    /// range is really used; the sight range itself is never changed.
+    /// Range within which a target of domain <paramref name="d"/> is AUTO-ACQUIRED, Unity units: what it sees AND may
+    /// fire at (Fix 8: never a target beyond its firing range; Breda 501 range 10 / sight 7 still acquires within 7). A
+    /// domain with an extended engagement range (multiplier above 1: Wirbelwind vs helicopters, Type 98 vs aircraft) is
+    /// acquired out to that range, so the doubled range is really used; the sight range itself is never changed.
     /// </summary>
     public float AcquisitionRangeUnityAgainst(UnitDomain d) =>
-        WeaponRangeMultiplierAgainst(d) > 1f ? Mathf.Max(SightRangeUnity, WeaponRangeUnityAgainst(d)) : SightRangeUnity;
+        WeaponRangeMultiplierAgainst(d) > 1f ? WeaponRangeUnityAgainst(d) : Mathf.Min(SightRangeUnity, WeaponRangeUnityAgainst(d));
 
     /// <summary>The widest acquisition range over every engaged domain (the radius of one target scan).</summary>
     public float MaxAcquisitionRangeUnity

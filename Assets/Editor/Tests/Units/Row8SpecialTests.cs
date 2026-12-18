@@ -640,7 +640,7 @@ namespace Ironveil.Units.Tests
                 Object.DestroyImmediate(far.gameObject);
                 GroundUnit seen = Target(Far + new Vector3(0f, 0f, (d.sightRangeSC + d.weaponRangeSC) * 0.5f));
                 Run(3f, 0.05f);
-                Assert.AreSame(seen, gun.Weapon.Target, n + ": acquired within sight");
+                Assert.IsNull(gun.Weapon.Target, n + ": seen, but not acquired beyond its firing range (Fix 8)");
                 Assert.AreEqual(0, gun.Weapon.ShotsFired, n + ": holds fire beyond its weapon range");
                 Assert.IsTrue(gun.CommandAttack(seen), n + ": attack order");
                 Run(20f, 0.05f);
@@ -860,7 +860,7 @@ namespace Ironveil.Units.Tests
                 {
                     Assert.AreEqual(TankModelBuilder.MultipurposeEffectiveText, Value("Effective against"), n);
                     Assert.AreEqual($"Ground {A((long)row.firepower)} · Base {A((long)row.firepower)}", Value("Damage"), n + ": the same against ground and base");
-                    Assert.AreEqual(row.range.ToString("0.#"), Value("Weapon range"), n);
+                    Assert.AreEqual(Mathf.Min(row.range, UnitCombatRules.NormalFiringRangeLimitSC).ToString("0.#"), Value("Weapon range"), n + ": the range it really fires at (Fix 8)");
                     Assert.AreEqual(row.reload.ToString("0.##") + " s", Value("Reload"), n);
                     Assert.IsFalse(rows.Any(r => r.Key == BaseMenuUnitProductionOption.FunctionLabel), n);
                     Assert.IsFalse(rows.Any(r => r.Key == BaseMenuUnitProductionOption.AmmunitionLabel), n);

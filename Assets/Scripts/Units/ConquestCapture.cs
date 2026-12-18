@@ -25,7 +25,8 @@ public enum CaptureOrderResult
 ///      is refused at once: no movement, no capture, and the notification "It can only capture neutral base"
 ///      (CaptureNotification: 2 s, fading, translucent, non-blocking);
 ///   3. the APC drives to the base ENTRANCE (UnitDeployment.TryGetExitRoute: the exit point on the entrance axis, the same
-///      reference produced troops leave through), routed by GroundNavigation like any move order;
+///      reference produced troops leave through), routed by GroundNavigation like any move order; where that route would
+///      run into a river (Naval-type bases: their gate faces the water), round the edge of the base instead (PlanApproach);
 ///   4. it drives in through the gate to the threshold inside the doors (the troop spawn point);
 ///   5. it waits there <see cref="WaitSeconds"/> (1-1.5 s; no visible timer);
 ///   6. the base is checked again (still neutral) and captured through the existing capture system
@@ -139,6 +140,7 @@ public static class ConquestCapture
         bool moving;
         try { moving = apc.CommandMove(approach, float.PositiveInfinity, route.yaw + 180f); }
         finally { advancing = false; }
+        DriveToEntrance(apc, b, approach, route.yaw + 180f);
         if (!moving && Flat(apc.transform.position, approach) > ArriveDistance)
             return CaptureOrderResult.NoEntrance; // no route to the entrance: nothing changes
 
@@ -194,6 +196,7 @@ public static class ConquestCapture
                         // Stopped short (hull spacing, another vehicle at the gate): plan the drive to the entrance again.
                         c.replan = ReplanSeconds;
                         apc.Mover.MoveTo(c.approach, float.PositiveInfinity, c.route.yaw + 180f);
+                        DriveToEntrance(apc, c.target, c.approach, c.route.yaw + 180f);
                     }
                     break;
 
@@ -225,6 +228,88 @@ public static class ConquestCapture
         // Completed outside the loop: the capture removes the APC (GroundUnit.Remove cancels its order).
         for (int i = 0; i < finished.Count; i++) Complete(finished[i]);
         finished.Clear();
+    }
+
+    /// <summary>Largest step (degrees) between two waypoints round the edge of the base.</summary>
+    private const float EdgeStepDegrees = 8f;
+    private static readonly List<Vector3> candidate = new List<Vector3>(48);
+
+    /// <summary>
+    /// Replaces the APC's ordinary route to the entrance (already ordered) when that route runs into a river and a dry one
+    /// exists. Every other route stays exactly the one GroundNavigation planned.
+    /// </summary>
+    private static void DriveToEntrance(GroundUnit apc, BaseController b, Vector3 approach, float yaw)
+    {
+        if (PlanApproach(apc.transform.position, b, approach, apc.Definition.footprintRadius, path)) apc.Mover.FollowPath(path, yaw, true);
+        path.Clear();
+    }
+
+    /// <summary>
+    /// The way round a base whose gate faces a river (Naval, Heli Naval, Air Naval). GroundNavigation.PlanRoute does not
+    /// know water and passes a base at a distance, which leads into the river there, where the mover stops. The dry ground
+    /// at the gate is a strip along the base itself: drive to the base's edge and follow it to <paramref name="approach"/>,
+    /// on the shorter side that stays dry. False (nothing to replace) when the ordinary route is dry, or no dry way round
+    /// was found (e.g. the base is on the other bank: the ordinary route is kept and ends at the river).
+    /// </summary>
+    public static bool PlanApproach(Vector3 from, BaseController b, Vector3 approach, float radius, List<Vector3> output)
+    {
+        output.Clear();
+        GroundNavigation.PlanRoute(from, approach, radius, candidate);
+        if (IsDry(from, candidate, radius)) return false;
+        if (!SupportVehicleRules.TryGetFootprint(b, out Vector2 centre, out float footprint)) return false;
+
+        float edge = footprint + radius + 0.05f; // the same distance at which an ordinary route ends at a footprint
+        Vector2 start = new Vector2(from.x, from.z) - centre;
+        Vector2 gate = new Vector2(approach.x, approach.z) - centre;
+        float distance = start.magnitude;
+        if (distance < 1e-3f || gate.sqrMagnitude < 1e-6f) return false;
+        float startAngle = Mathf.Atan2(start.y, start.x) * Mathf.Rad2Deg;
+        float gateAngle = Mathf.Atan2(gate.y, gate.x) * Mathf.Rad2Deg;
+        // Where the straight drive touches the edge (tangent), as an angle from the start's bearing.
+        float tangent = distance > edge ? Mathf.Acos(edge / distance) * Mathf.Rad2Deg : 0f;
+
+        float best = float.PositiveInfinity;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float turn = Mathf.Repeat((gateAngle - startAngle) * side, 360f);
+            float joined = Mathf.Min(tangent, turn);
+            GroundNavigation.PlanRoute(from, EdgePoint(centre, edge, startAngle + side * joined, approach.y), radius, candidate);
+            int steps = Mathf.CeilToInt((turn - joined) / EdgeStepDegrees);
+            for (int i = 1; i < steps; i++)
+                candidate.Add(EdgePoint(centre, edge, startAngle + side * Mathf.Lerp(joined, turn, i / (float)steps), approach.y));
+            candidate.Add(approach);
+            float length = Length(from, candidate);
+            if (length >= best || !IsDry(from, candidate, radius)) continue;
+            best = length;
+            output.Clear();
+            output.AddRange(candidate);
+        }
+
+        return output.Count > 0;
+    }
+
+    private static Vector3 EdgePoint(Vector2 centre, float edge, float degrees, float y) =>
+        new Vector3(centre.x + Mathf.Cos(degrees * Mathf.Deg2Rad) * edge, y, centre.y + Mathf.Sin(degrees * Mathf.Deg2Rad) * edge);
+
+    private static float Length(Vector3 from, List<Vector3> points)
+    {
+        float sum = 0f;
+        for (int i = 0; i < points.Count; i++) sum += Flat(i == 0 ? from : points[i - 1], points[i]);
+        return sum;
+    }
+
+    /// <summary>True when no part of the route is water to the mover (GroundMover stops at the same margin).</summary>
+    private static bool IsDry(Vector3 from, List<Vector3> points, float radius)
+    {
+        for (int i = 0; i < points.Count; i++)
+        {
+            Vector3 a = i == 0 ? from : points[i - 1];
+            int steps = Mathf.Max(1, Mathf.CeilToInt(Flat(a, points[i]) / 0.1f));
+            for (int k = 1; k <= steps; k++)
+                if (GroundNavigation.IsWater(Vector3.Lerp(a, points[i], k / (float)steps), radius * 0.5f)) return false;
+        }
+
+        return true;
     }
 
     /// <summary>The drive in: the exit point on the entrance axis (when the approach stopped short of it), then the threshold.</summary>

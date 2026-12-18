@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// Target acquisition and firing for any turreted unit, driven entirely by its UnitDefinition:
-///   - scans for the nearest HOSTILE live unit within sight range every targetScanSeconds (staggered per unit,
+///   - scans for the nearest HOSTILE live unit within sight and firing range every targetScanSeconds (staggered per unit,
 ///     through UnitRegistry's spatial grid: no per-frame searches), keeping a still-valid target;
 ///   - the turret (TurretAimer) traverses toward the target; the hull is never turned to aim;
 ///   - fires only when the target is within weapon range, the gun points at it (aim tolerance) and the reload is done,
@@ -24,7 +24,7 @@ using UnityEngine;
 /// firepower against that domain. Ranges are per domain and always derived from the definition (never stored or
 /// multiplied on the weapon, so nothing can stack on reacquisition): firing needs the target within
 /// WeaponRangeUnityAgainst(domain) (base weapon range x the domain's multiplier); auto-acquisition and keeping a target
-/// use AcquisitionRangeUnityAgainst(domain) (the sight range, or the extended engagement range of a multiplied domain).
+/// use AcquisitionRangeUnityAgainst(domain) (sight limited to the firing range, or the extended engagement range of a multiplied domain).
 /// Ground troops engage only Ground, so nothing changes for them.
 /// Firepower is always damage per FIRING EVENT (anti-air included, user decision 2026-12-04): one shot of the firepower
 /// against the target's domain, then the definition's reload interval before the next.
@@ -332,7 +332,7 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
     /// <summary>Firing range against <paramref name="u"/> (base weapon range x its domain's multiplier).</summary>
     public float WeaponRangeAgainst(GroundUnit u) => definition != null ? definition.WeaponRangeUnityAgainst(DomainOf(u)) : 0f;
 
-    /// <summary>Auto-acquisition range against <paramref name="u"/> (sight, or the extended range of a multiplied domain).</summary>
+    /// <summary>Auto-acquisition range against <paramref name="u"/> (within sight and firing range, or the extended range of a multiplied domain).</summary>
     public float AcquisitionRangeAgainst(GroundUnit u) => definition != null ? definition.AcquisitionRangeUnityAgainst(DomainOf(u)) : 0f;
 
     public bool InWeaponRange(GroundUnit u) => u != null && FlatDistance(u) <= WeaponRangeAgainst(u);
@@ -383,8 +383,8 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
     /// <summary>Firing range against a Flak: the base weapon range (no multiplier).</summary>
     public float FlakWeaponRange => definition != null ? definition.WeaponRangeUnityAgainst(UnitDomain.Ground) : 0f;
 
-    /// <summary>Auto-acquisition range for Flaks: the sight range.</summary>
-    public float FlakAcquisitionRange => definition != null ? definition.SightRangeUnity : 0f;
+    /// <summary>Auto-acquisition range for Flaks: within sight and within normal firing range.</summary>
+    public float FlakAcquisitionRange => definition != null ? definition.AcquisitionRangeUnityAgainst(UnitDomain.Ground) : 0f;
 
     public bool InWeaponRange(FlakHealth f) => f != null && FlatDistanceTo(f.transform.position) <= FlakWeaponRange;
 
@@ -399,7 +399,7 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
         forcedBase != null && forcedBase.Controller != null && CanAttackFlaks &&
         UnitCombatRules.IsHostile(unit.OwnerId, forcedBase.Controller.OwnerId);
 
-    /// <summary>The nearest hostile attackable Flak within sight range, or null (none for a troop that cannot damage Flaks).</summary>
+    /// <summary>The nearest hostile attackable Flak within <see cref="FlakAcquisitionRange"/>, or null (none for a troop that cannot damage Flaks).</summary>
     private FlakHealth AcquireFlak()
     {
         if (!CanAttackFlaks) return null;

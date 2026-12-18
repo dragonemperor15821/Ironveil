@@ -70,6 +70,9 @@ namespace Ironveil.Economy
         /// <summary>Military / Economy HUD value: "12 / 1,000" (in use / total earned = balance + in use).</summary>
         public static string UsedOfTotal(long used, long total) => Amount(used) + " / " + Amount(total);
 
+        /// <summary>Group Limit / Base Limit HUD value: "3/9" (groups or owned bases now / maximum).</summary>
+        public static string CountOfLimit(long current, long maximum) => Amount(current) + "/" + Amount(maximum);
+
         /// <summary>Full number with comma group separators, never abbreviated: 1500000 -> "1,500,000".</summary>
         public static string Amount(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
 

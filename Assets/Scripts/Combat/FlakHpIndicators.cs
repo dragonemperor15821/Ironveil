@@ -14,6 +14,10 @@ using UnityEngine.UI;
 ///   - it is in front of the camera and on screen, and its model is at least <see cref="MinModelPixels"/> tall on
 ///     screen. Zoomed far out the Flaks are specks and the labels go away, so 351 bases never flood the screen.
 ///
+/// TROOPS (Fix 5, 2026-12-18): the same labels also show a troop's percentage while its HP changes, in combat and while a
+/// Repair Crane heals it (<see cref="TroopHpDisplay"/> lists them: no scan over the army). Hidden in the fog for enemy
+/// troops, and when the model is smaller than <see cref="MinTroopPixels"/> on screen.
+///
 /// One screen-space overlay canvas (sorting order 10: under the HUD and menus, like the group labels), small bold
 /// labels pooled and reused; the text string changes only when the percentage does (cached "0%".."100%" strings), so
 /// a frame allocates nothing. Bases off screen are rejected with one projection of the base centre before their Flaks
@@ -26,6 +30,8 @@ public sealed class FlakHpIndicators : MonoBehaviour
     public const string HostName = "Flak HP Indicators";
     /// <summary>Smallest on-screen model height (pixels) at which a Flak shows its percentage.</summary>
     public const float MinModelPixels = 9f;
+    /// <summary>Smallest on-screen model size (pixels, its largest extent) at which a troop shows its percentage.</summary>
+    public const float MinTroopPixels = 14f;
     /// <summary>Label font size (pixels at canvas scale 1).</summary>
     public const int FontSize = 12;
     /// <summary>Gap between the top of the model and the label, pixels.</summary>
@@ -38,7 +44,10 @@ public sealed class FlakHpIndicators : MonoBehaviour
     /// <summary>One drawn indicator (read by tests).</summary>
     public sealed class Entry
     {
+        /// <summary>The Flak shown (null for a troop's label).</summary>
         public FlakHealth flak;
+        /// <summary>The troop shown (null for a Flak's label).</summary>
+        public UnitHealth troop;
         public int percent = -1;
         public Text text;
         public bool used;
@@ -82,6 +91,13 @@ public sealed class FlakHpIndicators : MonoBehaviour
         return null;
     }
 
+    /// <summary>The drawn indicator of <paramref name="troop"/>, or null when it is not shown.</summary>
+    public Entry Find(UnitHealth troop)
+    {
+        foreach (Entry e in entries) if (e.used && e.troop == troop) return e;
+        return null;
+    }
+
     private void Awake()
     {
         if (instance == null && Application.isPlaying) instance = this;
@@ -92,7 +108,11 @@ public sealed class FlakHpIndicators : MonoBehaviour
         if (instance == this) instance = null;
     }
 
-    private void LateUpdate() => Rebuild(Camera.main);
+    private void LateUpdate()
+    {
+        TroopHpDisplay.Tick(Time.deltaTime);
+        Rebuild(Camera.main);
+    }
 
     /// <summary>True when the HP of <paramref name="flak"/> may be shown at all (alive, specified, base visible). Pure of the camera.</summary>
     public static bool MayShow(FlakHealth flak)
@@ -120,6 +140,9 @@ public sealed class FlakHpIndicators : MonoBehaviour
                 IReadOnlyList<FlakHealth> flaks = s.Flaks;
                 for (int i = 0; i < flaks.Count; i++) TryDraw(flaks[i], cam);
             }
+
+            IReadOnlyList<TroopHpDisplay.Entry> troops = TroopHpDisplay.Entries;
+            for (int i = 0; i < troops.Count; i++) TryDraw(troops[i], cam);
         }
 
         for (int i = 0; i < entries.Count; i++)
@@ -127,6 +150,7 @@ public sealed class FlakHpIndicators : MonoBehaviour
             Entry e = entries[i];
             if (e.used) continue;
             e.flak = null;
+            e.troop = null;
             if (e.text != null && e.text.gameObject.activeSelf) e.text.gameObject.SetActive(false);
         }
     }
@@ -161,7 +185,27 @@ public sealed class FlakHpIndicators : MonoBehaviour
 
         Entry e = Take();
         e.flak = flak;
-        int p = flak.HealthPercent;
+        e.troop = null;
+        Write(e, flak.HealthPercent, spTop);
+    }
+
+    private void TryDraw(TroopHpDisplay.Entry troop, Camera cam)
+    {
+        if (!TroopHpDisplay.MayShow(troop.health)) return;
+        Vector3 point = troop.LabelPoint;
+        Vector3 sp = cam.WorldToScreenPoint(point);
+        if (sp.z <= 0f) return;
+        if (sp.x < -40f || sp.x > cam.pixelWidth + 40f || sp.y < -20f || sp.y > cam.pixelHeight + 40f) return;
+        if (Mathf.Abs(cam.WorldToScreenPoint(point + cam.transform.up * troop.Size).y - sp.y) < MinTroopPixels) return;
+
+        Entry e = Take();
+        e.flak = null;
+        e.troop = troop.health;
+        Write(e, troop.health.HealthPercent, sp);
+    }
+
+    private void Write(Entry e, int p, Vector3 screenPoint)
+    {
         if (p != e.percent)
         {
             e.percent = p;
@@ -171,7 +215,7 @@ public sealed class FlakHpIndicators : MonoBehaviour
 
         if (!e.text.gameObject.activeSelf) e.text.gameObject.SetActive(true);
         float scale = canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
-        ((RectTransform)e.text.transform).anchoredPosition = new Vector2(spTop.x, spTop.y + LabelGapPixels) / scale;
+        ((RectTransform)e.text.transform).anchoredPosition = new Vector2(screenPoint.x, screenPoint.y + LabelGapPixels) / scale;
     }
 
     /// <summary>Label colour: green above 60%, amber above 30%, red at or below. Pure.</summary>
@@ -185,12 +229,8 @@ public sealed class FlakHpIndicators : MonoBehaviour
     private Entry Take()
     {
         EnsureCanvas();
-        Entry e = null;
-        for (int i = 0; i < entries.Count; i++)
-        {
-            if (!entries[i].used) { e = entries[i]; break; }
-        }
-
+        // Labels are taken in order after every Rebuild reset, so the first unused one is always at usedCount.
+        Entry e = usedCount < entries.Count ? entries[usedCount] : null;
         if (e == null)
         {
             e = new Entry();

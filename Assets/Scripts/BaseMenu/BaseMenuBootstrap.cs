@@ -187,6 +187,12 @@ public sealed class BaseMenuBootstrap : MonoBehaviour
         {
             gameObject.AddComponent<BaseMenuAmmunitionRefillOption>();
         }
+
+        // The message over the empty troop boxes of base types without troop production (Heli types).
+        if (GetComponent<BaseMenuTroopNotice>() == null)
+        {
+            gameObject.AddComponent<BaseMenuTroopNotice>();
+        }
     }
 
     private void Start()

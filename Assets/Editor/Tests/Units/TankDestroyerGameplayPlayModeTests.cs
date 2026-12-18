@@ -48,9 +48,16 @@ namespace Ironveil.Units.Tests
 
         private static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
 
-        /// <summary>Angle between the muzzle's flat heading and the direction to <paramref name="target"/>.</summary>
-        private static float MuzzleError(GroundUnit u, GroundUnit target) =>
-            Vector3.Angle(Flat(u.Turret.Muzzle.forward), Flat(target.AimPoint - u.Turret.Muzzle.position));
+        /// <summary>Float noise allowed on top of the definition's aim tolerance (2 degrees).</summary>
+        internal const float AimEpsilon = 0.02f;
+
+        /// <summary>
+        /// Degrees between where the turret really points (its transform) and <paramref name="target"/>, in the game's own
+        /// reference: yaw about the turret ring in the frame of the HULL, which lies tilted on a slope. Measured on the flat
+        /// world plane instead, a correctly aimed gun looks degrees "off" on a slope (TankDestroyerSlopeAimTests).
+        /// </summary>
+        internal static float MuzzleError(GroundUnit u, GroundUnit target) =>
+            Mathf.Abs(Mathf.DeltaAngle(u.Turret.Turret.localEulerAngles.y, u.Turret.DesiredLocalYaw(target.AimPoint)));
 
         /// <summary>Invariants of a turreted piece on every frame: the gun fixed in the turret, the turret yaw only.</summary>
         private static void AssertTurret(GroundUnit u, string phase)
@@ -198,7 +205,7 @@ namespace Ironveil.Units.Tests
             {
                 GroundUnit v = shot.TargetUnit; float a = shot.Damage;
                 shots++;
-                if (MuzzleError(w.GetComponent<GroundUnit>(), v) > jt.aimToleranceDegrees + 0.5f) unaligned++;
+                if (MuzzleError(w.GetComponent<GroundUnit>(), v) > jt.aimToleranceDegrees + AimEpsilon) unaligned++;
             };
             foreach (GroundUnit u in jts) u.Weapon.ShotLaunched += onFired;
             var prevTurret = jts.Select(u => u.Turret.LocalYaw).ToArray();
@@ -252,7 +259,7 @@ namespace Ironveil.Units.Tests
                 System.Action<UnitWeapon, CombatProjectile> check = (w, shot) =>
                 {
                     GroundUnit v = shot.TargetUnit; float dmg = shot.Damage;
-                    if (MuzzleError(a0, v) > d.aimToleranceDegrees + 0.5f) unalignedShots++;
+                    if (MuzzleError(a0, v) > d.aimToleranceDegrees + AimEpsilon) unalignedShots++;
                     Assert.Less(Vector3.Distance(w.LastShotOrigin, a0.Turret.Muzzle.position), 1e-3f, n + ": the shot leaves the muzzle");
                     Assert.AreEqual(d.firepower, dmg, 1e-3f, n + ": effective firepower against a heavy tank");
                 };
@@ -275,7 +282,7 @@ namespace Ironveil.Units.Tests
                 Assert.Greater(firstShotAt, traverse * 0.9f, $"{n}: the first shot waited for the smooth traverse ({startError:0} deg at 90 deg/s)");
                 if (startError > 45f) Assert.Greater(firstShotAt, 0.4f, n + ": a wide traverse is never instant");
                 Assert.LessOrEqual(maxRate, 90f * 1.01f + 1f, n + ": never above 90 deg/s (smooth, no snap)");
-                Assert.LessOrEqual(MuzzleError(a0, still), d.aimToleranceDegrees, n + ": turret on the target");
+                Assert.LessOrEqual(MuzzleError(a0, still), d.aimToleranceDegrees + AimEpsilon, n + ": turret on the target");
                 Assert.Less(Vector3.Distance(pos0, a0.transform.position), 0.01f, n + ": aiming never moved the vehicle");
                 Object.Destroy(still.gameObject);
                 yield return null;
@@ -322,7 +329,7 @@ namespace Ironveil.Units.Tests
             System.Action<UnitWeapon, CombatProjectile> groupCheck = (w, shot) =>
             {
                 GroundUnit v = shot.TargetUnit; float dmg = shot.Damage;
-                if (MuzzleError(w.GetComponent<GroundUnit>(), v) > m18.aimToleranceDegrees + 0.5f) groupUnaligned++;
+                if (MuzzleError(w.GetComponent<GroundUnit>(), v) > m18.aimToleranceDegrees + AimEpsilon) groupUnaligned++;
             };
             foreach (GroundUnit u in m18s) u.Weapon.ShotLaunched += groupCheck;
             float tg = Time.time;
