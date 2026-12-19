@@ -88,6 +88,8 @@ public static class AmmunitionRefillRules
 /// exactly like troop production: storage check, every cost spent through TrySpend, and if any spend fails what was
 /// already spent is credited back, so nothing is charged and nothing is added. This is the ONLY source of new ammunition
 /// for the ammunition vehicles. Session state only (UnitAmmunition).
+/// The automatic base resupply of troops (SupportVehicleSystem.Resupply) pays the same price through the same payment
+/// (<see cref="AffordableRounds"/>, <see cref="TryPay"/>).
 /// </summary>
 public static class AmmunitionRefill
 {
@@ -169,21 +171,41 @@ public static class AmmunitionRefill
         AmmunitionRefillQuote q = Evaluate(b, vehicle, quantity, resources);
         if (q.status != AmmunitionRefillResult.Available) return q.status;
 
-        var spent = new List<KeyValuePair<ResourceType, long>>(3);
-        foreach (KeyValuePair<ResourceType, long> cost in q.costs)
-        {
-            if (!resources.TrySpend(cost.Key, cost.Value, out ResourceTransactionResult _))
-            {
-                foreach (KeyValuePair<ResourceType, long> back in spent) ResourceRefunds.CreditAboveCapacity(resources, back.Key, back.Value);
-                return AmmunitionRefillResult.SpendFailed;
-            }
-
-            spent.Add(cost);
-        }
-
+        if (!TryPay(resources, quantity)) return AmmunitionRefillResult.SpendFailed;
         int added = UnitAmmunition.Add(vehicle, quantity);
         Debug.Assert(added == quantity, "AmmunitionRefill: the validated quantity must fit");
         return AmmunitionRefillResult.Refilled;
+    }
+
+    /// <summary>How many rounds, at most <paramref name="wanted"/>, the current balances pay in full: the scarcest of the three resources decides.</summary>
+    public static int AffordableRounds(ResourceManager resources, int wanted)
+    {
+        if (wanted <= 0 || resources == null || !resources.IsInitialized) return 0;
+        long rounds = wanted;
+        foreach (KeyValuePair<ResourceType, long> c in AmmunitionRefillRules.CostPerUnit)
+            rounds = resources.TryGetBalance(c.Key, out long balance) ? System.Math.Min(rounds, balance / c.Value) : 0;
+        return (int)System.Math.Max(0, rounds);
+    }
+
+    /// <summary>
+    /// Pays for <paramref name="rounds"/> rounds: all three resources in full, or none (a refused spend gives back what was
+    /// already taken). ONE payment per resource whatever the number of rounds: every spend starts an income cycle in the
+    /// ledger, so paying round by round would multiply the player's income.
+    /// </summary>
+    public static bool TryPay(ResourceManager resources, int rounds)
+    {
+        if (rounds <= 0 || resources == null) return false;
+        KeyValuePair<ResourceType, long>[] prices = AmmunitionRefillRules.CostPerUnit;
+        foreach (KeyValuePair<ResourceType, long> c in prices)
+            if (!resources.CanSpend(c.Key, c.Value * rounds)) return false;
+        for (int i = 0; i < prices.Length; i++)
+        {
+            if (resources.TrySpend(prices[i].Key, prices[i].Value * rounds, out ResourceTransactionResult _)) continue;
+            for (int k = 0; k < i; k++) ResourceRefunds.CreditAboveCapacity(resources, prices[k].Key, prices[k].Value * rounds);
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>"85,000 Iron · 60,000 Aluminium · 90,000 Fuel". Pure.</summary>

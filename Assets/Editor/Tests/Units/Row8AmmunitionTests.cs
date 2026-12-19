@@ -11,10 +11,10 @@ namespace Ironveil.Units.Tests
     /// <summary>
     /// Row 8 ammunition revision (user specification 2026-12-08):
     ///   - capacities: Ammunition Support Tank 40 supply loads, Karl Ammunition Tank 4 Karl shells, both produced full;
-    ///   - automatic transfer ONLY after a consumption event (UnitAmmunition.TryConsume): 1 round consumed = 1 transferred,
+    ///   - automatic transfer (2026-12-19: also without a consumption event, see AmmunitionResupplyTests): 1 round = 1 load,
     ///     multi-round events, partial transfers from a short carrier, the receiver's capacity, nearest carrier first,
     ///     the Karl Ammunition Tank only to the Karl-Gerät, the Ammunition Support Tank never to it, nothing without a near
-    ///     carrier, nothing without consumption, nothing over time;
+    ///     carrier, nothing over time;
     ///   - refill purchases at ANY player-owned base (several base types), never at enemy / neutral bases: exact price per
     ///     unit (8,500 Iron, 6,000 Aluminium, 9,000 Fuel), exact deduction, insufficient resources, partial refills,
     ///     capacity limits, the user's two examples;
@@ -149,7 +149,7 @@ namespace Ironveil.Units.Tests
         }
 
         [Test]
-        public void ShortCarrier_TransfersOnlyWhatItHas_ShortfallIsNotMadeUpLater()
+        public void ShortCarrier_TransfersOnlyWhatItHas_TheRestFollowsOnceItIsRefilled()
         {
             GroundUnit a = Spawn(ammo, Far);
             GroundUnit g = Spawn(gpf, Far + new Vector3(0f, 0f, 1f));
@@ -162,10 +162,11 @@ namespace Ironveil.Units.Tests
 
             UnitAmmunition.Set(a, 40); // refilled (purchase), still parked next to the GPF
             Run(5f, 0.05f);
-            Assert.AreEqual(37, UnitAmmunition.Get(g), "a refilled carrier does not top up past events: only a new consumption transfers");
+            Assert.AreEqual(40, UnitAmmunition.Get(g), "the refilled carrier makes up the missing 3 without a shot");
+            Assert.AreEqual(37, UnitAmmunition.Get(a));
             Assert.IsTrue(UnitAmmunition.TryConsume(g, 1));
-            Assert.AreEqual(37, UnitAmmunition.Get(g), "the new event: 1 consumed, 1 transferred (37 - 1 + 1)");
-            Assert.AreEqual(39, UnitAmmunition.Get(a));
+            Assert.AreEqual(40, UnitAmmunition.Get(g), "1 consumed, 1 transferred at once");
+            Assert.AreEqual(36, UnitAmmunition.Get(a));
         }
 
         [Test]
@@ -223,11 +224,11 @@ namespace Ironveil.Units.Tests
             Assert.AreEqual(16, UnitAmmunition.Get(kat));
             Assert.AreEqual(40, UnitAmmunition.Get(a));
 
-            // Moving next to it later does not refill past consumption.
+            // Moving next to it later refills it (2026-12-19).
             g.transform.position = Far + new Vector3(0f, 0f, 1f);
             Run(5f, 0.05f);
-            Assert.AreEqual(36, UnitAmmunition.Get(g));
-            Assert.AreEqual(40, UnitAmmunition.Get(a));
+            Assert.AreEqual(40, UnitAmmunition.Get(g));
+            Assert.AreEqual(36, UnitAmmunition.Get(a));
 
             // An enemy carrier never supplies.
             GroundUnit enemyCarrier = Spawn(ammo, Far + new Vector3(500f, 0f, 1f), "ENEMY_GROUND");
@@ -237,7 +238,7 @@ namespace Ironveil.Units.Tests
         }
 
         [Test]
-        public void NoConsumption_NoTransfer()
+        public void NoConsumption_StillRefilled()
         {
             GroundUnit a = Spawn(ammo, Far);
             GroundUnit k = Spawn(karlAmmo, Far + new Vector3(2f, 0f, 0f));
@@ -246,15 +247,15 @@ namespace Ironveil.Units.Tests
             UnitAmmunition.Set(g, 10); // lowered without a consumption event (e.g. a save restore)
             UnitAmmunition.Set(gerat, 1);
             Run(30f, 0.1f);
-            Assert.AreEqual(10, UnitAmmunition.Get(g), "no consumption event: no transfer");
-            Assert.AreEqual(1, UnitAmmunition.Get(gerat));
-            Assert.AreEqual(40, UnitAmmunition.Get(a));
-            Assert.AreEqual(4, UnitAmmunition.Get(k));
-            Assert.IsFalse(UnitAmmunition.TryConsume(gerat, 2), "cannot consume more than it holds");
-            Assert.AreEqual(1, UnitAmmunition.Get(gerat));
-            Assert.AreEqual(4, UnitAmmunition.Get(k), "a refused consumption transfers nothing");
+            Assert.AreEqual(40, UnitAmmunition.Get(g), "no shot needed");
+            Assert.AreEqual(4, UnitAmmunition.Get(gerat));
+            Assert.AreEqual(10, UnitAmmunition.Get(a), "40 - 30");
+            Assert.AreEqual(1, UnitAmmunition.Get(k), "4 - 3");
+            Assert.IsFalse(UnitAmmunition.TryConsume(gerat, 5), "cannot consume more than it holds");
+            Assert.AreEqual(4, UnitAmmunition.Get(gerat));
+            Assert.AreEqual(1, UnitAmmunition.Get(k), "a refused consumption transfers nothing");
             Assert.IsFalse(UnitAmmunition.TryConsume(g, 0));
-            Assert.AreEqual(40, UnitAmmunition.Get(a));
+            Assert.AreEqual(10, UnitAmmunition.Get(a));
             Assert.AreEqual(0, UnitAmmunition.Capacity(Spawn(priest, Far + new Vector3(-2f, 0f, 0f))), "unlimited ammunition: nothing to consume or supply");
             Assert.IsFalse(UnitAmmunition.TryConsume(Spawn(lee, Far + new Vector3(-4f, 0f, 0f)), 1), "a unit without limited ammunition consumes nothing");
         }
@@ -287,7 +288,7 @@ namespace Ironveil.Units.Tests
         }
 
         [Test]
-        public void ArtilleryFiring_StillConsumesNothing_UntilTheCombatImplementationCallsTheHook()
+        public void ArtilleryFiring_SpendsOneRoundPerShot_ReplacedByTheNearCarrier()
         {
             GroundUnit k = Spawn(karlAmmo, Far + new Vector3(0f, 0f, -1f));
             GroundUnit g = Spawn(karl, Far);
@@ -297,9 +298,11 @@ namespace Ironveil.Units.Tests
             created.Add(targetDef);
             GroundUnit target = Spawn(targetDef, Far + new Vector3(0f, 0f, 6f), "ENEMY_GROUND");
             Run(80f, 0.05f);
-            Assert.Greater(g.Weapon.ShotsFired, 1, "the Karl-Gerät fires exactly as before");
-            Assert.AreEqual(4, UnitAmmunition.Get(g), "its firing behaviour is not invented here: nothing is spent yet");
-            Assert.AreEqual(4, UnitAmmunition.Get(k), "so nothing is transferred");
+            int shots = g.Weapon.ShotsFired;
+            Assert.Greater(shots, 1, "the Karl-Gerät fires on its reload as before");
+            Assert.LessOrEqual(shots, 4);
+            Assert.AreEqual(4, UnitAmmunition.Get(g), "Fix 9: every shot is spent and replaced 1:1 by the near carrier");
+            Assert.AreEqual(4 - shots, UnitAmmunition.Get(k), "from the carrier's own shells");
             Assert.Less(target.Health.CurrentHealth, target.Health.MaxHealth);
         }
 

@@ -512,14 +512,14 @@ namespace Ironveil.Units.Tests
         // ------------------------------------------------------------ ammunition (transfer and refill: Row8AmmunitionTests)
 
         [Test]
-        public void ArtilleryAmmunition_StillRecordedOnly_FiringConsumesNothing()
+        public void ArtilleryAmmunition_EveryShotSpendsOneRound()
         {
-            // Row 6 behaviour is preserved: consumption is the deferred Phase 2, so firing never spends ammunition.
+            // Fix 9 (2026-12-19) wired the deferred consumption: one round per shot (details: GroupAmmunitionTests).
             GroundUnit karl = Spawn(Catalog("karlgeraet"), BaseController.PlayerOwnerId, Far);
             GroundUnit target = Target(Far + new Vector3(0f, 0f, 6f));
             Run(80f, 0.05f);
-            Assert.Greater(karl.Weapon.ShotsFired, 1, "the Karl-Gerät fires as before");
-            Assert.AreEqual(4, UnitAmmunition.Get(karl), "and still holds its 4 shells");
+            Assert.Greater(karl.Weapon.ShotsFired, 1, "the Karl-Gerät fires on its reload as before");
+            Assert.AreEqual(4 - karl.Weapon.ShotsFired, UnitAmmunition.Get(karl), "one shell per shot, no carrier near");
             Assert.Greater(Damage(target), 0f);
         }
 

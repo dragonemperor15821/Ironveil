@@ -10,15 +10,15 @@ using UnityEngine;
 ///   - the ammunition vehicles start FULL too (Ammunition Support Tank 40 supply loads, Karl Ammunition Tank 4 Karl
 ///     shells); they are refilled only by a purchase at a player-owned base (<see cref="AmmunitionRefill"/>, Row 8 menu);
 ///   - a count never leaves 0..capacity (every add / remove is clamped), so individual ammunition limits always hold.
-/// Replenishment (revision 2026-12-08) is driven by CONSUMPTION only: <see cref="TryConsume"/> raises <see cref="Consumed"/>
-/// and immediately asks <see cref="SupportVehicleSystem.ReplenishAfterConsumption"/> to transfer the same number of
-/// rounds from a near eligible carrier (1:1). Nothing regenerates on a timer.
+/// Resupply (2026-12-19): <see cref="SupportVehicleSystem"/> refills every unit that is missing rounds from near friendly
+/// suppliers (ammunition vehicles, bases), fired or not, empty units included. <see cref="TryConsume"/> also asks for the
+/// rounds just spent at once. Without a supplier in reach nothing regenerates.
 /// Units without a capacity (every other troop, and the M7 Priest / Wespe "unlimited") have no entry and are never
 /// supplied.
 ///
-/// Consumption is NOT wired into combat yet: the Row 6 artillery still fires without spending ammunition (its firing
-/// behaviour belongs to the upcoming combat implementation). <see cref="TryConsume"/> is the single hook that
-/// implementation calls per shot; replenishment then follows automatically.
+/// Combat (Fix 9, 2026-12-19): UnitWeapon spends ONE round per shot through <see cref="TryConsume"/> (one shell, one
+/// Katyusha salvo), so replenishment follows automatically; a unit with none left holds fire (<see cref="CanShoot"/>).
+/// A group's label shows the sum over its living members (<see cref="TryGetTotal"/>).
 /// Session state only (no persistence until the save system; see <see cref="Snapshot"/>).
 /// </summary>
 public static class UnitAmmunition
@@ -94,10 +94,10 @@ public static class UnitAmmunition
 
     /// <summary>
     /// Spends exactly <paramref name="amount"/> rounds (one consumption event), or nothing when fewer are left. Then
-    /// raises <see cref="Consumed"/> and replenishes immediately from near eligible carriers, 1 round per round consumed,
-    /// limited by the carriers' remaining ammunition and this unit's capacity
-    /// (<see cref="SupportVehicleSystem.ReplenishAfterConsumption"/>). The hook for ammunition use in combat: nothing in
-    /// combat calls it yet. Ammunition vehicles do not consume (they transfer), so they are refused here.
+    /// raises <see cref="Consumed"/> and replenishes immediately from near eligible suppliers, 1 round per round consumed,
+    /// limited by the vehicles' remaining ammunition and this unit's capacity
+    /// (<see cref="SupportVehicleSystem.ReplenishAfterConsumption"/>). The hook for ammunition use in combat (UnitWeapon,
+    /// once per shot). Ammunition vehicles do not consume (they transfer), so they are refused here.
     /// </summary>
     public static bool TryConsume(GroundUnit unit, int amount)
     {
@@ -106,6 +106,29 @@ public static class UnitAmmunition
         Consumed?.Invoke(unit, amount);
         SupportVehicleSystem.ReplenishAfterConsumption(unit, amount);
         return true;
+    }
+
+    /// <summary>True when <paramref name="unit"/>'s weapon has a round to fire: unlimited ammunition, or at least one left.</summary>
+    public static bool CanShoot(GroundUnit unit) =>
+        unit == null || unit.Definition == null || !unit.Definition.UsesLimitedAmmunition || Get(unit) > 0;
+
+    /// <summary>
+    /// Sum of the ACTUAL remaining ammunition of the living units of <paramref name="units"/> that have a capacity (Fix 9:
+    /// the group label). False when none of them has one (unlimited or unarmed troops): nothing to show.
+    /// </summary>
+    public static bool TryGetTotal(IReadOnlyList<GroundUnit> units, out int total)
+    {
+        total = 0;
+        bool any = false;
+        for (int i = 0; i < units.Count; i++)
+        {
+            GroundUnit u = units[i];
+            if (u == null || !u.IsAlive || !HasCapacity(u)) continue;
+            any = true;
+            total += Get(u);
+        }
+
+        return any;
     }
 
     /// <summary>Sets a count, clamped to 0..capacity (save-system restore, tests).</summary>

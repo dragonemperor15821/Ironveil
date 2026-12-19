@@ -14,6 +14,11 @@ using UnityEngine.UI;
 /// where the player's fog of war shows it (FogOfWar.SampleVisibility), so a hidden enemy group is never revealed by its
 /// label. (TroopGroups holds the player's groups only today; the owner rule is in place for any later enemy groups.)
 ///
+/// AMMUNITION (Fix 9, 2026-12-19): a group with troops of limited ammunition (artillery, ammunition vehicles) has a third
+/// line under the other two: the sum of the rounds its living members hold NOW (UnitAmmunition.TryGetTotal; re-read every
+/// frame, nothing stored here), red "0" when empty. Other groups have no such line. The label of such a group moves up
+/// just enough to clear any HP percentage (FlakHpIndicators) it would cover.
+///
 /// SELECTION INDICATOR - SELECTED GROUPS ONLY: a green area on the ground under each selected group - a translucent
 /// green fill bounded by a solid green band - shaped as the convex hull of a padded circle round every member, so it
 /// surrounds the formation, follows its position and orientation and changes with its size. It is drawn only while the
@@ -24,6 +29,7 @@ using UnityEngine.UI;
 /// </summary>
 [DisallowMultipleComponent]
 [AddComponentMenu("")]
+[DefaultExecutionOrder(100)] // after FlakHpIndicators' LateUpdate: labels are placed around this frame's HP percentages
 public sealed class GroupSelectionIndicator : MonoBehaviour
 {
     /// <summary>Width of the outline band (world units).</summary>
@@ -35,6 +41,10 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
     public static readonly Color SelectionGreen = new Color(0.35f, 1f, 0.35f, 1f);
     public static readonly Color FriendlyLabel = new Color(0.55f, 1f, 0.6f, 1f);
     public static readonly Color HostileLabel = new Color(1f, 0.42f, 0.38f, 1f);
+    /// <summary>Ammunition line while rounds are left (white: told apart from the green HP percentages).</summary>
+    public static readonly Color AmmunitionLabel = new Color(1f, 1f, 1f, 1f);
+    /// <summary>Ammunition line of an empty group ("0").</summary>
+    public static readonly Color NoAmmunitionLabel = new Color(1f, 0.2f, 0.16f, 1f);
     private const int CirclePoints = 10;
 
     /// <summary>One drawn selection indicator (read by tests).</summary>
@@ -58,6 +68,13 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         public TroopGroups.Group group;
         public string name;
         public string count;
+        /// <summary>Third line: the group's remaining ammunition ("210", "0"); null for a group without limited ammunition.</summary>
+        public string ammunition;
+        public Color ammunitionColour;
+        /// <summary>Everything drawn, as rich text.</summary>
+        public string Drawn => text != null ? text.text : string.Empty;
+        /// <summary>Screen rectangle of the drawn text (pixels); read while <see cref="shown"/>.</summary>
+        public Rect ScreenRect { get; internal set; }
         public Vector3 anchor;
         public bool shown;
         public Color colour;
@@ -74,6 +91,8 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
     private readonly List<Color> colours = new List<Color>(128);
     private readonly List<Vector2> uvs = new List<Vector2>(128);
     private readonly List<int> triangles = new List<int>(384);
+    private readonly List<Rect> hpRects = new List<Rect>(32);
+    private FlakHpIndicators hpLabels;
     private Canvas labelCanvas;
     private Font font;
 
@@ -94,6 +113,12 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         get { foreach (Label l in labels) if (l.used) yield return l; }
     }
 
+    /// <summary>The HP percentages to keep clear of: the running instance (tests may set their own).</summary>
+    public FlakHpIndicators HpLabels { get => hpLabels != null ? hpLabels : FlakHpIndicators.Instance; set => hpLabels = value; }
+
+    /// <summary>The label canvas (null until the first label). Evidence captures re-target it to their render camera.</summary>
+    public Canvas LabelCanvas => labelCanvas;
+
     public void Bind(UnitSelectionController controller)
     {
         selection = controller;
@@ -113,6 +138,7 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
             for (int i = 0; i < selected.Count; i++) DrawSelection(selected[i]);
         }
 
+        CollectHpRects();
         IReadOnlyList<TroopGroups.Group> groups = TroopGroups.Groups;
         for (int i = 0; i < groups.Count; i++) DrawLabel(groups[i], cam);
 
@@ -185,6 +211,13 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         l.group = group;
         l.name = NameOf(group);
         l.count = CountLine(group, out _);
+        l.ammunition = null;
+        if (UnitAmmunition.TryGetTotal(group.Members, out int rounds))
+        {
+            l.ammunition = rounds.ToString();
+            l.ammunitionColour = rounds > 0 ? AmmunitionLabel : NoAmmunitionLabel;
+        }
+
         l.anchor = new Vector3(centre.x, Mathf.Max(top, centre.y) + 0.45f, centre.z);
         bool friendly = owner == BaseController.PlayerOwnerId;
         l.colour = friendly ? FriendlyLabel : HostileLabel;
@@ -241,9 +274,49 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         if (l.text.gameObject.activeSelf != l.shown) l.text.gameObject.SetActive(l.shown);
         if (!l.shown) return;
         l.text.color = l.colour;
-        l.text.text = $"<b>{l.name}</b>\n{l.count}";
+        l.text.text = l.ammunition == null
+            ? $"<b>{l.name}</b>\n{l.count}"
+            : $"<b>{l.name}</b>\n{l.count}\n<b><color=#{ColorUtility.ToHtmlStringRGB(l.ammunitionColour)}>{l.ammunition}</color></b>";
         float scale = labelCanvas.scaleFactor > 0f ? labelCanvas.scaleFactor : 1f;
-        ((RectTransform)l.text.transform).anchoredPosition = new Vector2(sp.x, sp.y) / scale;
+        Vector2 size = new Vector2(l.text.preferredWidth, l.text.preferredHeight) * scale;
+        var rectOnScreen = new Rect(sp.x - size.x * 0.5f, sp.y, size.x, size.y);
+        if (l.ammunition != null) rectOnScreen.y = ClearOf(rectOnScreen, hpRects);
+        l.ScreenRect = rectOnScreen;
+        ((RectTransform)l.text.transform).anchoredPosition = new Vector2(sp.x, rectOnScreen.y) / scale;
+    }
+
+    /// <summary>Screen rectangles of the HP percentages drawn now (same overlay pixels as the group labels).</summary>
+    private void CollectHpRects()
+    {
+        hpRects.Clear();
+        FlakHpIndicators hp = HpLabels;
+        if (hp == null || hp.VisibleCount == 0 || hp.LabelCanvas == null) return;
+        float scale = hp.LabelCanvas.scaleFactor > 0f ? hp.LabelCanvas.scaleFactor : 1f;
+        foreach (FlakHpIndicators.Entry e in hp.Visible)
+        {
+            Vector2 p = ((RectTransform)e.text.transform).anchoredPosition * scale;
+            float w = e.text.preferredWidth * scale, h = e.text.preferredHeight * scale;
+            hpRects.Add(new Rect(p.x - w * 0.5f, p.y, w, h));
+        }
+    }
+
+    /// <summary>The lowest bottom edge at or above <paramref name="label"/>'s at which it overlaps none of <paramref name="others"/>. Pure.</summary>
+    public static float ClearOf(Rect label, List<Rect> others)
+    {
+        for (int pass = 0; pass <= others.Count; pass++)
+        {
+            bool moved = false;
+            for (int i = 0; i < others.Count; i++)
+            {
+                if (!label.Overlaps(others[i])) continue;
+                label.y = others[i].yMax;
+                moved = true;
+            }
+
+            if (!moved) break;
+        }
+
+        return label.y;
     }
 
     // ------------------------------------------------------------------ selection indicator

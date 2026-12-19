@@ -70,8 +70,8 @@ public sealed class UnitSystemDriver : MonoBehaviour
             u.Tick(deltaSeconds);
         }
 
-        // Row 8 support functions (Conquest Truck base capture), after the units moved; independent of combat. Ammunition
-        // transfer is not stepped: it follows each consumption (UnitAmmunition.TryConsume).
+        // Row 8 support functions (Conquest Truck base capture), after the units moved; independent of combat. The
+        // ammunition resupply (vehicles and bases) runs here too, whether or not anybody fires.
         SupportVehicleSystem.Tick(deltaSeconds);
 
         // Combat Visuals Stage 2: projectiles in flight advance after every unit moved and fired; arrivals apply damage.

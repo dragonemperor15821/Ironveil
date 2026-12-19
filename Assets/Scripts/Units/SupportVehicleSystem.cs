@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Ironveil.Economy;
 using UnityEngine;
 
 /// <summary>Why a Conquest Truck may or may not capture a base (<see cref="SupportVehicleRules.EvaluateCapture"/>).</summary>
@@ -158,13 +159,52 @@ public static class SupportVehicleRules
         return b.OwnerId == truck.OwnerId ? BaseCaptureResult.Capturable : BaseCaptureResult.OwnerCannotCapture;
     }
 
-    /// <summary>True when <paramref name="receiver"/> may take ammunition from <paramref name="carrier"/> (role rules only; not range).</summary>
+    /// <summary>
+    /// True for a live unit that anything may resupply at all: it fires a finite ammunition and is not an air unit (neither
+    /// ammunition vehicles nor bases supply helicopters and aircraft). Ammunition vehicles are not receivers: their load is
+    /// bought (<see cref="AmmunitionRefill"/>).
+    /// </summary>
+    public static bool CanBeResupplied(GroundUnit receiver) =>
+        receiver != null && receiver.IsAlive && receiver.Definition != null && receiver.Definition.UsesLimitedAmmunition &&
+        receiver.Definition.domain != UnitDomain.Helicopter && receiver.Definition.domain != UnitDomain.Aircraft;
+
+    /// <summary>
+    /// True when <paramref name="b"/> may refill <paramref name="receiver"/> (rules only; not range): a live base of the same
+    /// or an allied owner. Never the Karl-Gerät (only its own ammunition vehicle), never from a neutral or enemy base.
+    /// </summary>
+    public static bool CanBaseSupply(BaseController b, GroundUnit receiver) =>
+        b != null && b.isActiveAndEnabled && CanBeResupplied(receiver) && receiver.Definition.unitId != KarlGeraetUnitId &&
+        UnitCombatRules.IsFriendly(b.OwnerId, receiver.OwnerId);
+
+    /// <summary>The nearest base that may refill <paramref name="receiver"/> within UnitDeploymentSettings.baseResupplyRadius, or null.</summary>
+    public static BaseController SupplyingBase(GroundUnit receiver)
+    {
+        if (!CanBeResupplied(receiver)) return null;
+        BaseController best = null;
+        float reach = UnitDeploymentSettings.Current.baseResupplyRadius;
+        IReadOnlyList<GroundNavigation.Circle> list = GroundNavigation.Obstacles;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!list[i].footprint || !CanBaseSupply(list[i].owner, receiver)) continue;
+            float d = Flat(receiver.transform.position, list[i].owner.transform.position);
+            if (d > reach) continue;
+            best = list[i].owner;
+            reach = d;
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// True when <paramref name="receiver"/> may take ammunition from <paramref name="carrier"/> (role rules only; not range):
+    /// a ready vehicle of the same or an allied owner.
+    /// </summary>
     public static bool CanSupply(GroundUnit carrier, GroundUnit receiver)
     {
-        if (carrier == null || receiver == null || carrier == receiver) return false;
+        if (carrier == null || carrier == receiver || !CanBeResupplied(receiver)) return false;
         UnitDefinition c = carrier.Definition, r = receiver.Definition;
-        if (c == null || r == null || !c.IsAmmunitionCarrier || !r.UsesLimitedAmmunition) return false;
-        if (!carrier.IsAlive || !receiver.IsAlive || carrier.OwnerId != receiver.OwnerId) return false;
+        if (c == null || !c.IsAmmunitionCarrier) return false;
+        if (!carrier.IsAlive || carrier.State != UnitState.Ready || !UnitCombatRules.IsFriendly(carrier.OwnerId, receiver.OwnerId)) return false;
         bool karl = r.unitId == KarlGeraetUnitId;
         // Karl shells go exclusively to the Karl-Gerät, and the Karl-Gerät takes only Karl shells from its own carrier.
         return c.supportRole == UnitSupportRole.KarlAmmunitionSupply ? karl : !karl;
@@ -201,11 +241,18 @@ public static class SupportVehicleRules
 /// Runs the Row 8 support functions, independently of combat, from the single unit step (UnitSystemDriver), once per
 /// <see cref="StepSeconds"/>:
 ///   - Conquest Truck (APC): captures a neutral base through its capture order only (ConquestCapture, ticked every step).
-/// Ammunition transfer is NOT stepped: it happens only when a unit consumes ammunition (UnitAmmunition.TryConsume calls
-/// <see cref="ReplenishAfterConsumption"/>), so nothing regenerates over time:
-///   - Ammunition Support Tank: supply loads to near friendly units that use ammunition (not the Karl-Gerät);
-///   - Karl Ammunition Tank: Karl shells to a near Karl-Gerät only.
-/// Ammunition vehicles are refilled by purchase at a player-owned base (<see cref="AmmunitionRefill"/>).
+///   - Ammunition resupply (2026-12-19): every unit missing rounds is refilled from near FRIENDLY suppliers (own or allied:
+///     UnitCombatRules.IsFriendly), whether or not it fires, empty units included (<see cref="Resupply"/>):
+///       a base, within UnitDeploymentSettings.baseResupplyRadius: every unit except the Karl-Gerät;
+///       Ammunition Support Tank: supply loads, 1 per round, to every unit except the Karl-Gerät;
+///       Karl Ammunition Tank: Karl shells to a Karl-Gerät only;
+///       air units: from nobody.
+///     As before there is no transfer rate: what is needed and available moves at once. A shot asks for its round
+///     immediately (UnitAmmunition.TryConsume), anything else follows on the next step.
+/// A vehicle's load is finite and is deducted round by round; it was paid for when it was bought, so nothing is charged
+/// again. A BASE has no ammunition stock: every round it supplies is PAID at the existing refill price (AmmunitionRefillRules)
+/// by the owner of the troop that receives it, also at an allied base. What cannot be paid is not supplied. Only the player
+/// has a resource balance, so a base supplies nobody else's troops. Ammunition vehicles are refilled only by purchase at a player-owned base (<see cref="AmmunitionRefill"/>).
 /// </summary>
 public static class SupportVehicleSystem
 {
@@ -220,12 +267,16 @@ public static class SupportVehicleSystem
     /// <summary>Raised after ammunition moved: (carrier, receiver, rounds).</summary>
     public static event System.Action<GroundUnit, GroundUnit, int> AmmunitionTransferred;
 
+    /// <summary>Raised after a base refilled a unit: (base, receiver, rounds).</summary>
+    public static event System.Action<BaseController, GroundUnit, int> BaseResupplied;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetForPlaySession()
     {
         timer = 0f;
         BaseCaptured = null;
         AmmunitionTransferred = null;
+        BaseResupplied = null;
     }
 
     public static void Tick(float deltaSeconds)
@@ -238,7 +289,7 @@ public static class SupportVehicleSystem
         Step();
     }
 
-    /// <summary>One support step for every live support vehicle (tests call it directly).</summary>
+    /// <summary>One support step for every live unit: resupply and support vehicles (tests call it directly).</summary>
     public static void Step()
     {
         UnitAmmunition.PruneDestroyed();
@@ -246,7 +297,8 @@ public static class SupportVehicleSystem
         for (int i = 0; i < all.Count; i++)
         {
             GroundUnit u = all[i];
-            if (u == null || !u.IsAlive || u.Definition == null || !u.Definition.IsSupportVehicle) continue;
+            if (u == null || !u.IsAlive || u.Definition == null) continue;
+            if (u.Definition.UsesLimitedAmmunition) Resupply(u, int.MaxValue);
             if (u.Definition.supportRole == UnitSupportRole.BaseConquest) StepConquest(u);
         }
     }
@@ -264,21 +316,49 @@ public static class SupportVehicleSystem
     /// <summary>Raises <see cref="BaseCaptured"/> (ConquestCapture, when an APC completed a capture).</summary>
     internal static void NotifyCaptured(GroundUnit truck, BaseController b) => BaseCaptured?.Invoke(truck, b);
 
+    /// <summary>
+    /// The resource balance that pays for ammunition supplied to <paramref name="ownerId"/>'s troops: the player's, for the
+    /// player's troops only. No other owner has one (null), and nobody is charged for somebody else's troops.
+    /// </summary>
+    public static ResourceManager PayerFor(string ownerId) => ownerId == BaseController.PlayerOwnerId ? ResourceManager.Instance : null;
+
+    /// <summary>Sells up to <paramref name="wanted"/> rounds to the receiver at a base in reach; returns the rounds paid and supplied.</summary>
+    private static int SupplyFromBase(GroundUnit receiver, int wanted)
+    {
+        ResourceManager payer = PayerFor(receiver.OwnerId);
+        int rounds = AmmunitionRefill.AffordableRounds(payer, wanted);
+        if (rounds <= 0) return 0;
+        BaseController depot = SupportVehicleRules.SupplyingBase(receiver);
+        if (depot == null || !AmmunitionRefill.TryPay(payer, rounds)) return 0;
+        int added = UnitAmmunition.Add(receiver, rounds);
+        Debug.Assert(added == rounds, "SupportVehicleSystem: every paid round must fit");
+        BaseResupplied?.Invoke(depot, receiver, added);
+        return added;
+    }
+
     private static readonly System.Comparison<GroundUnit> nearestFirst = (a, b) =>
         (a.transform.position - origin).sqrMagnitude.CompareTo((b.transform.position - origin).sqrMagnitude);
     private static Vector3 origin;
 
     /// <summary>
     /// Automatic transfer after <paramref name="receiver"/> consumed <paramref name="consumed"/> rounds in ONE event: the
-    /// same number of rounds (1:1) is transferred from near eligible carriers, nearest first, each giving at most what it
-    /// holds; the total never exceeds what the receiver is missing. No carrier near (or all empty): nothing happens, and a
-    /// shortfall is not made up later. Returns the rounds transferred.
+    /// same number of rounds (1:1) is supplied (<see cref="Resupply"/>). Returns the rounds transferred.
     /// </summary>
-    public static int ReplenishAfterConsumption(GroundUnit receiver, int consumed)
+    public static int ReplenishAfterConsumption(GroundUnit receiver, int consumed) => Resupply(receiver, consumed);
+
+    /// <summary>
+    /// Supplies up to <paramref name="limit"/> rounds to <paramref name="receiver"/>, never more than it is missing: first
+    /// from a friendly base in reach, as many rounds as the receiver's owner can pay; what is still missing from near eligible
+    /// ammunition vehicles, nearest first, each giving at most what it holds. Returns the rounds supplied.
+    /// </summary>
+    public static int Resupply(GroundUnit receiver, int limit)
     {
-        if (consumed <= 0 || receiver == null || !receiver.IsAlive || receiver.Definition == null || !receiver.Definition.UsesLimitedAmmunition) return 0;
-        int wanted = Mathf.Min(consumed, UnitAmmunition.Missing(receiver));
+        if (limit <= 0 || !SupportVehicleRules.CanBeResupplied(receiver)) return 0;
+        int wanted = Mathf.Min(limit, UnitAmmunition.Missing(receiver));
         if (wanted <= 0) return 0;
+        int total = SupplyFromBase(receiver, wanted);
+        if (total >= wanted) return total;
+
         buffer.Clear();
         float largest = receiver.Definition.footprintRadius;
         IReadOnlyList<GroundUnit> all = UnitRegistry.All;
@@ -288,7 +368,6 @@ public static class SupportVehicleSystem
         UnitRegistry.QueryRadius(receiver.transform.position, receiver.Definition.footprintRadius + largest + SupportVehicleRules.TransferReach(null, null) + 0.01f, buffer);
         origin = receiver.transform.position;
         buffer.Sort(nearestFirst);
-        int total = 0;
         for (int i = 0; i < buffer.Count && total < wanted; i++)
         {
             GroundUnit carrier = buffer[i];

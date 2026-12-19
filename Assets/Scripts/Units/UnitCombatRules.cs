@@ -18,6 +18,16 @@ public static class UnitCombatRules
         return alliances == null || !alliances.AreAllied(ownerA, ownerB);
     }
 
+    /// <summary>
+    /// True when two owners are on the same side: the same owner, or allied through the alliance seam. NEUTRAL is nobody's
+    /// friend (not even another neutral's), and "not hostile" alone is never enough.
+    /// </summary>
+    public static bool IsFriendly(string ownerA, string ownerB)
+    {
+        if (ownerA == BaseController.NeutralOwnerId || ownerB == BaseController.NeutralOwnerId) return false;
+        return RepairCraneService.ResolveRelation(ownerA, ownerB) != RepairRelation.Other;
+    }
+
     /// <summary>Damage dealt by one attack of <paramref name="firepower"/> on a target (armour = hit points: no reduction).</summary>
     public static float DamagePerHit(float firepower) => firepower > 0f ? firepower : 0f;
 

@@ -228,8 +228,8 @@ public sealed class UnitDefinition : ScriptableObject
 
     [Header("Ammunition (Row 6 artillery)")]
     [Tooltip("Ammunition capacity as SPECIFIED (Karl-Gerät 3 shells, Katyusha 8 salvos, ...). 0 = the unit has no " +
-             "ammunition limit (every earlier troop). It is the limit of the runtime count (UnitAmmunition); combat does not " +
-             "consume ammunition yet, so firing never reads it. Row 8 carriers replenish only after a consumption.")]
+             "ammunition limit (every earlier troop). It is the limit of the runtime count (UnitAmmunition); every " +
+             "shot spends one and an empty unit holds fire. Near friendly suppliers refill it (SupportVehicleSystem).")]
     [Min(0)] public int ammunitionCapacity;
     [Tooltip("Unit of the ammunition capacity as specified: \"shells\" or \"salvos\" (Row 8 carriers: \"supply loads\", \"Karl shells\").")]
     public string ammunitionUnit = string.Empty;

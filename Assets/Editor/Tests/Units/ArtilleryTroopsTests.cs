@@ -449,13 +449,14 @@ namespace Ironveil.Units.Tests
         }
 
         [Test]
-        public void Phase2NotActive_BaseFirepowerAndAmmunitionAreRecordedOnly()
+        public void Katyusha_FiresIts20Salvos_ThenHoldsFire_UnlimitedArtilleryHasNoCapacity()
         {
-            // Ammunition consumption is deferred: the Katyusha keeps firing past its 20 specified salvos.
+            // Fix 9 (2026-12-19): every salvo is spent, so the Katyusha stops after its 20 specified salvos.
             GroundUnit gun = Spawn(katyusha, BaseController.PlayerOwnerId, Far);
             Target(Far + new Vector3(0f, 0f, 6f));
             Run(15f * 22f, 0.05f);
-            Assert.Greater(gun.Weapon.ShotsFired, 20, "no ammunition limit is applied yet");
+            Assert.AreEqual(20, gun.Weapon.ShotsFired, "22 reloads, 20 salvos");
+            Assert.AreEqual(0, UnitAmmunition.Get(gun));
             Assert.AreEqual(20, katyusha.ammunitionCapacity, "the specified capacity is unchanged");
             Assert.AreEqual(0, wespe.ammunitionCapacity, "Wespe: unlimited");
             Assert.AreEqual(0, priest.ammunitionCapacity, "M7 Priest: unlimited");

@@ -53,6 +53,9 @@ using UnityEngine;
 /// reach. An attack order on a base (SetForcedBase) makes the unit close to weapon range of the base's nearest surviving
 /// Flak and, when that Flak is destroyed, move on to the next surviving one; the order ends when none is left. A
 /// destroyed Flak (or one whose HP is unresolved) is never a target. Concealment does not matter: a hidden Flak is real.
+///
+/// Ammunition (Fix 9, 2026-12-19): a unit with a finite capacity (UnitDefinition.UsesLimitedAmmunition) spends one round per
+/// shot, at units and Flaks alike (UnitAmmunition.TryConsume); with none left it tracks its target but holds fire.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
@@ -320,7 +323,7 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
         aimer.AimAt(aim);
         // No confirmed reload (or firepower): the unit tracks targets but holds fire - never a placeholder cadence.
         if (!definition.CanFire || !InWeaponRange(target) || !aimer.IsAimed(definition.aimToleranceDegrees)) return;
-        if (reloadTimer <= 0f) Fire(target);
+        if (reloadTimer <= 0f && UnitAmmunition.CanShoot(unit)) Fire(target);
     }
 
     /// <summary>Domain of a target (its definition's; Ground without one).</summary>
@@ -430,11 +433,12 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
     {
         aimer.AimAt(flak.AimPoint);
         if (!definition.CanFire || !CanAttackFlaks || !InWeaponRange(flak) || !aimer.IsAimed(definition.aimToleranceDegrees)) return;
-        if (reloadTimer <= 0f) FireAtFlak(flak);
+        if (reloadTimer <= 0f && UnitAmmunition.CanShoot(unit)) FireAtFlak(flak);
     }
 
     private void FireAtFlak(FlakHealth flak)
     {
+        UnitAmmunition.TryConsume(unit, 1); // no effect for unlimited ammunition
         reloadTimer = definition.reloadSeconds;
         ShotsFired++;
         Vector3 from = aimer.MuzzlePosition;
@@ -467,6 +471,7 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
 
     private void Fire(GroundUnit victim)
     {
+        UnitAmmunition.TryConsume(unit, 1); // no effect for unlimited ammunition
         reloadTimer = definition.reloadSeconds;
         ShotsFired++;
         Vector3 from = aimer.MuzzlePosition;

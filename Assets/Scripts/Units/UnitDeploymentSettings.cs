@@ -49,6 +49,12 @@ public sealed class UnitDeploymentSettings : ScriptableObject
              "area (12.9) and stays below the typical distance to the next base. Not multiplied by the base scale.")]
     [Min(0f)] public float groupAssemblyRadius = 15f;
 
+    [Header("Ammunition (world units)")]
+    [Tooltip("A friendly base refills (sells) the ammunition of eligible troops within this distance (flat, from the base centre). " +
+             "15 = the group assembly radius: the troops standing at the base, the whole original assembly area (12.9) " +
+             "included. Not multiplied by the base scale.")]
+    [Min(0f)] public float baseResupplyRadius = 15f;
+
     [Header("Dynamic overflow (no slot limit)")]
     [Tooltip("New formation slots validated per deployment attempt (spreads the work over frames; NOT a capacity limit).")]
     [Min(1)] public int maxSlotChecksPerAttempt = 128;
