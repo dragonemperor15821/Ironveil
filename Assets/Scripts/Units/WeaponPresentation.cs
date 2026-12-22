@@ -107,6 +107,12 @@ public sealed class WeaponPresentation : MonoBehaviour
     /// <summary>UnitWeapon fired: flash at the barrel used, and queue the visual-only rest of the burst / salvo.</summary>
     public void OnShot(Vector3 barrelTip, Vector3 direction, GroundUnit unitTarget, FlakHealth flakTarget)
     {
+        if (unit.Flight != null)
+        {
+            bool air = unitTarget != null && AircraftVisuals.IsAir(unitTarget.Domain);
+            profile = AircraftVisuals.ProfileFor(unit.Definition, air); // bombs, guns or the two lines, by what is attacked
+        }
+
         CombatEffects.MuzzleFlash(barrelTip, direction, profile.muzzleFlashSize, profile.muzzleSmokeSize);
         for (int i = 1; i < profile.roundsPerShot; i++)
         {

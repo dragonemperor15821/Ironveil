@@ -9,6 +9,18 @@ public static class TroopShortNames
 {
     private static readonly Dictionary<string, string> Short = new Dictionary<string, string>
     {
+        // Aircraft (hangar menu)
+        { "a20", "A-20" },
+        { "b29", "B-29" },
+        { "b7a", "B7A" },
+        { "ho229", "HO 229" },
+        { "il2", "IL-2" },
+        { "me109", "ME 109" },
+        { "me262", "ME 262" },
+        { "p38", "P-38" },
+        { "p47", "P-47" },
+        { "typhoon", "TYPHOON" },
+        // Troops
         { "ammosupporttank", "AMMO TANK" },
         { "breda501", "BREDA 501" },
         { "bt7", "BT-7" },

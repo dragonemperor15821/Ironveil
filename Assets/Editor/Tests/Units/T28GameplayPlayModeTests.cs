@@ -307,9 +307,12 @@ namespace Ironveil.Units.Tests
                 float yaw = a0.transform.eulerAngles.y;
                 float step = Mathf.DeltaAngle(prevYaw, yaw);
                 prevYaw = yaw;
-                // Counted once the hull has first locked on: before that it may still be finishing the previous phase's
-                // turn (frame timing), which is not oscillation.
-                if (!locked && HullError(a0, circler) <= t28.aimToleranceDegrees) locked = true;
+                // Counted once the T28 has ACQUIRED the circling target and its hull has locked on. Before that it may
+                // still be finishing the previous phase's turn, or - for up to one target scan (targetScanSeconds) after
+                // the phase-2 target was removed - resuming a formation facing that the aim had held back (documented
+                // GroundMover rule). Neither is oscillation while tracking. (2026-12-22: the hull merely starting on the
+                // circler's bearing was not proof of a lock and made this count depend on frame timing.)
+                if (!locked && a0.Weapon.Target == circler && HullError(a0, circler) <= t28.aimToleranceDegrees) locked = true;
                 if (locked && Mathf.Abs(step) > 1e-3f)
                 {
                     if (lastSign != 0f && Mathf.Sign(step) != lastSign)

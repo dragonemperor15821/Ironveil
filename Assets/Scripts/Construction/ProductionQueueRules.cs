@@ -44,6 +44,7 @@ public static class ProductionQueueRules
     {
         if (unit == null) return false;
         if (unit.supportRole == UnitSupportRole.BaseConquest) return false;
+        if (unit.IsAirborne) return false; // aircraft: their own line (BaseAircraftProduction)
         string id = unit.unitId != null ? unit.unitId.Trim() : string.Empty;
         foreach (string excluded in ExcludedUnitIds)
             if (string.Equals(id, excluded, StringComparison.OrdinalIgnoreCase)) return false;

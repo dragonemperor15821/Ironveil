@@ -155,8 +155,10 @@ namespace Ironveil.Economy.Tests
         // ------------------------------------------------------------ 7. overlapping cycles
 
         [Test]
-        public void OverlappingCycles_ForSameResource_TickIndependently()
+        public void SecondSpend_DuringARunningCycle_IsNotPaidASecondTime()
         {
+            // 2026-12-22 (approved fix): one production cycle per resource. Before, the second spend started a second
+            // cycle and every interval was paid twice.
             var ledger = NewLedger();
             ledger.TrySpend(ResourceType.Concrete, 100_000); // t=0
             Assert.AreEqual(1_200_000, ledger.GetBalance(ResourceType.Concrete));
@@ -164,17 +166,64 @@ namespace Ironveil.Economy.Tests
             AdvanceSeconds(ledger, 2);
             ledger.TrySpend(ResourceType.Concrete, 100_000); // t=2
             Assert.AreEqual(1_100_000, ledger.GetBalance(ResourceType.Concrete));
-            Assert.AreEqual(2, ledger.GetActiveCycleCount(ResourceType.Concrete));
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Concrete));
 
-            AdvanceSeconds(ledger, 3); // t=5: first cycle
+            AdvanceSeconds(ledger, 3); // t=5
             Assert.AreEqual(1_130_000, ledger.GetBalance(ResourceType.Concrete));
-            AdvanceSeconds(ledger, 2); // t=7: second cycle
+            AdvanceSeconds(ledger, 2); // t=7: formerly the second cycle's payment
+            Assert.AreEqual(1_130_000, ledger.GetBalance(ResourceType.Concrete));
+            AdvanceSeconds(ledger, 3); // t=10
             Assert.AreEqual(1_160_000, ledger.GetBalance(ResourceType.Concrete));
-            AdvanceSeconds(ledger, 3); // t=10: first cycle
-            Assert.AreEqual(1_190_000, ledger.GetBalance(ResourceType.Concrete));
-            AdvanceSeconds(ledger, 2); // t=12: second cycle
-            Assert.AreEqual(1_220_000, ledger.GetBalance(ResourceType.Concrete));
-            Assert.AreEqual(2, ledger.GetActiveCycleCount(ResourceType.Concrete));
+            AdvanceSeconds(ledger, 2); // t=12
+            Assert.AreEqual(1_160_000, ledger.GetBalance(ResourceType.Concrete));
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Concrete));
+        }
+
+        [Test]
+        public void ManySpends_InOneFrame_AndRepeatedAdvances_PayEachIntervalExactlyOnce()
+        {
+            var ledger = NewLedger();
+            for (int i = 0; i < 50; i++) Assert.IsTrue(ledger.TrySpend(ResourceType.Fuel, 1_000)); // 50 spends at t=0
+            Assert.AreEqual(50_000, ledger.GetBalance(ResourceType.Fuel));
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Fuel), "one cycle, not 50");
+
+            for (int i = 0; i < 4; i++) ledger.Advance(TimeSpan.Zero);  // repeated zero advances pay nothing
+            AdvanceSeconds(ledger, 4.999);
+            Assert.AreEqual(50_000, ledger.GetBalance(ResourceType.Fuel));
+            AdvanceSeconds(ledger, 0.001); // t=5
+            Assert.AreEqual(55_000, ledger.GetBalance(ResourceType.Fuel), "the interval is paid once");
+            for (int i = 0; i < 100; i++) ledger.Advance(TimeSpan.Zero);
+            Assert.AreEqual(55_000, ledger.GetBalance(ResourceType.Fuel), "advancing again at the same time never pays again");
+
+            // Spends between ticks, frame by frame: still one payment per 5 s.
+            for (int frame = 0; frame < 300; frame++)
+            {
+                if (frame % 7 == 0) ledger.TrySpend(ResourceType.Fuel, 10);
+                ledger.AdvanceSeconds(1.0 / 60.0);
+            }
+
+            // t=10: one more tick; 43 spends of 10 deducted.
+            Assert.AreEqual(55_000 + 5_000 - 43 * 10, ledger.GetBalance(ResourceType.Fuel));
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Fuel));
+
+            // A long catch-up pays one tick per elapsed interval, never more.
+            long before = ledger.GetBalance(ResourceType.Fuel);
+            AdvanceSeconds(ledger, 25);
+            Assert.AreEqual(Math.Min(100_000, before + 5 * 5_000), ledger.GetBalance(ResourceType.Fuel));
+        }
+
+        [Test]
+        public void OneCyclePerResource_WithBonusAndBoost_PaysEachIntervalOnce()
+        {
+            var ledger = NewLedger();
+            Assert.IsTrue(ledger.TrySetReplenishBonus(ResourceType.Fuel, 3 * 500, out _)); // 3 air bases: +100/s each
+            Assert.IsTrue(ledger.TrySetReplenishMultiplier(ResourceType.Fuel, 2, out _));  // Fuel boost
+            for (int i = 0; i < 5; i++) ledger.TrySpend(ResourceType.Fuel, 10_000);
+            Assert.AreEqual(50_000, ledger.GetBalance(ResourceType.Fuel));
+            AdvanceSeconds(ledger, 10);
+            Assert.AreEqual(50_000 + 2 * (5_000 + 1_500) * 2, ledger.GetBalance(ResourceType.Fuel), "2 intervals x (5,000 + 1,500) x boost 2, once each");
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Fuel));
+            Assert.AreEqual(0, ledger.GetActiveCycleCount(ResourceType.Iron), "other resources untouched");
         }
 
         [Test]
@@ -189,15 +238,17 @@ namespace Ironveil.Economy.Tests
         }
 
         [Test]
-        public void SimultaneousTicks_AreProcessedDeterministically_AndClampTogether()
+        public void TwoSpendsAtOnce_OnePayment_ThenClampAtCapacity()
         {
             var ledger = NewLedger();
             ledger.TrySpend(ResourceType.Fuel, 3_000);
-            ledger.TrySpend(ResourceType.Fuel, 3_000); // two cycles, both tick at t=5
+            ledger.TrySpend(ResourceType.Fuel, 3_000); // same instant: one cycle (2026-12-22)
             Assert.AreEqual(94_000, ledger.GetBalance(ResourceType.Fuel));
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Fuel));
 
             AdvanceSeconds(ledger, 5);
-            // First tick: 94,000 -> 99,000. Second tick is clamped: 99,000 -> 100,000. All cycles removed.
+            Assert.AreEqual(99_000, ledger.GetBalance(ResourceType.Fuel), "one payment at t=5 (formerly two)");
+            AdvanceSeconds(ledger, 5); // clamped: 99,000 -> 100,000, cycle removed
             Assert.AreEqual(100_000, ledger.GetBalance(ResourceType.Fuel));
             Assert.AreEqual(0, ledger.GetActiveCycleCount(ResourceType.Fuel));
         }
@@ -241,19 +292,21 @@ namespace Ironveil.Economy.Tests
         public void Cycles_AreRemoved_WhenCapacityIsReached()
         {
             var ledger = NewLedger();
-            ledger.TrySpend(ResourceType.Fuel, 10_000); // needs exactly 2 ticks
+            ledger.TrySpend(ResourceType.Fuel, 10_000);
             AdvanceSeconds(ledger, 1);
-            ledger.TrySpend(ResourceType.Fuel, 5_000);  // second cycle; total deficit 15,000 = 3 ticks
-            Assert.AreEqual(2, ledger.GetActiveCycleCount(ResourceType.Fuel));
+            ledger.TrySpend(ResourceType.Fuel, 5_000);  // same cycle; total deficit 15,000 = 3 ticks at t=5, 10, 15
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Fuel));
 
-            AdvanceSeconds(ledger, 4); // t=5: cycle A -> 90,000
-            AdvanceSeconds(ledger, 1); // t=6: cycle B -> 95,000
+            AdvanceSeconds(ledger, 4); // t=5 -> 90,000
+            AdvanceSeconds(ledger, 1); // t=6: nothing
+            Assert.AreEqual(90_000, ledger.GetBalance(ResourceType.Fuel));
+            AdvanceSeconds(ledger, 4); // t=10 -> 95,000
             Assert.AreEqual(95_000, ledger.GetBalance(ResourceType.Fuel));
-            Assert.AreEqual(2, ledger.GetActiveCycleCount(ResourceType.Fuel));
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Fuel));
 
-            AdvanceSeconds(ledger, 4); // t=10: cycle A -> 100,000 (full)
+            AdvanceSeconds(ledger, 5); // t=15 -> 100,000 (full)
             Assert.AreEqual(100_000, ledger.GetBalance(ResourceType.Fuel));
-            Assert.AreEqual(0, ledger.GetActiveCycleCount(ResourceType.Fuel), "Cycle B is removed too.");
+            Assert.AreEqual(0, ledger.GetActiveCycleCount(ResourceType.Fuel), "The cycle is removed at capacity.");
 
             AdvanceSeconds(ledger, 60);
             Assert.AreEqual(100_000, ledger.GetBalance(ResourceType.Fuel));
@@ -325,15 +378,15 @@ namespace Ironveil.Economy.Tests
             var ledger = NewLedger();
             ledger.TrySpend(ResourceType.Concrete, 600_000); // 20 ticks to fill
             AdvanceSeconds(ledger, 1);
-            ledger.TrySpend(ResourceType.Concrete, 1);       // second cycle at t=1, phase 6, 11, ...
+            ledger.TrySpend(ResourceType.Concrete, 1);       // t=1: no second cycle (2026-12-22); phase stays 5, 10, ...
 
-            AdvanceSeconds(ledger, 26); // t=27: cycle A ticks at 5..25 (5), cycle B at 6..26 (5)
-            Assert.AreEqual(1_300_000 - 600_001 + 10 * 30_000, ledger.GetBalance(ResourceType.Concrete));
+            AdvanceSeconds(ledger, 26); // t=27: ticks at 5..25 (5)
+            Assert.AreEqual(1_300_000 - 600_001 + 5 * 30_000, ledger.GetBalance(ResourceType.Concrete));
 
-            AdvanceSeconds(ledger, 3); // t=30: only cycle A ticks
-            Assert.AreEqual(1_300_000 - 600_001 + 11 * 30_000, ledger.GetBalance(ResourceType.Concrete));
-            AdvanceSeconds(ledger, 1); // t=31: only cycle B ticks
-            Assert.AreEqual(1_300_000 - 600_001 + 12 * 30_000, ledger.GetBalance(ResourceType.Concrete));
+            AdvanceSeconds(ledger, 3); // t=30: tick
+            Assert.AreEqual(1_300_000 - 600_001 + 6 * 30_000, ledger.GetBalance(ResourceType.Concrete));
+            AdvanceSeconds(ledger, 1); // t=31: nothing (formerly the second cycle)
+            Assert.AreEqual(1_300_000 - 600_001 + 6 * 30_000, ledger.GetBalance(ResourceType.Concrete));
         }
 
         [Test]
@@ -582,8 +635,9 @@ namespace Ironveil.Economy.Tests
             Assert.AreEqual(0, ledger.GetBalance(ResourceType.Concrete));
             Assert.IsFalse(ledger.TrySpend(ResourceType.Concrete, 1));
 
-            // Many cycles with a 1-tick interval over a very long time: due-tick count saturates instead of wrapping.
-            Assert.IsTrue(ledger.TrySpend(ResourceType.Iron, max / 2));
+            // A 1-tick interval over a very long time (3e17 due ticks): the count stays in range and the refill clamps.
+            // One cycle per resource since 2026-12-22, so the deficit must fit in the elapsed ticks.
+            Assert.IsTrue(ledger.TrySpend(ResourceType.Iron, max / 1000));
             for (int k = 0; k < 50; k++) Assert.IsTrue(ledger.TrySpend(ResourceType.Iron, 1));
 
             // Adding beyond capacity is rejected without overflowing.
@@ -641,7 +695,7 @@ namespace Ironveil.Economy.Tests
             {
                 if (amount <= 0 || amount > Balance) return false;
                 Balance -= amount;
-                _next.Add(_now + _interval);
+                if (_next.Count == 0 && Balance < _capacity) _next.Add(_now + _interval); // one cycle per resource (2026-12-22)
                 return true;
             }
 

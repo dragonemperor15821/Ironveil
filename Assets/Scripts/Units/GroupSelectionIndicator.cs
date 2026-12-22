@@ -1,14 +1,21 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
 
 /// <summary>
 /// Group indicators (2026-12-03; reworked 2026-12-10 for the live-build fixes).
 ///
-/// GROUP LABELS - ALWAYS VISIBLE: every troop group with a living member shows a two-line label above its formation,
-/// selected or not: its name on the first line and its current vehicle count with the vehicle type on the second
-/// ("WESPE" / "27 WESPE"; a group of several types reads "MIXED" / "5 TROOPS"). The count is re-read every frame, so it changes
-/// as soon as a vehicle joins, is destroyed or is removed. Screen-space text of a fixed pixel size (readable at any
+/// GROUP LABELS - ALWAYS VISIBLE: every troop group and every aircraft group with a living member shows a label above its
+/// formation, selected or not (2026-12-21, approved): the owning player's name on the first line (OwnerNames: "PLAYER",
+/// "ENEMY", ...), its current vehicle count with the vehicle type on the second ("27 WESPE"; a group of several types reads
+/// "5 TROOPS"), and a GROUP HEALTH BAR directly underneath: the summed current health of its living members over their summed
+/// maximum health (each member keeps its own health; the bar only adds them up). Everything is re-read every frame, so the
+/// label changes as soon as a vehicle joins, is destroyed, is removed, is damaged or is repaired. Rendering cost: the text is
+/// rebuilt and measured only when one of its parts changed, and the bar's fill is resized only when it moved by half a
+/// pixel or more; a hidden label does no text work at all. Screen-space text of a fixed pixel size (readable at any
 /// zoom), placed above the formation's centre and its tallest vehicle; hidden when the group is behind the camera.
 /// Colours follow the team: friendly (player) green, hostile red. A group not owned by the player is labelled only
 /// where the player's fog of war shows it (FogOfWar.SampleVisibility), so a hidden enemy group is never revealed by its
@@ -18,6 +25,20 @@ using UnityEngine.UI;
 /// line under the other two: the sum of the rounds its living members hold NOW (UnitAmmunition.TryGetTotal; re-read every
 /// frame, nothing stored here), red "0" when empty. Other groups have no such line. The label of such a group moves up
 /// just enough to clear any HP percentage (FlakHpIndicators) it would cover.
+///
+/// LABEL OVERLAP (2026-12-22, approved): labels never pile on top of each other. Every frame the on-screen labels are
+/// ranked and placed greedily; a label whose rectangle (text + bar) would overlap a better-ranked one is hidden, and it
+/// comes back as soon as there is room again (zooming in, panning, the other group moving). Ranking: selected groups first,
+/// then the group under the mouse cursor, then groups in combat, hostile groups, damaged groups, larger groups and groups
+/// nearer the middle of the screen; a label already visible keeps a small bonus so equal neighbours do not flicker. Hiding
+/// and restoring fade over <see cref="FadeSeconds"/>; a label that enters the screen appears at once as before. Only the
+/// label is hidden - never a unit, its selection, its HP percentage or anything it does. No allocation per frame (pooled
+/// lists, a cached comparison); the text is still rebuilt only when it changes.
+///
+/// NEARBY SPOTS (2026-12-22, approved): before a label is hidden it tries a few spots next to its group - half a label up,
+/// a full label up, beside it left / right, and up-left / up-right - and takes the first free one (a label that was shown
+/// tries its previous spot first, so labels do not jump). The priority order is unchanged and labels are still never forced
+/// where there is no room. Then the individual HP percentages (FlakHpIndicators) are cleared of the drawn labels.
 ///
 /// SELECTION INDICATOR - SELECTED GROUPS ONLY: a green area on the ground under each selected group - a translucent
 /// green fill bounded by a solid green band - shaped as the convex hull of a padded circle round every member, so it
@@ -66,8 +87,19 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
     public sealed class Label
     {
         public TroopGroups.Group group;
+        /// <summary>The aircraft group (group is null then); aircraft groups are labelled like troop groups.</summary>
+        public AircraftGroups.Group aircraft;
+        /// <summary>The group's troop short name ("WESPE", "P-47"; "MIXED"). Data only: the first drawn line is <see cref="owner"/>.</summary>
         public string name;
+        /// <summary>First line: the owning player's display name (OwnerNames).</summary>
+        public string owner;
+        /// <summary>Owner id of the group's living members.</summary>
+        public string ownerId;
         public string count;
+        /// <summary>Group health 0..1: summed current health of the living members / their summed maximum health.</summary>
+        public float health;
+        public float healthCurrent;
+        public float healthMax;
         /// <summary>Third line: the group's remaining ammunition ("210", "0"); null for a group without limited ammunition.</summary>
         public string ammunition;
         public Color ammunitionColour;
@@ -76,10 +108,81 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         /// <summary>Screen rectangle of the drawn text (pixels); read while <see cref="shown"/>.</summary>
         public Rect ScreenRect { get; internal set; }
         public Vector3 anchor;
+        /// <summary>On screen and not hidden by fog (before the overlap rule).</summary>
         public bool shown;
+        /// <summary>Hidden because it would overlap a higher-priority label (the units are not affected).</summary>
+        public bool overlapHidden;
+        /// <summary>Drawn now: on screen, not hidden by the overlap rule (it may still be fading in or out).</summary>
+        public bool Visible => shown && !overlapHidden;
+        /// <summary>Current opacity of the label (fades when the overlap rule hides or restores it).</summary>
+        public float Alpha => alpha;
+        /// <summary>Rank used by the overlap rule (higher wins).</summary>
+        public float Priority { get; internal set; }
+        public bool selected, hovered, fighting;
         public Color colour;
+        /// <summary>Colour of the health bar's fill now.</summary>
+        public Color HealthColour => HealthBarColour(health);
+        /// <summary>Drawn width of the health bar's fill in canvas pixels (0..<see cref="HealthBarWidth"/>).</summary>
+        public float FillWidth => fill != null ? fill.sizeDelta.x : 0f;
         internal Text text;
+        internal CanvasGroup fade;
+        internal float alpha;
+        internal bool wasShown, wasVisible;
+        internal Vector2 screenPoint;
+        /// <summary>Shift (pixels) from the label's own spot to the free spot the overlap rule chose (zero = its own spot).</summary>
+        public Vector2 Offset => offset;
+        internal Vector2 offset, lastOffset;
+        internal Rect baseRect;
+        internal RectTransform bar, fill;
+        internal Image fillImage;
         internal bool used;
+        // What the text was last built from (rebuilt only when one changes).
+        internal string drawnOwner, drawnCount, drawnAmmunition;
+        internal Color drawnAmmunitionColour;
+        internal int drawnAlive = -1;
+        internal int rounds;
+        internal string roundsText;
+        internal UnitDefinition drawnKind;
+        internal bool drawnMixed;
+        internal Vector2 textSize;
+        /// <summary>Times the label's text was rebuilt (tests: it is not rebuilt every frame).</summary>
+        public int TextBuilds { get; internal set; }
+    }
+
+    /// <summary>Overlap rule on (tests may switch it off to look at every label).</summary>
+    public static bool DeclutterLabels = true;
+    /// <summary>Fade time when the overlap rule hides or restores a label (seconds, unscaled).</summary>
+    public const float FadeSeconds = 0.15f;
+    /// <summary>Gap kept between two visible labels (pixels).</summary>
+    public const float LabelPadding = 2f;
+    /// <summary>The group under the cursor: the nearest label anchor within this many pixels, or whose label the cursor is on.</summary>
+    public const float HoverRadiusPixels = 48f;
+    /// <summary>Tests: a pointer position instead of the mouse (null = the mouse).</summary>
+    public static Vector2? PointerOverride;
+
+    /// <summary>Health bar size in canvas pixels, and the gap between it and the text above.</summary>
+    public const float HealthBarWidth = 60f, HealthBarHeight = 5f, HealthBarGap = 2f;
+    public static readonly Color HealthBarBack = new Color(0f, 0f, 0f, 0.65f);
+    public static readonly Color HealthHigh = new Color(0.35f, 0.92f, 0.35f, 1f);
+    public static readonly Color HealthMid = new Color(1f, 0.78f, 0.2f, 1f);
+    public static readonly Color HealthLow = new Color(1f, 0.26f, 0.2f, 1f);
+
+    /// <summary>Fill colour of a group health bar: green above 60%, amber above 30%, red below. Pure.</summary>
+    public static Color HealthBarColour(float fraction) => fraction > 0.6f ? HealthHigh : fraction > 0.3f ? HealthMid : HealthLow;
+
+    /// <summary>Group health 0..1 of <paramref name="members"/>: summed current over summed maximum health of the living ones. Pure.</summary>
+    public static float GroupHealth(IReadOnlyList<GroundUnit> members, out float current, out float maximum)
+    {
+        current = maximum = 0f;
+        for (int i = 0; i < members.Count; i++)
+        {
+            GroundUnit u = members[i];
+            if (u == null || !u.IsAlive || u.Health == null) continue;
+            current += Mathf.Max(0f, u.Health.CurrentHealth);
+            maximum += u.Health.MaxHealth;
+        }
+
+        return maximum > 0f ? Mathf.Clamp01(current / maximum) : 0f;
     }
 
     private UnitSelectionController selection;
@@ -93,6 +196,30 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
     private readonly List<int> triangles = new List<int>(384);
     private readonly List<Rect> hpRects = new List<Rect>(32);
     private FlakHpIndicators hpLabels;
+    private readonly List<Label> ranked = new List<Label>(64);
+    private readonly List<Rect> placed = new List<Rect>(64);
+    private readonly List<Rect> drawnRects = new List<Rect>(64);
+    /// <summary>Nearby spots tried before a label is hidden, in label widths (x) and heights (y); the own spot first.</summary>
+    private static readonly Vector2[] Spots =
+    {
+        new Vector2(0f, 0f), new Vector2(0f, 0.5f), new Vector2(-0.55f, 0f), new Vector2(0.55f, 0f),
+        new Vector2(-0.55f, 0.5f), new Vector2(0.55f, 0.5f), new Vector2(0f, 1f),
+    };
+
+    /// <summary>Screen boxes of the group labels drawn by the last Rebuild (text, count, ammunition and bar).</summary>
+    public IReadOnlyList<Rect> DrawnRects => drawnRects;
+
+    /// <summary>The pointer used for hover (the mouse, or <see cref="PointerOverride"/> in tests).</summary>
+    public static Vector2 CurrentPointer()
+    {
+        if (PointerOverride.HasValue) return PointerOverride.Value;
+#if ENABLE_INPUT_SYSTEM
+        Mouse mouse = Mouse.current;
+        if (mouse != null) return mouse.position.ReadValue();
+#endif
+        return new Vector2(-1e6f, -1e6f);
+    }
+    private static readonly System.Comparison<Label> ByPriority = (a, b) => b.Priority.CompareTo(a.Priority);
     private Canvas labelCanvas;
     private Font font;
 
@@ -124,10 +251,13 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         selection = controller;
     }
 
-    private void LateUpdate() => Rebuild(Camera.main);
+    private void LateUpdate() => Rebuild(Camera.main, Time.unscaledDeltaTime);
 
-    /// <summary>Redraws every label and every selection indicator (LateUpdate; tests call it with their camera).</summary>
-    public void Rebuild(Camera cam)
+    /// <summary>Redraws every label and every selection indicator (tests call it with their camera); fades are completed at once.</summary>
+    public void Rebuild(Camera cam) => Rebuild(cam, FadeSeconds);
+
+    /// <summary>As above; <paramref name="deltaSeconds"/> advances the overlap fades.</summary>
+    public void Rebuild(Camera cam, float deltaSeconds)
     {
         foreach (Entry e in entries) e.used = false;
         foreach (Label l in labels) l.used = false;
@@ -140,12 +270,152 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
 
         CollectHpRects();
         IReadOnlyList<TroopGroups.Group> groups = TroopGroups.Groups;
-        for (int i = 0; i < groups.Count; i++) DrawLabel(groups[i], cam);
+        for (int i = 0; i < groups.Count; i++)
+        {
+            TroopGroups.Group g = groups[i];
+            UnitDefinition kind = KindOf(g, out int alive, out bool mixed);
+            DrawLabel(g, null, g.Members, kind, mixed, alive, cam);
+        }
+
+        IReadOnlyList<AircraftGroups.Group> flights = AircraftGroups.Groups;
+        for (int i = 0; i < flights.Count; i++)
+        {
+            AircraftGroups.Group f = flights[i];
+            DrawLabel(null, f, f.Members, f.Kind, false, f.AliveCount, cam);
+        }
+
+        Declutter(cam);
+        float step = FadeSeconds > 0f ? Mathf.Max(0f, deltaSeconds) / FadeSeconds : 1f;
+        foreach (Label l in labels) if (l.used) ApplyVisibility(l, step);
+
+        // The drawn labels' boxes: the individual HP percentages keep clear of them (same frame).
+        drawnRects.Clear();
+        foreach (Label l in labels)
+            if (l.used && l.shown && l.text != null && l.text.gameObject.activeSelf) drawnRects.Add(l.ScreenRect);
+        FlakHpIndicators hp = HpLabels;
+        if (hp != null) hp.ClearOfGroupLabels(drawnRects);
 
         foreach (Entry e in entries)
             if (!e.used && e.outlineObject != null && e.outlineObject.activeSelf) e.outlineObject.SetActive(false);
         foreach (Label l in labels)
-            if (!l.used && l.text != null && l.text.gameObject.activeSelf) l.text.gameObject.SetActive(false);
+            if (!l.used && l.text != null && l.text.gameObject.activeSelf) { l.text.gameObject.SetActive(false); l.wasShown = l.wasVisible = false; }
+    }
+
+    // ------------------------------------------------------------------ label overlap
+
+    private static Vector2 Pointer() => CurrentPointer();
+
+    /// <summary>Ranks the on-screen labels and hides each one that would overlap a better-ranked one.</summary>
+    private void Declutter(Camera cam)
+    {
+        ranked.Clear();
+        foreach (Label l in labels)
+        {
+            if (!l.used) continue;
+            l.overlapHidden = false;
+            l.baseRect = l.ScreenRect;
+            l.offset = Vector2.zero;
+            if (l.shown) ranked.Add(l);
+        }
+
+        if (!DeclutterLabels || ranked.Count < 2)
+        {
+            for (int i = 0; i < ranked.Count; i++) ranked[i].lastOffset = Vector2.zero;
+            ranked.Clear();
+            return;
+        }
+        Vector2 pointer = Pointer();
+        Rect screen = cam != null ? cam.pixelRect : new Rect(0f, 0f, 1920f, 1080f);
+        Vector2 middle = screen.center;
+        float reach = Mathf.Max(1f, screen.size.magnitude * 0.5f);
+        // The ONE group under the cursor: nearest anchor among the labels the cursor is on or within the hover radius of.
+        Label hover = null;
+        float best = float.MaxValue;
+        for (int i = 0; i < ranked.Count; i++)
+        {
+            Label l = ranked[i];
+            l.hovered = false;
+            float d = (l.screenPoint - pointer).sqrMagnitude;
+            if (d < best && (d <= HoverRadiusPixels * HoverRadiusPixels || l.ScreenRect.Contains(pointer))) { best = d; hover = l; }
+        }
+
+        if (hover != null) hover.hovered = true;
+        for (int i = 0; i < ranked.Count; i++)
+        {
+            Label l = ranked[i];
+            float p = 0f;
+            if (l.selected) p += 100000f;
+            if (l.hovered) p += 50000f;
+            if (l.fighting) p += 2000f;
+            if (l.colour == HostileLabel) p += 1000f;
+            p += (1f - l.health) * 1000f;
+            p += Mathf.Min(l.drawnAlive, 30) * 10f;
+            p += Mathf.Clamp01(1f - (l.screenPoint - middle).magnitude / reach) * 300f;
+            if (l.wasVisible) p += 150f; // hysteresis: equal neighbours do not swap every frame
+            l.Priority = p;
+        }
+
+        ranked.Sort(ByPriority);
+        placed.Clear();
+        float scale = labelCanvas != null && labelCanvas.scaleFactor > 0f ? labelCanvas.scaleFactor : 1f;
+        for (int i = 0; i < ranked.Count; i++)
+        {
+            Label l = ranked[i];
+            Rect b = l.baseRect;
+            bool found = false;
+            Vector2 chosen = Vector2.zero;
+            // A label that was shown tries its previous spot first (no jumping), then the spots in order.
+            for (int c = -1; c < Spots.Length && !found; c++)
+            {
+                Vector2 shift;
+                if (c < 0) { if (!l.wasVisible || l.lastOffset == Vector2.zero) continue; shift = l.lastOffset; }
+                else shift = new Vector2(Spots[c].x * b.width, Spots[c].y * b.height);
+                Rect r = new Rect(b.x + shift.x - LabelPadding, b.y + shift.y - LabelPadding, b.width + 2f * LabelPadding, b.height + 2f * LabelPadding);
+                bool free = true;
+                for (int k = 0; k < placed.Count; k++) if (r.Overlaps(placed[k])) { free = false; break; }
+                if (!free) continue;
+                placed.Add(r);
+                chosen = shift;
+                found = true;
+            }
+
+            if (found)
+            {
+                l.offset = chosen;
+                l.lastOffset = chosen;
+                l.ScreenRect = new Rect(b.x + chosen.x, b.y + chosen.y, b.width, b.height);
+            }
+            else
+            {
+                l.overlapHidden = true;
+                l.offset = l.lastOffset; // fades out where it was
+                l.ScreenRect = new Rect(b.x + l.lastOffset.x, b.y + l.lastOffset.y, b.width, b.height);
+            }
+
+            if (l.offset != Vector2.zero && l.text != null)
+            {
+                var rt = (RectTransform)l.text.transform;
+                rt.anchoredPosition += l.offset / scale;
+            }
+        }
+
+        ranked.Clear();
+        placed.Clear();
+    }
+
+    /// <summary>Shows, hides or fades one label (a label entering the screen appears at once; the overlap rule fades).</summary>
+    private static void ApplyVisibility(Label l, float step)
+    {
+        if (l.text == null) return;
+        bool visible = l.shown && !l.overlapHidden;
+        float target = visible ? 1f : 0f;
+        if (!l.shown || !l.wasShown) l.alpha = target; // off screen / just arrived: no fade
+        else l.alpha = Mathf.MoveTowards(l.alpha, target, step);
+        bool active = l.shown && l.alpha > 0.001f;
+        if (l.text.gameObject.activeSelf != active) l.text.gameObject.SetActive(active);
+        if (l.fade != null && !Mathf.Approximately(l.fade.alpha, l.alpha)) l.fade.alpha = l.alpha;
+        l.wasShown = l.shown;
+        l.wasVisible = visible;
     }
 
     // ------------------------------------------------------------------ labels
@@ -169,8 +439,8 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         return mixed ? null : kind;
     }
 
-    /// <summary>First line: the troop's short name ("WESPE", "GPF"); "MIXED" for a group of several types.
-    /// Never the player's name, never a generated callsign.</summary>
+    /// <summary>The troop's short name ("WESPE", "GPF"); "MIXED" for a group of several types (Label.name; the drawn first
+    /// line is the owner's name since 2026-12-21).</summary>
     public static string NameOf(TroopGroups.Group group)
     {
         UnitDefinition kind = KindOf(group, out _, out bool mixed);
@@ -188,33 +458,61 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
     /// <summary>Both label lines ("WESPE\n27 WESPE").</summary>
     public static string LabelText(TroopGroups.Group group) => NameOf(group) + "\n" + CountLine(group, out _);
 
-    private void DrawLabel(TroopGroups.Group group, Camera cam)
+    private Label DrawLabel(TroopGroups.Group group, AircraftGroups.Group aircraft, IReadOnlyList<GroundUnit> members,
+        UnitDefinition kind, bool mixed, int alive, Camera cam)
     {
         Vector3 centre = Vector3.zero;
-        float top = 0f;
+        float top = 0f, current = 0f, maximum = 0f;
         int n = 0;
         string owner = null;
-        for (int i = 0; i < group.Members.Count; i++)
+        bool anySelected = false, fighting = false;
+        for (int i = 0; i < members.Count; i++)
         {
-            GroundUnit u = group.Members[i];
+            GroundUnit u = members[i];
             if (u == null || !u.IsAlive) continue;
             Vector3 p = u.transform.position;
             centre += p;
             top = Mathf.Max(top, p.y + 0.35f);
             owner ??= u.OwnerId;
+            if (u.IsSelected) anySelected = true;
+            if (!fighting && u.Turret != null && u.Turret.HasTarget) fighting = true;
+            if (u.Health != null)
+            {
+                current += Mathf.Max(0f, u.Health.CurrentHealth);
+                maximum += u.Health.MaxHealth;
+            }
+
             n++;
         }
 
-        if (n == 0) return;
+        if (n == 0) return null;
         centre /= n;
         Label l = NextLabel();
         l.group = group;
-        l.name = NameOf(group);
-        l.count = CountLine(group, out _);
-        l.ammunition = null;
-        if (UnitAmmunition.TryGetTotal(group.Members, out int rounds))
+        l.aircraft = aircraft;
+        l.ownerId = owner;
+        l.selected = anySelected;
+        l.fighting = fighting;
+        l.owner = OwnerNames.Of(owner);
+        l.healthCurrent = current;
+        l.healthMax = maximum;
+        l.health = maximum > 0f ? Mathf.Clamp01(current / maximum) : 0f;
+        if (l.drawnAlive != alive || l.drawnKind != kind || l.drawnMixed != mixed || l.count == null)
         {
-            l.ammunition = rounds.ToString();
+            // Count line and short name only change with the living count or the type: no string per frame.
+            l.drawnAlive = alive;
+            l.drawnKind = kind;
+            l.drawnMixed = mixed;
+            string type = !mixed && kind != null && !string.IsNullOrEmpty(kind.displayName) ? kind.displayName.ToUpperInvariant() : "TROOPS";
+            l.count = alive + " " + type;
+            l.name = mixed ? "MIXED" : TroopShortNames.Of(kind);
+        }
+
+        l.ammunition = null;
+        if (UnitAmmunition.TryGetTotal(members, out int rounds))
+        {
+            if (l.roundsText == null || l.rounds != rounds) { l.rounds = rounds; l.roundsText = rounds.ToString(); } // a new string only when the total changed
+            l.ammunition = l.roundsText;
             l.ammunitionColour = rounds > 0 ? AmmunitionLabel : NoAmmunitionLabel;
         }
 
@@ -226,6 +524,7 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
         Vector3 sp = cam != null ? cam.WorldToScreenPoint(l.anchor) : new Vector3(0f, 0f, -1f);
         l.shown = visibleThroughFog && sp.z > 0f && (cam == null || cam.pixelRect.Contains(new Vector2(sp.x, sp.y)));
         PlaceText(l, sp);
+        return l;
     }
 
     private Label NextLabel()
@@ -257,11 +556,14 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
             l.text = go.AddComponent<Text>();
             l.text.font = font;
             l.text.fontSize = 14;
-            l.text.alignment = TextAnchor.LowerCenter; // bottom edge just above the formation
+            l.text.alignment = TextAnchor.LowerCenter; // bottom edge just above the health bar
             l.text.raycastTarget = false;
             l.text.supportRichText = true;
             l.text.horizontalOverflow = HorizontalWrapMode.Overflow;
             l.text.verticalOverflow = VerticalWrapMode.Overflow;
+            l.fade = go.AddComponent<CanvasGroup>(); // fades text and bar together (overlap rule)
+            l.fade.blocksRaycasts = false;
+            l.fade.interactable = false;
             var shadow = go.AddComponent<Outline>();
             shadow.effectColor = new Color(0f, 0f, 0f, 0.9f);
             shadow.effectDistance = new Vector2(1.2f, -1.2f);
@@ -269,20 +571,60 @@ public sealed class GroupSelectionIndicator : MonoBehaviour
             rect.anchorMin = rect.anchorMax = Vector2.zero; // screen pixels from the bottom-left corner
             rect.pivot = new Vector2(0.5f, 0f);
             rect.sizeDelta = new Vector2(160f, 40f);
+
+            // Health bar: a dark back with a fill growing from its left edge, under the text (children of the label).
+            var back = new GameObject("Group Health Bar", typeof(RectTransform));
+            back.layer = 5;
+            l.bar = (RectTransform)back.transform;
+            l.bar.SetParent(rect, false);
+            l.bar.anchorMin = l.bar.anchorMax = new Vector2(0.5f, 0f);
+            l.bar.pivot = new Vector2(0.5f, 1f);
+            l.bar.sizeDelta = new Vector2(HealthBarWidth, HealthBarHeight);
+            l.bar.anchoredPosition = new Vector2(0f, -HealthBarGap);
+            Image backImage = back.AddComponent<Image>();
+            backImage.color = HealthBarBack;
+            backImage.raycastTarget = false;
+            var fillGo = new GameObject("Fill", typeof(RectTransform));
+            fillGo.layer = 5;
+            l.fill = (RectTransform)fillGo.transform;
+            l.fill.SetParent(l.bar, false);
+            l.fill.anchorMin = new Vector2(0f, 0f);
+            l.fill.anchorMax = new Vector2(0f, 1f);
+            l.fill.pivot = new Vector2(0f, 0.5f);
+            l.fill.anchoredPosition = Vector2.zero;
+            l.fill.sizeDelta = new Vector2(0f, 0f);
+            l.fillImage = fillGo.AddComponent<Image>();
+            l.fillImage.raycastTarget = false;
         }
 
-        if (l.text.gameObject.activeSelf != l.shown) l.text.gameObject.SetActive(l.shown);
-        if (!l.shown) return;
-        l.text.color = l.colour;
-        l.text.text = l.ammunition == null
-            ? $"<b>{l.name}</b>\n{l.count}"
-            : $"<b>{l.name}</b>\n{l.count}\n<b><color=#{ColorUtility.ToHtmlStringRGB(l.ammunitionColour)}>{l.ammunition}</color></b>";
+        l.screenPoint = new Vector2(sp.x, sp.y);
+        if (!l.shown) return; // shown / hidden in ApplyVisibility, after the overlap rule
+        l.text.color = l.colour; // Graphic.color only dirties the mesh when the colour really changed
+        if (!ReferenceEquals(l.drawnOwner, l.owner) || !ReferenceEquals(l.drawnCount, l.count) || !ReferenceEquals(l.drawnAmmunition, l.ammunition)
+            || (l.ammunition != null && l.drawnAmmunitionColour != l.ammunitionColour))
+        {
+            l.drawnOwner = l.owner;
+            l.drawnCount = l.count;
+            l.drawnAmmunition = l.ammunition;
+            l.drawnAmmunitionColour = l.ammunitionColour;
+            l.text.text = l.ammunition == null
+                ? $"<b>{l.owner}</b>\n{l.count}"
+                : $"<b>{l.owner}</b>\n{l.count}\n<b><color=#{ColorUtility.ToHtmlStringRGB(l.ammunitionColour)}>{l.ammunition}</color></b>";
+            l.textSize = new Vector2(l.text.preferredWidth, l.text.preferredHeight); // measured once per change, not per frame
+            l.TextBuilds++;
+        }
+
+        float width = Mathf.Round(HealthBarWidth * l.health);
+        if (Mathf.Abs(l.fill.sizeDelta.x - width) >= 0.5f) l.fill.sizeDelta = new Vector2(width, 0f);
+        l.fillImage.color = HealthBarColour(l.health);
+
         float scale = labelCanvas.scaleFactor > 0f ? labelCanvas.scaleFactor : 1f;
-        Vector2 size = new Vector2(l.text.preferredWidth, l.text.preferredHeight) * scale;
-        var rectOnScreen = new Rect(sp.x - size.x * 0.5f, sp.y, size.x, size.y);
+        float under = (HealthBarHeight + HealthBarGap) * scale;
+        Vector2 size = l.textSize * scale;
+        var rectOnScreen = new Rect(sp.x - Mathf.Max(size.x, HealthBarWidth * scale) * 0.5f, sp.y, Mathf.Max(size.x, HealthBarWidth * scale), size.y + under);
         if (l.ammunition != null) rectOnScreen.y = ClearOf(rectOnScreen, hpRects);
         l.ScreenRect = rectOnScreen;
-        ((RectTransform)l.text.transform).anchoredPosition = new Vector2(sp.x, rectOnScreen.y) / scale;
+        ((RectTransform)l.text.transform).anchoredPosition = new Vector2(sp.x, rectOnScreen.y + under) / scale;
     }
 
     /// <summary>Screen rectangles of the HP percentages drawn now (same overlay pixels as the group labels).</summary>

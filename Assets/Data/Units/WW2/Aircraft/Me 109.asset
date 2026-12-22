@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Me 109
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: me109
+  displayName: Me 109
+  era: WW2
+  branch: Aircraft
+  unitClass: Anti-Air
+  description: Fighter, specialised against aircraft.
+  artwork: {fileID: 21300000, guid: 218fe8a2dfcdcbb4287c751e5d506dd4, type: 3}
+  prefab: {fileID: 5592291351609108795, guid: a2d4bc77f3cd9f34abfda2df77e894ca, type: 3}
+  menuCategory: -1
+  menuBox: 1
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 200000
+  - resource: 2
+    amount: 900000
+  - resource: 5
+    amount: 400
+  productionSeconds: 90
+  firepower: 100
+  firepowerMax: 0
+  effectiveAgainstClasses: 0
+  firepowerVsOther: 0
+  firepowerVsBase: 100
+  armour: 850
+  weaponRangeSC: 7
+  sightRangeSC: 17
+  reloadSeconds: 1.5
+  weaponMount: 1
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 2
+  engages: 31
+  firepowerVsHelicopters: 100
+  firepowerVsAircraft: 1800
+  firepowerVsRail: 100
+  firepowerVsNaval: 100
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Aircraft
+  ammunitionCapacity: 0
+  ammunitionUnit: 
+  flightAltitude: 2.5
+  fuelConsumption: 350
+  stealth: 0
+  detectsStealth: 0
+  airResupply: 0
+  supportRole: 0
+  groupSize: 6
+  dedicatedGroups: 0
+  speedSC: 6
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.3217849
+  footprintRadius: 0.375
+  repairCategory: 2

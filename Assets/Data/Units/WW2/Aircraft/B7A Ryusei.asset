@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: B7A Ryusei
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: b7a
+  displayName: B7A Ryusei
+  era: WW2
+  branch: Aircraft
+  unitClass: Anti-Naval
+  description: Carrier attack aircraft, specialised against naval units.
+  artwork: {fileID: 21300000, guid: 7dda6b42f881fd44b8331baf42a33349, type: 3}
+  prefab: {fileID: 3793270472577656354, guid: a3c1ee00d13b9134083db01c3ce43c12, type: 3}
+  menuCategory: -1
+  menuBox: 1
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 350000
+  - resource: 2
+    amount: 1700000
+  - resource: 5
+    amount: 600
+  productionSeconds: 150
+  firepower: 150
+  firepowerMax: 0
+  effectiveAgainstClasses: 0
+  firepowerVsOther: 0
+  firepowerVsBase: 150
+  armour: 1200
+  weaponRangeSC: 8
+  sightRangeSC: 17
+  reloadSeconds: 3
+  weaponMount: 1
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 2
+  engages: 31
+  firepowerVsHelicopters: 150
+  firepowerVsAircraft: 150
+  firepowerVsRail: 150
+  firepowerVsNaval: 3500
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Naval units
+  ammunitionCapacity: 0
+  ammunitionUnit: 
+  flightAltitude: 2.5
+  fuelConsumption: 500
+  stealth: 0
+  detectsStealth: 0
+  airResupply: 0
+  supportRole: 0
+  groupSize: 3
+  dedicatedGroups: 0
+  speedSC: 5.5
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.37007895
+  footprintRadius: 0.475
+  repairCategory: 2

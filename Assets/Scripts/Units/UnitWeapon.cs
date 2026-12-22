@@ -110,6 +110,19 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
     public bool ShotLandedThisStep { get; private set; }
     /// <summary>Shots of this weapon that have landed (each applied its damage once).</summary>
     public int ShotsLanded { get; private set; }
+    /// <summary>True while a target is in range and this weapon may fire at it (aiming and reloading included).</summary>
+    public bool Engaging => enabled && definition != null && definition.CanFire && (UnitAmmunition.CanShoot(unit) || reloadTimer > 0f) &&
+        (target != null ? target.IsAlive && InWeaponRange(target) : flakTarget != null && flakTarget.CanBeAttacked && InWeaponRange(flakTarget));
+    /// <summary>
+    /// True from the first shot at the current target until the attack ends: the target is lost, dead, changed or out of
+    /// range, or no further shot follows (ammunition, aim). Presentation only: an aircraft's gun lines follow it.
+    /// </summary>
+    public bool AttackActive => Engaging && !ReferenceEquals(attacked, null) && ReferenceEquals(attacked, target != null ? (object)target : flakTarget) &&
+        sinceShot <= definition.reloadSeconds + AttackEndSeconds;
+    private const float AttackEndSeconds = 0.6f;
+    private object attacked;
+    private float sinceShot;
+
     /// <summary>Muzzle and heading of the last shot (world): where it left the barrel and the barrel's direction then.</summary>
     public Vector3 LastShotOrigin { get; private set; }
     public Vector3 LastShotDirection { get; private set; }
@@ -129,6 +142,7 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
         forcedBase = null;
         clearBase = null;
         ownsBase = null;
+        attacked = null;
         // Per-unit damage stream (firepower ranges only): reproducible for a given serial, independent between units.
         damageRng = new System.Random(unchecked((owner != null ? owner.Serial : 0) * 486187739 + 17));
     }
@@ -278,6 +292,7 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
         FiredThisStep = false;
         ShotLandedThisStep = false;
         if (reloadTimer > 0f) reloadTimer = Mathf.Max(0f, reloadTimer - dt);
+        sinceShot += dt;
 
         // Row 8 support vehicles (and any definition engaging nothing): no weapon, so no target scan, no aim, no fire.
         // Every earlier troop engages at least one domain, so this never applies to them.
@@ -445,7 +460,7 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
         RecordShot(from);
         LastShotFirepower = UnitCombatRules.DamagePerHit(UnitCombatRules.FirepowerAgainstBase(definition));
         Vector3 tip = BarrelTip(out Vector3 dir);
-        CombatProjectile p = CombatProjectiles.LaunchAtFlak(tip, flak, LastShotFirepower, true, VisualProfile, unit, this);
+        CombatProjectile p = CombatProjectiles.LaunchAtFlak(tip, flak, LastShotFirepower, true, VisualProfile(null), unit, this);
         Launch(p, tip, dir, null, flak);
     }
 
@@ -460,7 +475,8 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
         IsHostileLive(u) && Engages(u) && (u == forcedTarget || FlatDistance(u) <= AcquisitionRangeAgainst(u));
 
     private bool IsHostileLive(GroundUnit u) =>
-        u != null && u != unit && u.IsAlive && UnitCombatRules.IsHostile(unit.OwnerId, u.OwnerId);
+        u != null && u != unit && u.IsAlive && UnitCombatRules.IsHostile(unit.OwnerId, u.OwnerId) &&
+        StealthDetection.CanTarget(unit.OwnerId, u);
 
     private float FlatDistance(GroundUnit u)
     {
@@ -481,11 +497,15 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
         float firepower = UnitCombatRules.RollFirepower(definition.FirepowerAgainstUnit(victimDef), definition.FirepowerMaxAgainstUnit(victimDef), damageRng);
         LastShotFirepower = UnitCombatRules.DamagePerHit(firepower);
         Vector3 tip = BarrelTip(out Vector3 dir);
-        CombatProjectile p = CombatProjectiles.LaunchAtUnit(tip, victim, LastShotFirepower, true, VisualProfile, unit, this);
+        CombatProjectile p = CombatProjectiles.LaunchAtUnit(tip, victim, LastShotFirepower, true, VisualProfile(victim), unit, this);
         Launch(p, tip, dir, victim, null);
     }
 
-    private WeaponVisualProfile VisualProfile => presentation != null ? presentation.ShotProfile : WeaponVisuals.For(definition);
+    private WeaponVisualProfile VisualProfile(GroundUnit victim)
+    {
+        if (definition.IsAirborne) return AircraftVisuals.ProfileFor(definition, victim != null && AircraftVisuals.IsAir(victim.Domain));
+        return presentation != null ? presentation.ShotProfile : WeaponVisuals.For(definition);
+    }
 
     private Vector3 BarrelTip(out Vector3 direction)
     {
@@ -498,6 +518,8 @@ public sealed class UnitWeapon : MonoBehaviour, IProjectileShooter
     {
         LastProjectile = p;
         LastProjectileOrigin = tip;
+        attacked = victim != null ? (object)victim : flak;
+        sinceShot = 0f;
         if (presentation != null) presentation.OnShot(tip, dir, victim, flak);
         else CombatEffects.MuzzleFlash(tip, dir, 0f, 0f);
         ShotLaunched?.Invoke(this, p);

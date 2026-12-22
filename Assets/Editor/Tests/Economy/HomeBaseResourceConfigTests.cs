@@ -226,17 +226,21 @@ namespace Ironveil.Economy.Tests
         }
 
         [Test]
-        public void OverlappingCycles_StillIndependent_WhenLedgerComesFromAsset()
+        public void RepeatedSpends_OneCyclePerResource_WhenLedgerComesFromAsset()
         {
+            // 2026-12-22: one production cycle per resource - each interval is paid once (was: one cycle per spend).
             ResourceLedger ledger = LoadAsset().CreateLedger();
             ledger.TrySpend(ResourceType.Concrete, 100_000);
             ledger.Advance(TimeSpan.FromSeconds(2));
             ledger.TrySpend(ResourceType.Concrete, 100_000);
             Assert.AreEqual(1_100_000, ledger.GetBalance(ResourceType.Concrete));
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Concrete));
             ledger.Advance(TimeSpan.FromSeconds(3));
             Assert.AreEqual(1_130_000, ledger.GetBalance(ResourceType.Concrete));
             ledger.Advance(TimeSpan.FromSeconds(2));
-            Assert.AreEqual(1_160_000, ledger.GetBalance(ResourceType.Concrete));
+            Assert.AreEqual(1_130_000, ledger.GetBalance(ResourceType.Concrete), "no second payment at t=7");
+            ledger.Advance(TimeSpan.FromSeconds(3));
+            Assert.AreEqual(1_160_000, ledger.GetBalance(ResourceType.Concrete), "next interval at t=10");
         }
 
         // ------------------------------------------------------------ no duplication

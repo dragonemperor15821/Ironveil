@@ -518,7 +518,7 @@ public sealed class BaseFormation : MonoBehaviour
         UnitRegistry.QueryRadius(p, radius * 2f, nearby);
         bool hit = false;
         // A troop standing there blocks the slot; one driving past (deploying to its own reserved slot, or under orders) does not.
-        for (int k = 0; k < nearby.Count && !hit; k++) hit = nearby[k].Mover == null || !nearby[k].Mover.IsMoving;
+        for (int k = 0; k < nearby.Count && !hit; k++) hit = nearby[k].Mover == null || (!nearby[k].Mover.IsMoving && !nearby[k].Mover.IsAirborne);
         nearby.Clear();
         if (hit) return true;
         return GridHits(p, radius * 2f);

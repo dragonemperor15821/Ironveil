@@ -93,7 +93,7 @@ namespace Ironveil.Economy.Tests
                 long ticks = (long)Math.Floor(ledgerAdvanced / 5.0);
                 Assert.GreaterOrEqual(ticks, 1);
                 Assert.AreEqual(1_200_000 + ticks * 30_000, ledger.GetBalance(ResourceType.Concrete));
-                Assert.AreEqual(800_000 + 2 * ticks * 20_000, ledger.GetBalance(ResourceType.Iron), "Both Iron cycles tick.");
+                Assert.AreEqual(800_000 + ticks * 20_000, ledger.GetBalance(ResourceType.Iron), "Two Iron spends, one cycle: each interval paid once (2026-12-22).");
                 Assert.AreEqual(1, ResourceManager.LedgersCreatedThisSession);
             }
             finally
@@ -208,7 +208,7 @@ namespace Ironveil.Economy.Tests
             Assert.AreEqual(1_200_000, ledger.GetBalance(ResourceType.Concrete));
             Assert.AreEqual(800_000, ledger.GetBalance(ResourceType.Iron));
             Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Concrete), "Concrete cycle survives.");
-            Assert.AreEqual(2, ledger.GetActiveCycleCount(ResourceType.Iron), "Both Iron cycles survive, not duplicated.");
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Iron), "The Iron cycle survives, not duplicated (one per resource).");
         }
     }
 }

@@ -23,6 +23,12 @@ public enum WeaponVisualClass
     AntiAirAutocannon = 6,
     /// <summary>Base Flak gun (reserved for the Flak firing stage; not used by troops).</summary>
     FlakGun = 7,
+    /// <summary>An aircraft's guns against another aircraft: shown as two lines (AircraftEffects), not as projectiles.</summary>
+    AircraftGuns = 8,
+    /// <summary>Small silver bomb of an aircraft.</summary>
+    SmallBomb = 9,
+    /// <summary>Large silver bomb (Ho 229).</summary>
+    LargeBomb = 10,
 }
 
 /// <summary>Presentation values of one weapon (world units / seconds). Immutable value type.</summary>
@@ -51,6 +57,12 @@ public struct WeaponVisualProfile
     /// <summary>Rocket: emits a smoke trail along its path.</summary>
     public bool smokeTrail;
 
+    /// <summary>Bomb: drawn as a falling bomb of this length (world) instead of a streak; 0 = not a bomb.</summary>
+    public float bombLength;
+    /// <summary>Bomb: seconds it falls, whatever the distance (projectileSpeed is not used).</summary>
+    public float fallSeconds;
+
+    public bool IsBomb => bombLength > 0f;
     public bool IsBallistic => arcFraction > 0f;
 
     /// <summary>Launch elevation (degrees) of the ballistic arc over level ground: atan(4 h / d) with h = arcFraction x d, so atan(4 arcFraction).</summary>
@@ -98,6 +110,7 @@ public static class WeaponVisuals
             case "breda501": return Scaled(Profile(WeaponVisualClass.TankCannon), 0.75f);
         }
 
+        if (def.IsAirborne) return Profile(WeaponVisualClass.Autocannon);
         switch (def.unitClass)
         {
             case "Artillery": return Profile(WeaponVisualClass.Artillery);
@@ -161,6 +174,15 @@ public static class WeaponVisuals
                 p.projectileSpeed = 40f; p.streakLength = 0.7f; p.streakWidth = 0.05f;
                 p.tracerColour = new Color(1f, 0.7f, 0.35f, 1f);
                 p.muzzleFlashSize = 0.4f; p.muzzleSmokeSize = 0.25f; p.impactSize = 0.35f;
+                break;
+            case WeaponVisualClass.AircraftGuns:
+                p.projectileSpeed = 50f; p.muzzleFlashSize = 0.18f; p.impactSize = 0.16f; // no streak: the lines show it
+                break;
+            case WeaponVisualClass.SmallBomb:
+                p.bombLength = AircraftVisuals.SmallBombLength; p.fallSeconds = AircraftVisuals.SmallFallSeconds; p.impactSize = 0.36f;
+                break;
+            case WeaponVisualClass.LargeBomb:
+                p.bombLength = AircraftVisuals.LargeBombLength; p.fallSeconds = AircraftVisuals.LargeFallSeconds; p.impactSize = 0.95f;
                 break;
         }
 

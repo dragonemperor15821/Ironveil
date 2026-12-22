@@ -103,7 +103,7 @@ public static class StandInLod2
     /// Vertices merged per cell (0 = none), with their textures' mean colours. Surfaces facing different ways keep separate
     /// normals, so edges stay crisp. Undersides are left out: the camera always looks down at 60 degrees.
     /// </summary>
-    private static Mesh Merged(StandInBaker.Geometry g, StandInBaker.Maps maps, Vector3 up, float cell)
+    internal static Mesh Merged(StandInBaker.Geometry g, StandInBaker.Maps maps, Vector3 up, float cell)
     {
         var place = new Dictionary<(int, int, int), int>(); // cell -> position
         var position = new List<Vector3>(); var positionWeight = new List<float>();

@@ -128,7 +128,7 @@ namespace Ironveil.Units.Tests
             GroupSelectionIndicator.Label l = Label(g[0]);
             string[] lines = l.Drawn.Split('\n');
             Assert.AreEqual(3, lines.Length);
-            StringAssert.Contains(l.name, lines[0]);
+            StringAssert.Contains(l.owner, lines[0]); // first line: the owner's name (2026-12-21)
             StringAssert.Contains(l.count, lines[1]);
             StringAssert.Contains("210", lines[2], "the number is UNDER the group information");
             Assert.AreEqual(GroupSelectionIndicator.AmmunitionLabel, l.ammunitionColour);
@@ -304,7 +304,7 @@ namespace Ironveil.Units.Tests
                 else
                 {
                     Assert.IsNull(l.ammunition, d.displayName + ": unlimited or unarmed");
-                    Assert.AreEqual($"<b>{l.name}</b>\n{l.count}", l.Drawn, d.displayName + ": its label is unchanged");
+                    Assert.AreEqual($"<b>{l.owner}</b>\n{l.count}", l.Drawn, d.displayName + ": its label is unchanged");
                 }
 
                 u.Remove();

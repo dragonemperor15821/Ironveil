@@ -319,7 +319,7 @@ namespace Ironveil.Economy
 
             if (ledger.IsReplenishing(resource))
             {
-                item.ShowReplenishment(replenishAmount[(int)resource], replenishInterval[(int)resource]);
+                item.ShowReplenishment(replenishAmount[(int)resource] + ledger.GetReplenishBonus(resource), replenishInterval[(int)resource]); // + owned air bases (Fuel)
                 RefreshCycleState(item, ledger);
             }
             else

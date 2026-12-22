@@ -52,7 +52,8 @@ namespace Ironveil.Units.Tests
 
         private static List<UnitDefinition> AllTroops() => AssetDatabase.FindAssets("t:UnitDefinition", new[] { "Assets/Data/Units" })
             .Select(g => AssetDatabase.LoadAssetAtPath<UnitDefinition>(AssetDatabase.GUIDToAssetPath(g)))
-            .Where(d => d != null && d.prefab != null).OrderBy(d => d.name, System.StringComparer.Ordinal).ToList();
+            .Where(d => d != null && d.prefab != null && !d.IsAirborne) // aircraft fly over vehicles: no hull spacing (AircraftTests)
+            .OrderBy(d => d.name, System.StringComparer.Ordinal).ToList();
 
         private GroundUnit Spawn(UnitDefinition d, Vector3 p, float yaw)
         {

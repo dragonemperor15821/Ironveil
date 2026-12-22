@@ -79,3 +79,23 @@ MonoBehaviour:
     eligibleBaseTypes: 000000000200000003000000040000000700000008000000i
   - unit: {fileID: 11400000, guid: 8afca75e24b769b4e94513665d689b11, type: 2}
     eligibleBaseTypes: 000000000200000003000000040000000700000008000000i
+  - unit: {fileID: 11400000, guid: 4687741ba91d65f4bbe44683ebe3e43a, type: 2}
+    eligibleBaseTypes: 020000000700000008000000i
+  - unit: {fileID: 11400000, guid: c522f74308f1a3d4296bbe0dbddd3916, type: 2}
+    eligibleBaseTypes: 020000000700000008000000i
+  - unit: {fileID: 11400000, guid: 24a2d83531209f445944ec8a6ed7ed75, type: 2}
+    eligibleBaseTypes: 020000000700000008000000i
+  - unit: {fileID: 11400000, guid: 95941272788a9ac4dacaa81cc45a02c3, type: 2}
+    eligibleBaseTypes: 020000000700000008000000i
+  - unit: {fileID: 11400000, guid: e1c193312796bb44896144f415d60c08, type: 2}
+    eligibleBaseTypes: 020000000700000008000000i
+  - unit: {fileID: 11400000, guid: 088477bbdb3be4f49b98de76cad00960, type: 2}
+    eligibleBaseTypes: 020000000700000008000000i
+  - unit: {fileID: 11400000, guid: 0447c7f839729294888563324817dd1d, type: 2}
+    eligibleBaseTypes: 020000000700000008000000i
+  - unit: {fileID: 11400000, guid: f4bfdae8d83646b4bbc216db258c93ff, type: 2}
+    eligibleBaseTypes: 020000000700000008000000i
+  - unit: {fileID: 11400000, guid: 7ff86faef8769104e85b75e2fa2d6511, type: 2}
+    eligibleBaseTypes: 020000000700000008000000i
+  - unit: {fileID: 11400000, guid: cb774a34f94e847459c6284681b799ed, type: 2}
+    eligibleBaseTypes: 020000000700000008000000i

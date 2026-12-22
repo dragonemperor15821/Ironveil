@@ -103,6 +103,7 @@ public static class VehicleHullSpacing
         {
             GroundUnit u = all[i];
             if (u == null || !u.IsAlive || u.HullSize.x <= 0f || u.HullSize.y <= 0f) continue;
+            if (u.Mover != null && u.Mover.IsAirborne) continue; // aircraft fly over the vehicles
             Vector3 p = u.transform.position;
             long key = GridKey(GridCoord(p.x), GridCoord(p.z));
             if (!grid.TryGetValue(key, out List<Entry> list))

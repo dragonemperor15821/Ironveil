@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Me 262
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: me262
+  displayName: Me 262
+  era: WW2
+  branch: Aircraft
+  unitClass: Anti-Air
+  description: Jet fighter, specialised against aircraft. Needs ammunition.
+  artwork: {fileID: 21300000, guid: 0c1b87271499956459e694309976dd8a, type: 3}
+  prefab: {fileID: 156275723580361475, guid: 0ec73f481f04e48459a036abcc696dae, type: 3}
+  menuCategory: -1
+  menuBox: 1
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 550000
+  - resource: 2
+    amount: 2500000
+  - resource: 5
+    amount: 750
+  productionSeconds: 210
+  firepower: 500
+  firepowerMax: 0
+  effectiveAgainstClasses: 0
+  firepowerVsOther: 0
+  firepowerVsBase: 500
+  armour: 1100
+  weaponRangeSC: 9
+  sightRangeSC: 19
+  reloadSeconds: 2
+  weaponMount: 1
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 2
+  engages: 31
+  firepowerVsHelicopters: 500
+  firepowerVsAircraft: 7000
+  firepowerVsRail: 500
+  firepowerVsNaval: 500
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Aircraft
+  ammunitionCapacity: 40
+  ammunitionUnit: rounds
+  flightAltitude: 2.5
+  fuelConsumption: 650
+  stealth: 0
+  detectsStealth: 0
+  airResupply: 1
+  supportRole: 0
+  groupSize: 3
+  dedicatedGroups: 0
+  speedSC: 8
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.39631057
+  footprintRadius: 0.425
+  repairCategory: 2

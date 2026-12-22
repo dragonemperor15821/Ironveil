@@ -25,6 +25,9 @@ Shader "Hidden/Ironveil/Phase3B/StandIn"
             #pragma multi_compile_instancing
             #pragma instancing_options forcemaxcount:120 // one size: the flexible size recompiles whenever a batch grows (WebGL: up to 600 ms)
             #pragma multi_compile_fog
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP // Forward+ (the PC renderer): without it the sun is lost and stand-ins turn black
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING // off in the WebGL pipeline: nothing changes there
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             struct A { float4 p : POSITION; float3 n : NORMAL; half4 c : COLOR; float2 so : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; half3 n : TEXCOORD1; half4 c : TEXCOORD2; half3 sof : TEXCOORD3; };

@@ -234,6 +234,23 @@ public sealed class UnitDefinition : ScriptableObject
     [Tooltip("Unit of the ammunition capacity as specified: \"shells\" or \"salvos\" (Row 8 carriers: \"supply loads\", \"Karl shells\").")]
     public string ammunitionUnit = string.Empty;
 
+    [Header("Aircraft")]
+    [Tooltip("Height above the ground at which the unit flies (world units). 0 = a ground vehicle (every troop). Above 0: it " +
+             "flies straight over terrain, water and bases, belongs to the aircraft groups (AircraftGroups), never to the " +
+             "troop groups, and is produced on the base's aircraft line (BaseAircraftProduction).")]
+    [Min(0f)] public float flightAltitude;
+    [Tooltip("Fuel consumption per aircraft, as specified. NOT part of the production price. Recorded and shown only: the game " +
+             "has no rule yet for when flying units use fuel.")]
+    [Min(0)] public int fuelConsumption;
+    [Tooltip("Stealth: ordinary sight does not detect it. A hostile owner can target or see it only while one of its " +
+             "stealth detectors covers it (StealthDetection).")]
+    public bool stealth;
+    [Tooltip("Detects stealth units within its own sight range, for its owner and that owner's allies.")]
+    public bool detectsStealth;
+    [Tooltip("Aircraft with limited ammunition: friendly bases and Ammunition Support Tanks refill it like an ordinary " +
+             "troop. False (the default): nobody resupplies an air unit.")]
+    public bool airResupply;
+
     [Header("Support role (Row 8 special vehicles)")]
     [Tooltip("Dedicated non-combat function. None for every combat troop. A support vehicle has no weapon (engages " +
              "nothing, firepower 0); for an ammunition carrier the ammunition capacity above is what it CARRIES.")]
@@ -267,6 +284,9 @@ public sealed class UnitDefinition : ScriptableObject
     // Weapon range above sight range is allowed (Breda 501: range 10, sight 7, as specified): the unit acquires targets
     // within sight and fires within weapon range, so it reaches past its sight only on an attack order.
     // weaponRangeSC is the SPECIFIED range; what the weapon really reaches is EffectiveWeaponRangeSC / WeaponRange...Against.
+    /// <summary>True for a flying aircraft (domain Aircraft with a flight altitude).</summary>
+    public bool IsAirborne => domain == UnitDomain.Aircraft && flightAltitude > 0f;
+
     public float MaxHealth => armour;
     public float WeaponRangeUnity => UnitCombatRules.ScToUnity(EffectiveWeaponRangeSC);
     public float SightRangeUnity => UnitCombatRules.ScToUnity(sightRangeSC);
@@ -491,6 +511,8 @@ public sealed class UnitDefinition : ScriptableObject
             if ((engages & UnitDomainMask.Aircraft) != 0) required |= UnitSpecField.FirepowerVsAircraft;
             if ((engages & UnitDomainMask.Rail) != 0) required |= UnitSpecField.FirepowerVsRail;
             if ((engages & UnitDomainMask.Naval) != 0) required |= UnitSpecField.FirepowerVsNaval;
+            // Aircraft always form groups of their own configured size, and none is built that could not fire.
+            if (IsAirborne) required |= UnitSpecField.GroupSize | UnitSpecField.Reload;
             return required;
         }
     }
@@ -551,7 +573,7 @@ public sealed class UnitDefinition : ScriptableObject
         error = null;
         if (string.IsNullOrWhiteSpace(unitId)) error = "unitId is empty";
         else if (string.IsNullOrWhiteSpace(displayName)) error = "displayName is empty";
-        else if (menuCategory == BaseMenuCategory.None) error = "menuCategory is None";
+        else if (menuCategory == BaseMenuCategory.None && !IsAirborne) error = "menuCategory is None";
         else if (IsResolved(UnitSpecField.ProductionTime) && productionSeconds <= 0f) error = "productionSeconds must be positive";
         else if (IsResolved(UnitSpecField.Costs) && (costs == null || costs.Count == 0)) error = "no production costs";
         else if (!IsResolved(UnitSpecField.Costs) && costs != null && costs.Count > 0) error = "costs are unresolved but listed";

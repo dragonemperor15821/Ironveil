@@ -137,10 +137,12 @@ namespace Ironveil.Economy
     /// Plain C# resource ledger. It does not use Unity time, coroutines, timers or threads:
     /// its owner calls <see cref="Advance"/> with elapsed game time.
     ///
-    /// Replenishment: every successful spend of a replenishing resource starts a new,
-    /// independent cycle whose first tick is one interval after the spend and which repeats every
-    /// interval. Each tick adds the resource's replenish amount, clamped to capacity. When
-    /// capacity is reached, all cycles for that resource are removed.
+    /// Replenishment: a successful spend of a replenishing resource starts its production cycle when none is running; the
+    /// first tick is one interval after that spend and it repeats every interval. Each tick adds the resource's replenish
+    /// amount (+ bonus, x boost), clamped to capacity. When capacity is reached the cycle is removed.
+    /// ONE CYCLE PER RESOURCE (2026-12-22, approved fix): before, every spend started another independent cycle, so a
+    /// resource spent twice was paid twice per interval until full. Now each production interval is paid exactly once:
+    /// spending while the cycle runs neither adds a cycle nor resets its timer.
     ///
     /// Not thread-safe; call it from one thread (Unity's main thread).
     /// </summary>
@@ -159,6 +161,10 @@ namespace Ironveil.Economy
 
         // Row 2 Box 8: per-resource production multiplier (1 = normal, 2 = boosted). Multiplies each tick's amount.
         private readonly int[] _replenishMultipliers = new int[ResourceTypeRules.Count];
+
+        // 2026-12-22: per-resource production bonus added to every tick on top of the configured amount (Fuel: owned
+        // aircraft-capable bases, AirBaseFuelProduction). The multiplier applies to configured amount + bonus.
+        private readonly long[] _replenishBonus = new long[ResourceTypeRules.Count];
 
         // Per resource: next tick time (TimeSpan ticks) of each active cycle, in creation order.
         private readonly List<long>[] _cycles = new List<long>[ResourceTypeRules.Count];
@@ -254,9 +260,13 @@ namespace Ironveil.Economy
         public int GetReplenishMultiplier(ResourceType resource) =>
             IsConfigured(resource) ? _replenishMultipliers[(int)resource] : 1;
 
-        /// <summary>The amount one replenishment tick adds right now (replenish amount x multiplier); 0 when not replenishing.</summary>
+        /// <summary>The amount one replenishment tick adds right now ((replenish amount + bonus) x multiplier); 0 when not replenishing.</summary>
         public long GetEffectiveReplenishAmount(ResourceType resource) =>
-            IsReplenishing(resource) ? _replenishAmounts[(int)resource] * _replenishMultipliers[(int)resource] : 0;
+            IsReplenishing(resource) ? (_replenishAmounts[(int)resource] + _replenishBonus[(int)resource]) * _replenishMultipliers[(int)resource] : 0;
+
+        /// <summary>The production bonus per tick on top of the configured amount (0 for none or an unconfigured resource).</summary>
+        public long GetReplenishBonus(ResourceType resource) =>
+            IsConfigured(resource) ? _replenishBonus[(int)resource] : 0;
 
         /// <summary>Number of replenishment cycles currently running for the resource.</summary>
         public int GetActiveCycleCount(ResourceType resource) =>
@@ -309,7 +319,8 @@ namespace Ironveil.Economy
 
         /// <summary>
         /// Deducts <paramref name="amount"/> if possible. If the resource replenishes, a successful spend that leaves the
-        /// balance below capacity starts a new independent cycle and leaves existing cycles unchanged. (A spend that
+        /// balance below capacity starts the production cycle when none is running; a running cycle is left unchanged
+        /// (one cycle per resource: each interval is paid once). (A spend that
         /// leaves a preserved excess still at or above a lowered capacity starts none: replenishment resumes only once
         /// spending brings the balance below the limit.) A rejected spend changes nothing.
         /// </summary>
@@ -323,7 +334,7 @@ namespace Ironveil.Economy
             _balances[i] = previous - amount;
             if (TracksUsage(resource)) _consumed[i] += amount;
 
-            if (_replenishAmounts[i] > 0 && (!_capacities[i].HasValue || _balances[i] < _capacities[i].Value))
+            if (_replenishAmounts[i] > 0 && _cycles[i].Count == 0 && (!_capacities[i].HasValue || _balances[i] < _capacities[i].Value))
                 _cycles[i].Add(_nowTicks + _intervalTicks[i]);
 
             Raise(new ResourceChange(resource, previous, _balances[i], ResourceChangeReason.Spent));
@@ -434,6 +445,22 @@ namespace Ironveil.Economy
             if (!IsConfigured(resource)) { result = ResourceTransactionResult.NotConfigured; return false; }
             if (multiplier < 1) { result = ResourceTransactionResult.InvalidAmount; return false; }
             _replenishMultipliers[(int)resource] = multiplier;
+            result = ResourceTransactionResult.Success;
+            return true;
+        }
+
+        /// <summary>
+        /// 2026-12-22: sets the production bonus of a REPLENISHING resource - an amount added to every tick on top of the
+        /// configured amount (the boost multiplier applies to both). The value REPLACES the previous bonus, so recounting
+        /// can never add a bonus twice. As with the multiplier, ticks already due are not re-priced: the ledger is advanced
+        /// every frame, so a change takes effect from the next tick.
+        /// </summary>
+        public bool TrySetReplenishBonus(ResourceType resource, long bonusPerTick, out ResourceTransactionResult result)
+        {
+            if (!IsConfigured(resource)) { result = ResourceTransactionResult.NotConfigured; return false; }
+            if (bonusPerTick < 0) { result = ResourceTransactionResult.InvalidAmount; return false; }
+            if (_replenishAmounts[(int)resource] <= 0) { result = ResourceTransactionResult.InvalidAmount; return false; } // not a replenishing resource
+            _replenishBonus[(int)resource] = bonusPerTick;
             result = ResourceTransactionResult.Success;
             return true;
         }
@@ -555,7 +582,7 @@ namespace Ironveil.Economy
             if (deficit <= 0) { cycles.Clear(); return; }
 
             long interval = _intervalTicks[i];
-            long amount = _replenishAmounts[i] * _replenishMultipliers[i];
+            long amount = (_replenishAmounts[i] + _replenishBonus[i]) * _replenishMultipliers[i];
 
             long dueTicks = 0;
             for (int c = 0; c < cycles.Count; c++)

@@ -83,6 +83,17 @@ public sealed class GroundMover : MonoBehaviour
     private GroundUnit owner;
     private bool ownerLooked;
 
+    private float altitude;
+
+    /// <summary>
+    /// Aircraft: flies at <paramref name="height"/> above the ground, straight to its destination - no route round bases, no
+    /// water stop, no hull spacing and no terrain tilt. 0 = a ground vehicle.
+    /// </summary>
+    public void ConfigureFlight(float height) => altitude = Mathf.Max(0f, height);
+
+    public bool IsAirborne => altitude > 0f;
+    public float Altitude => altitude;
+
     /// <summary>Raised when the mover finished its path (and final facing).</summary>
     public event Action<GroundMover> Arrived;
     /// <summary>Raised when a player order stopped early (river bank).</summary>
@@ -172,6 +183,7 @@ public sealed class GroundMover : MonoBehaviour
     private bool TryTurn(Transform t, float currentYaw, float yaw, float dt, bool aiming = false)
     {
         GroundUnit u = Owner;
+        if (IsAirborne) { t.rotation = Quaternion.Euler(0f, yaw, 0f); return true; }
         if (u == null || VehicleHullSpacing.CanRotate(u, t.position, currentYaw, yaw, out GroundUnit blocker))
         {
             t.rotation = Quaternion.Euler(0f, yaw, 0f);
@@ -311,7 +323,8 @@ public sealed class GroundMover : MonoBehaviour
     /// </summary>
     public bool MoveTo(Vector3 destination, float maxSpeed, float? yaw, bool reverse)
     {
-        GroundNavigation.PlanRoute(transform.position, destination, radius, path);
+        if (IsAirborne) { path.Clear(); path.Add(destination); reverse = false; }
+        else GroundNavigation.PlanRoute(transform.position, destination, radius, path);
         if (path.Count == 0) return false;
         following = false;
         reversing = reverse && path.Count == 1
@@ -406,9 +419,9 @@ public sealed class GroundMover : MonoBehaviour
         Vector3 p = transform.position;
         if (GroundNavigation.TrySampleGround(p, out float h, out Vector3 n))
         {
-            p.y = h;
+            p.y = h + altitude;
             transform.position = p;
-            groundNormal = n;
+            if (!IsAirborne) groundNormal = n;
         }
 
         ApplyTilt(1f);
@@ -500,6 +513,17 @@ public sealed class GroundMover : MonoBehaviour
             Vector3 forward = reversing ? -t.forward : t.forward;
             Vector3 next = pos + new Vector3(forward.x, 0f, forward.z).normalized * step;
             bool hullBlocked = false;
+            if (IsAirborne)
+            {
+                if (GroundNavigation.TrySampleGround(next, out float below, out _)) next.y = below + altitude;
+                t.position = next;
+                LastTravelDirection = Flat(next - pos);
+                DistanceTravelled += step;
+                budget -= step;
+                if (step < distance) break;
+                continue;
+            }
+
             if (Owner != null) next = VehicleHullSpacing.ResolveStep(Owner, pos, next, newYaw, out hullBlocked);
             if (hullBlocked) HullBlockedSeconds += dt;
             else HullBlockedSeconds = 0f;

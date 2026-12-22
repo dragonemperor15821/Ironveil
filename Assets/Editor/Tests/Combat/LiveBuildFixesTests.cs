@@ -519,7 +519,8 @@ namespace Ironveil.Combat.Tests
             var labels = selection.Indicator.Labels.ToList();
             Assert.AreEqual(2, labels.Count, "every group labelled without being selected");
             Label(labels, ga, out var la);
-            Assert.AreEqual("WESPE", la.name, "first line: the troop's short name (never the player's name)");
+            Assert.AreEqual("WESPE", la.name, "the troop's short name");
+            Assert.AreEqual("PLAYER", la.owner, "first line: the owning player's name (2026-12-21)");
             Assert.AreEqual("27 WESPE", la.count);
             Assert.IsTrue(la.shown, "on screen");
             Assert.AreEqual(GroupSelectionIndicator.FriendlyLabel, la.colour, "friendly colour");

@@ -1294,7 +1294,7 @@ public static class TankModelBuilder
         if (dirty) model.SaveAndReimport();
     }
 
-    private static void SetTexture(string path, TextureImporterType type, bool srgb)
+    internal static void SetTexture(string path, TextureImporterType type, bool srgb)
     {
         var ti = (TextureImporter)AssetImporter.GetAtPath(path);
         if (ti == null) throw new FileNotFoundException("Texture is not imported: " + path);
@@ -1912,7 +1912,7 @@ public static class TankModelBuilder
         }
     }
 
-    private static void RenderTo(GameObject prefab, string outputPath, float turretYaw, float pitch, float azimuth)
+    internal static void RenderTo(GameObject prefab, string outputPath, float turretYaw, float pitch, float azimuth, float framing = 0.7f)
     {
         var stage = EditorSceneManager.NewPreviewScene();
         var objects = new List<GameObject>();
@@ -1957,7 +1957,7 @@ public static class TankModelBuilder
             // Three-quarter front-left view from above, like the Flak artwork.
             Vector3 dir = Quaternion.Euler(pitch, azimuth, 0f) * Vector3.back;
             float radius = b.extents.magnitude;
-            float distance = radius / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 0.7f;
+            float distance = radius / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * framing;
             camGo.transform.position = b.center - dir * -distance;
             camGo.transform.LookAt(b.center);
 
@@ -1990,7 +1990,7 @@ public static class TankModelBuilder
     private static void SceneManager_Move(GameObject go, UnityEngine.SceneManagement.Scene scene) =>
         UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, scene);
 
-    private static void EnsureFolder(string path)
+    internal static void EnsureFolder(string path)
     {
         if (AssetDatabase.IsValidFolder(path)) return;
         string parent = Path.GetDirectoryName(path).Replace('\\', '/');

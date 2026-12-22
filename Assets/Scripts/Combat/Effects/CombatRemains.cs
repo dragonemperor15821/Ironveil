@@ -97,8 +97,10 @@ public static class CombatRemains
     {
         if (unit == null) return;
         float footprint = unit.Definition != null ? unit.Definition.footprintRadius * 2f : 0.68f;
-        Vector3 p = unit.transform.position;
+        Vector3 p = unit.Flight != null ? unit.BodyPoint : unit.transform.position;
         CombatEffects.Destruction(p + Vector3.up * footprint * 0.25f, footprint * 1.4f, false);
+        if (unit.Flight != null) // the explosion is in the air, the ash lies on the ground
+            p.y = GroundNavigation.TrySampleGround(p, out float ground, out _) ? ground : unit.transform.position.y - unit.Mover.Altitude;
         Spawn(p, footprint * TroopScorchScale, unit.transform.eulerAngles.y, false);
     }
 

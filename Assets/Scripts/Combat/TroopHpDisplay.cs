@@ -35,7 +35,7 @@ public static class TroopHpDisplay
             get
             {
                 Measure();
-                Vector3 p = health.transform.position;
+                Vector3 p = health.Unit != null && health.Unit.Flight != null ? health.Unit.BodyPoint : health.transform.position;
                 RepairHealingIndicator plus = RepairHealingIndicators.Get(health);
                 float y = p.y + topOffset;
                 if (plus != null) y = Mathf.Max(y, plus.transform.position.y + PlusHalfHeight * plus.GlyphHeight);
@@ -47,7 +47,7 @@ public static class TroopHpDisplay
         {
             if (measured) return;
             measured = true;
-            float baseY = health.transform.position.y, top = baseY;
+            float baseY = health.Unit != null && health.Unit.Flight != null ? health.Unit.BodyPoint.y : health.transform.position.y, top = baseY;
             foreach (Renderer r in health.GetComponentsInChildren<Renderer>())
             {
                 if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue; // particles and lines are not the model
@@ -113,5 +113,6 @@ public static class TroopHpDisplay
     /// enemy troop in the fog never gives itself away). Pure of the camera.
     /// </summary>
     public static bool MayShow(UnitHealth h) =>
-        IsPresent(h) && (h.OwnerId == BaseController.PlayerOwnerId || FogOfWar.IsVisible(h.Position));
+        IsPresent(h) && (h.OwnerId == BaseController.PlayerOwnerId ||
+                         (FogOfWar.IsVisible(h.Position) && StealthDetection.CanTarget(BaseController.PlayerOwnerId, h.Unit)));
 }

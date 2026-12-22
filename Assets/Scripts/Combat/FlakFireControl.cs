@@ -78,7 +78,11 @@ public static class FlakFireControl
     }
 
 
-    // Living ground troops this tick, shared by every base (idle bases check it before doing any work).
+    /// <summary>What Flaks fire at: ground troops and aircraft.</summary>
+    public static bool IsFlakTarget(GroundUnit u) =>
+        u != null && u.IsAlive && u.Definition != null && (u.Definition.domain == UnitDomain.Ground || u.Definition.IsAirborne);
+
+    // Living Flak targets (ground troops, aircraft) this tick, shared by every base (idle bases check it before doing any work).
     private static readonly List<GroundUnit> groundTroops = new List<GroundUnit>(128);
 
     private static void TickBases(float deltaSeconds)
@@ -88,7 +92,7 @@ public static class FlakFireControl
         for (int i = 0; i < units.Count; i++)
         {
             GroundUnit u = units[i];
-            if (u != null && u.IsAlive && u.Definition != null && u.Definition.domain == UnitDomain.Ground) groundTroops.Add(u);
+            if (IsFlakTarget(u)) groundTroops.Add(u);
         }
 
         bool refreshBoxes = boxesDirty;
@@ -284,6 +288,7 @@ public static class FlakFireControl
                 if (g.flak == null || !g.flak.CanBeAttacked || g.rig == null) { g.target = null; continue; }
                 if (g.target == null || !g.target.IsAlive) { g.aligned = false; continue; }
                 g.aligned = g.rig.AimAt(g.target.AimPoint, dt);
+                if (g.target.Flight != null) g.rig.ShowAimAt(g.target.BodyPoint, dt);
                 if (!g.aligned || g.cooldown > 0f || ProjectedHealth(g.target) <= 0f) continue; // hold fire on a doomed troop
                 // Strict band (2026-12-11): the band is checked again at the moment of launch, on the same point the shell is
                 // aimed at. A held target that moved out of the band since the last scan is NOT fired on (the gun keeps it
@@ -303,7 +308,7 @@ public static class FlakFireControl
             CombatProjectile p = CombatProjectiles.LaunchAtUnit(m.position, g.target, damage, true, profile, null, this);
             if (p != null)
             {
-                float flight = CombatProjectiles.FlightTime(m.position, g.target.AimPoint, profile);
+                float flight = CombatProjectiles.FlightTime(m.position, g.target.BodyPoint, profile);
                 inFlight[p] = new Pending { target = g.target, damage = damage, expires = now + flight + 1f };
             }
 
@@ -366,9 +371,10 @@ public static class FlakFireControl
             for (int i = 0; i < units.Count; i++)
             {
                 GroundUnit u = units[i];
-                if (u == null || !u.IsAlive || u.Definition == null || u.Definition.domain != UnitDomain.Ground) continue;
+                if (!IsFlakTarget(u)) continue;
                 if (!UnitCombatRules.IsHostile(b.OwnerId, u.OwnerId)) continue;
                 if (!defence.CanEngage(u.AimPoint)) continue;
+                if (!StealthDetection.CanTarget(b.OwnerId, u)) continue; // undetected stealth aircraft
                 inBand.Add(u);
             }
 

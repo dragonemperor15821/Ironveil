@@ -172,6 +172,8 @@ public sealed class UnitSelectionController : MonoBehaviour
                 return unit;
             }
 
+            if (AircraftGroups.GroupOf(unit) != null) { Select(unit, additive); return unit; }
+
             if (!additive) ClearSelection(false);
             Add(unit);
             SelectionChanged?.Invoke(this);
@@ -193,7 +195,9 @@ public sealed class UnitSelectionController : MonoBehaviour
         TroopGroups.Group group = TroopGroups.GroupOf(unit);
         if (group != null) { SelectGroup(group, additive); return; }
         if (!additive) ClearSelection(false);
-        Add(unit);
+        AircraftGroups.Group flight = AircraftGroups.GroupOf(unit);
+        if (flight != null) AddMembers(flight.Members); // an aircraft selects its whole aircraft group
+        else Add(unit);
         SelectionChanged?.Invoke(this);
     }
 
@@ -243,7 +247,7 @@ public sealed class UnitSelectionController : MonoBehaviour
         {
             GroundUnit u = all[i];
             if (u == null || !u.IsSelectable || u.OwnerId != BaseController.PlayerOwnerId) continue;
-            Vector3 sp = cam.WorldToScreenPoint(u.transform.position);
+            Vector3 sp = cam.WorldToScreenPoint(u.Flight != null ? u.BodyPoint : u.transform.position);
             if (sp.z > 0f && box.Contains(new Vector2(sp.x, sp.y))) scratch.Add(u);
         }
 
@@ -253,7 +257,14 @@ public sealed class UnitSelectionController : MonoBehaviour
         {
             // A group is selected as a whole: every Ready member of a group touched by the rectangle.
             TroopGroups.Group g = TroopGroups.GroupOf(scratch[i]);
-            if (g == null) { Add(scratch[i]); continue; }
+            if (g == null)
+            {
+                AircraftGroups.Group flight = AircraftGroups.GroupOf(scratch[i]);
+                if (flight != null) AddMembers(flight.Members);
+                else Add(scratch[i]);
+                continue;
+            }
+
             for (int k = 0; k < g.Members.Count; k++)
             {
                 GroundUnit m = g.Members[k];
@@ -276,6 +287,29 @@ public sealed class UnitSelectionController : MonoBehaviour
         for (int i = 0; i < selected.Count; i++) if (selected[i] != null) selected[i].SetSelected(false);
         selected.Clear();
         if (notify) SelectionChanged?.Invoke(this);
+    }
+
+    private void AddMembers(IReadOnlyList<GroundUnit> members)
+    {
+        for (int i = 0; i < members.Count; i++)
+        {
+            GroundUnit u = members[i];
+            if (u != null && u.IsSelectable && u.OwnerId == BaseController.PlayerOwnerId) Add(u);
+        }
+    }
+
+    private readonly List<GroundUnit> troops = new List<GroundUnit>(64);
+    private readonly List<GroundUnit> aircraft = new List<GroundUnit>(16);
+
+    /// <summary>The selected troops; the selected aircraft go to <see cref="aircraft"/> (they never enter a troop formation).</summary>
+    private IReadOnlyList<GroundUnit> SplitAircraft()
+    {
+        aircraft.Clear();
+        for (int i = 0; i < selected.Count; i++) if (selected[i].Mover.IsAirborne) aircraft.Add(selected[i]);
+        if (aircraft.Count == 0) return selected;
+        troops.Clear();
+        for (int i = 0; i < selected.Count; i++) if (!selected[i].Mover.IsAirborne) troops.Add(selected[i]);
+        return troops;
     }
 
     private void Add(GroundUnit unit)
@@ -393,8 +427,12 @@ public sealed class UnitSelectionController : MonoBehaviour
     {
         Prune();
         if (enemyBase == null || selected.Count == 0) return false;
-        if (GroupBaseAttack.Begin(selected, enemyBase) == 0) return false;
-        foreach (GroundUnit u in selected)
+        IReadOnlyList<GroundUnit> ground = SplitAircraft();
+        bool flying = false;
+        foreach (GroundUnit u in aircraft)
+            if (u.CommandAttackBase(enemyBase)) { flying = true; OrderIssued?.Invoke(u, enemyBase.transform.position); }
+        if (ground.Count == 0 || GroupBaseAttack.Begin(ground, enemyBase) == 0) return flying;
+        foreach (GroundUnit u in ground)
             if (u != null && u.HoldsFormationAttack && u.Weapon.ForcedBase == enemyBase) OrderIssued?.Invoke(u, enemyBase.transform.position);
         return true;
     }
@@ -414,9 +452,12 @@ public sealed class UnitSelectionController : MonoBehaviour
     {
         Prune();
         if (selected.Count == 0) return false;
-        GroupFormation.Plan(selected, destination, plan);
-        if (plan.Count == 0) return false;
-        bool any = false;
+        IReadOnlyList<GroundUnit> ground = SplitAircraft();
+        bool flying = aircraft.Count > 0 && AircraftOrders.Move(aircraft, destination, OrderIssued);
+        if (ground.Count == 0) return flying;
+        GroupFormation.Plan(ground, destination, plan);
+        if (plan.Count == 0) return flying;
+        bool any = flying;
         if (plan[0].reverse)
         {
             for (int i = 0; i < plan.Count; i++)
@@ -430,7 +471,7 @@ public sealed class UnitSelectionController : MonoBehaviour
             return any;
         }
 
-        if (GroupMovement.Begin(plan) == 0) return false;
+        if (GroupMovement.Begin(plan) == 0) return flying;
         for (int i = 0; i < plan.Count; i++)
             if (GroupMovement.FormationOf(plan[i].unit) != null) OrderIssued?.Invoke(plan[i].unit, plan[i].position);
         return true;
@@ -511,8 +552,32 @@ public sealed class UnitSelectionController : MonoBehaviour
         {
             GroundUnit u = hits[i].collider.GetComponentInParent<GroundUnit>();
             if (u == null || !u.IsAlive || hits[i].distance >= bestDistance) continue;
+            if (UnitCombatRules.IsHostile(BaseController.PlayerOwnerId, u.OwnerId) && !StealthDetection.CanTarget(BaseController.PlayerOwnerId, u)) continue;
             best = u;
             bestDistance = hits[i].distance;
+        }
+
+        return best != null ? best : PickAircraftNear(cam, screen);
+    }
+
+    /// <summary>Aircraft never hold still: a click that misses everything counts for one this close (share of the screen height).</summary>
+    public const float AircraftClickTolerance = 0.025f;
+
+    private static GroundUnit PickAircraftNear(Camera cam, Vector2 screen)
+    {
+        float reach = AircraftClickTolerance * cam.pixelHeight, nearest = reach * reach;
+        GroundUnit best = null;
+        IReadOnlyList<GroundUnit> all = UnitRegistry.All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            GroundUnit u = all[i];
+            if (u == null || u.Flight == null || !u.IsAlive) continue;
+            Vector3 at = cam.WorldToScreenPoint(u.BodyPoint);
+            float d = ((Vector2)at - screen).sqrMagnitude;
+            if (at.z <= 0f || d >= nearest) continue;
+            if (UnitCombatRules.IsHostile(BaseController.PlayerOwnerId, u.OwnerId) && !StealthDetection.CanTarget(BaseController.PlayerOwnerId, u)) continue;
+            best = u;
+            nearest = d;
         }
 
         return best;

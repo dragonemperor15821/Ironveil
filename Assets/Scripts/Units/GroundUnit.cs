@@ -61,6 +61,10 @@ public sealed class GroundUnit : MonoBehaviour
     public bool IsSelectable => State == UnitState.Ready && IsAlive;
     public bool IsSelected { get; private set; }
     public Vector3 AimPoint => transform.position + Vector3.up * aimHeight;
+    /// <summary>The visible flight of an aircraft (null for everything on the ground). Presentation only.</summary>
+    public AircraftFlight Flight { get; private set; }
+    /// <summary>Where the unit is SEEN: shots, labels and explosions go there. Every rule measures from the root (<see cref="AimPoint"/>).</summary>
+    public Vector3 BodyPoint => Flight != null ? Flight.Position : AimPoint;
     /// <summary>
     /// The vehicle's measured size on the ground (x = width, y = length, world units), from its own meshes at
     /// Initialize. Used for formation spacing only; collision and navigation keep the definition's footprint radius.
@@ -99,6 +103,7 @@ public sealed class GroundUnit : MonoBehaviour
         HullSize = MeasureHull(def.footprintRadius, out Vector2 hullCentre);
         HullCentre = hullCentre;
         mover.Configure(def.SpeedUnity, def.hullTurnDegreesPerSecond, def.footprintRadius);
+        mover.ConfigureFlight(def.IsAirborne ? def.flightAltitude : 0f);
         turret.Configure(def.turretTurnDegreesPerSecond);
         weapon.Configure(this, def, turret);
         health.Configure(this, def.MaxHealth);
@@ -108,6 +113,7 @@ public sealed class GroundUnit : MonoBehaviour
         if (presentation == null) presentation = gameObject.AddComponent<WeaponPresentation>();
         presentation.Configure(this, turret, WeaponVisuals.For(def));
         weapon.BindPresentation(presentation);
+        if (def.IsAirborne) Flight ??= new AircraftFlight(this); // once: it remembers the model's place in the prefab
         health.Died -= OnDied;
         health.Died += OnDied;
         mover.Arrived -= OnArrived;
@@ -157,7 +163,7 @@ public sealed class GroundUnit : MonoBehaviour
     {
         if (State == UnitState.Dead) return;
         if (chaseCooldown > 0f) chaseCooldown -= deltaSeconds;
-        mover.Tick(deltaSeconds);
+        if (Flight == null || (!Flight.IsRollingOut(deltaSeconds) && AircraftFuel.MayMove(this, deltaSeconds))) mover.Tick(deltaSeconds); // an aircraft leaves once it has taken off, and needs Fuel to travel
         if (weapon.enabled) weapon.Tick(deltaSeconds); // a disabled weapon holds fire (and leaves the turret alone)
         if (turret.IsFixedMount) UpdateHullAim();
         turret.Tick(deltaSeconds);
@@ -279,7 +285,7 @@ public sealed class GroundUnit : MonoBehaviour
             return;
         }
 
-        if (chaseCooldown > 0f && mover.IsMoving) return;
+        if ((chaseCooldown > 0f || (Flight != null && Flight.WaitingForFuel)) && mover.IsMoving) return;
         chaseCooldown = 1f; // re-plan at most once a second
         mover.MoveTo(targetPosition - d.normalized * (range * 0.8f));
     }

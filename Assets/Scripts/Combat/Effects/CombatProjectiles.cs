@@ -39,6 +39,9 @@ public sealed class CombatProjectile
     /// <summary>Apex height of its arc above the straight line (0 for a flat shot).</summary>
     public float ArcHeight => arcHeight;
     internal float trailTimer;
+    /// <summary>Bomb still under the aircraft: longest time it stays there, until the run has brought the aircraft near the target.</summary>
+    internal float aboard;
+    public bool IsAboard => aboard > 0f;
     internal LineRenderer line;
 
     /// <summary>True while the locked target still exists and can take damage.</summary>
@@ -46,7 +49,7 @@ public sealed class CombatProjectile
 
     internal Vector3 LiveTargetPoint()
     {
-        if (TargetUnit != null) return TargetUnit.AimPoint;
+        if (TargetUnit != null) return TargetUnit.BodyPoint;
         if (TargetFlak != null) return TargetFlak.AimPoint;
         return TargetPoint;
     }
@@ -114,7 +117,7 @@ public static class CombatProjectiles
         if (target == null) return null;
         CombatProjectile p = Take(origin, profile, attacker, shooter, damage, carriesDamage);
         p.TargetUnit = target;
-        p.TargetPoint = target.AimPoint;
+        p.TargetPoint = target.BodyPoint;
         return Begin(p);
     }
 
@@ -132,6 +135,7 @@ public static class CombatProjectiles
     /// <summary>Flight time of a shot from <paramref name="origin"/> to <paramref name="target"/> (path length / speed). Pure.</summary>
     public static float FlightTime(Vector3 origin, Vector3 target, WeaponVisualProfile profile)
     {
+        if (profile.IsBomb) return profile.fallSeconds;
         float d = Vector3.Distance(origin, target);
         if (profile.arcFraction > 0f)
         {
@@ -169,6 +173,7 @@ public static class CombatProjectiles
         p.Impacted = false;
         p.AppliedDamage = 0f;
         p.trailTimer = 0f;
+        p.aboard = 0f;
         return p;
     }
 
@@ -178,10 +183,34 @@ public static class CombatProjectiles
         p.Duration = FlightTime(p.Origin, target, p.Profile);
         float flat = new Vector2(target.x - p.Origin.x, target.z - p.Origin.z).magnitude;
         p.arcHeight = p.Profile.arcFraction * flat;
+        if (p.Profile.IsBomb)
+        {
+            p.arcHeight = BombArc(p.Origin, target);
+            // The attack is made: its bomb leaves the aircraft over the target (at once when the run is there already).
+            if (p.Attacker != null && p.Attacker.Flight != null) p.aboard = p.Attacker.Flight.BombDelay(target);
+        }
+
         active.Add(p);
         Launches++;
         Launched?.Invoke(p);
         return p;
+    }
+
+    /// <summary>Makes <see cref="PathPoint"/> a fall from rest: height lost = drop x t squared.</summary>
+    private static float BombArc(Vector3 from, Vector3 to) => Mathf.Max(0f, from.y - to.y) * 0.25f;
+
+    /// <summary>A bomb still aboard stays under its aircraft; it is released over the target, after its longest wait, or when the aircraft is lost.</summary>
+    private static bool StaysAboard(CombatProjectile p, float dt)
+    {
+        if (p.aboard <= 0f) return false;
+        p.aboard -= dt;
+        AircraftFlight f = p.Attacker != null && p.Attacker.IsAlive ? p.Attacker.Flight : null;
+        if (f != null) p.Origin = p.Position = f.BombBay;
+        if (f != null && p.aboard > 0f && !f.IsOverRelease(p.TargetPoint)) return true;
+        p.aboard = 0f;
+        p.arcHeight = BombArc(p.Origin, p.TargetPoint);
+        f?.OnBombReleased();
+        return false;
     }
 
     /// <summary>Advances every projectile; impacts apply damage (once) and raise <see cref="Impacted"/>.</summary>
@@ -192,6 +221,7 @@ public static class CombatProjectiles
         {
             CombatProjectile p = active[i];
             if (p.TargetAlive) p.TargetPoint = p.LiveTargetPoint();
+            if (StaysAboard(p, deltaSeconds)) continue;
             p.Elapsed += deltaSeconds;
             float t = p.Duration > 0f ? Mathf.Clamp01(p.Elapsed / p.Duration) : 1f;
             Vector3 previous = p.Position;
@@ -226,7 +256,7 @@ public static class CombatProjectiles
         }
 
         p.AppliedDamage = applied;
-        ImpactSurface surface = p.Profile.IsBallistic ? ImpactSurface.Ground : (p.TargetFlak != null ? ImpactSurface.Structure : ImpactSurface.Vehicle);
+        ImpactSurface surface = p.Profile.IsBallistic || p.Profile.IsBomb ? ImpactSurface.Ground : (p.TargetFlak != null ? ImpactSurface.Structure : ImpactSurface.Vehicle);
         CombatEffects.Impact(p.TargetPoint, p.TargetPoint - previous, surface, p.Profile.impactSize);
         if (p.CarriesDamage && p.Shooter != null && !(p.Shooter is UnityEngine.Object o && o == null))
         {
@@ -239,7 +269,16 @@ public static class CombatProjectiles
 
     private static void DrawFlight(CombatProjectile p, Vector3 previous, float dt)
     {
-        if (!Application.isPlaying) return;
+        if (p.Profile.IsBomb)
+        {
+            float d = Mathf.Max(p.Duration, 1e-3f), t = p.Elapsed / d;
+            Vector3 fall = p.TargetPoint - p.Origin;
+            fall.y += 4f * p.arcHeight * (1f - 2f * t); // derivative of PathPoint
+            AircraftEffects.AddBomb(p.Position, fall, p.Profile.bombLength);
+            return;
+        }
+
+        if (!Application.isPlaying || p.Profile.streakWidth <= 0f) return;
         if (p.Profile.smokeTrail)
         {
             p.trailTimer -= dt;

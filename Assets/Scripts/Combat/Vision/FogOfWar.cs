@@ -249,7 +249,7 @@ public static class FogOfWar
     /// The base's Sight Tower level and whether its Detector stands (both installations), cached until any building slot
     /// changes (BuildingSlot.OccupancyVersion: construction, upgrade, removal).
     /// </summary>
-    private static void ReadInstallations(BaseController b, out int sightLevel, out bool hasDetector)
+    internal static void ReadInstallations(BaseController b, out int sightLevel, out bool hasDetector)
     {
         int version = BuildingSlot.OccupancyVersion;
         if (sightLevelVersion.TryGetValue(b, out int v) && v == version && sightLevelCache.TryGetValue(b, out sightLevel) &&

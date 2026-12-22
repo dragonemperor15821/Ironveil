@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: Ho 229
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: ho229
+  displayName: Ho 229
+  era: WW2
+  branch: Aircraft
+  unitClass: Anti-Base
+  description: Stealth flying wing, specialised against buildings. Needs ammunition.
+  artwork: {fileID: 21300000, guid: 5ae1a677b17b1ce469e257497e46b3c3, type: 3}
+  prefab: {fileID: 2882634911693741517, guid: bd02bad4182686c498b94626f9e9fb20, type: 3}
+  menuCategory: -1
+  menuBox: 1
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 1100000
+  - resource: 2
+    amount: 6000000
+  - resource: 5
+    amount: 1000
+  productionSeconds: 330
+  firepower: 500
+  firepowerMax: 0
+  effectiveAgainstClasses: 0
+  firepowerVsOther: 0
+  firepowerVsBase: 7000
+  armour: 1450
+  weaponRangeSC: 9
+  sightRangeSC: 20
+  reloadSeconds: 4
+  weaponMount: 1
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 2
+  engages: 31
+  firepowerVsHelicopters: 500
+  firepowerVsAircraft: 500
+  firepowerVsRail: 500
+  firepowerVsNaval: 500
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Buildings
+  ammunitionCapacity: 30
+  ammunitionUnit: rounds
+  flightAltitude: 2.5
+  fuelConsumption: 850
+  stealth: 1
+  detectsStealth: 0
+  airResupply: 1
+  supportRole: 0
+  groupSize: 1
+  dedicatedGroups: 0
+  speedSC: 7
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.286255
+  footprintRadius: 0.5
+  repairCategory: 2

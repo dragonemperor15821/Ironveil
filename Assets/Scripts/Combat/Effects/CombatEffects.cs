@@ -160,6 +160,14 @@ public static class CombatEffects
         h.Smoke(position + Vector3.up * size * 0.5f, Vector3.up * size * 0.35f, size * 1.4f, structure ? 6 : 4, 0.6f);
     }
 
+    /// <summary>The small explosion of a visual-only bomb on the ground (kept light: many fall at once).</summary>
+    public static void BombPuff(Vector3 position, float size)
+    {
+        if (!IsWorthDrawing(position, size)) return;
+        CombatEffectsHost h = Host;
+        if (h != null) h.SmallExplosion(position, size);
+    }
+
     /// <summary>One rocket-trail smoke puff.</summary>
     public static void TrailPuff(Vector3 position, float size)
     {
@@ -247,6 +255,17 @@ public sealed class CombatEffectsHost : MonoBehaviour
             e.rotation = R(0f, 360f);
             smoke.Emit(e, 1);
         }
+    }
+
+    internal void SmallExplosion(Vector3 p, float size)
+    {
+        var e = new ParticleSystem.EmitParams
+        {
+            position = p + Vector3.up * size * 0.2f, velocity = Vector3.up * size * 0.5f, startSize = size * R(0.8f, 1.2f), startLifetime = R(0.2f, 0.32f),
+            startColor = new Color(1f, R(0.55f, 0.75f), 0.25f, 1f), rotation = R(0f, 360f),
+        };
+        fire.Emit(e, 1);
+        Smoke(p + Vector3.up * size * 0.2f, Vector3.up * size * 0.2f, size, 1, 0.5f);
     }
 
     internal void Explosion(Vector3 p, Vector3 incoming, ImpactSurface surface, float size)

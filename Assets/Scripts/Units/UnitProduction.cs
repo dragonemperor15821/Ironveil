@@ -48,6 +48,8 @@ public enum UnitProductionResult
     InsufficientGold,
     /// <summary>Row 3 / Box 2 click while the item already has production on the base: the queue window was opened for it.</summary>
     QueueOptionsOffered,
+    /// <summary>An aircraft is produced on the base's aircraft line only (BaseAircraftProduction), never as a troop.</summary>
+    UseAircraftLine,
 }
 
 /// <summary>Read-only evaluation of one production at one base (what the menu shows, what a start checks).</summary>
@@ -213,26 +215,34 @@ public static class UnitProductionRules
     /// </summary>
     internal static UnitProductionResult TryStartOnLine(BaseController controller, UnitDefinition definition, ResourceManager resources, int expectedQueued = -1)
     {
+        if (definition != null && definition.IsAirborne) return UnitProductionResult.UseAircraftLine;
         UnitProductionQuote q = Evaluate(controller, definition, resources);
         if (q.status != UnitProductionResult.Available) return q.status;
         if (expectedQueued >= 0 && expectedQueued != q.queuedCount) return UnitProductionResult.StaleRequest;
-
-        var spent = new List<UnitCost>(definition.costs.Count);
-        foreach (UnitCost cost in definition.costs)
-        {
-            if (!resources.TrySpend(cost.resource, cost.amount, out ResourceTransactionResult _))
-            {
-                foreach (UnitCost back in spent) RefundAmount(resources, back.resource, back.amount, controller);
-                return UnitProductionResult.SpendFailed;
-            }
-
-            spent.Add(cost);
-        }
+        if (!TryPay(controller, definition, resources, out List<UnitCost> spent)) return UnitProductionResult.SpendFailed;
 
         BaseUnitProduction queue = GetQueue(controller);
         if (queue == null) queue = controller.gameObject.AddComponent<BaseUnitProduction>();
         queue.Enqueue(definition, spent);
         return UnitProductionResult.Started;
+    }
+
+    /// <summary>Spends every cost of <paramref name="definition"/>, or nothing (what was spent is given back). False when it failed.</summary>
+    internal static bool TryPay(BaseController controller, UnitDefinition definition, ResourceManager resources, out List<UnitCost> spent)
+    {
+        spent = new List<UnitCost>(definition.costs.Count);
+        foreach (UnitCost cost in definition.costs)
+        {
+            if (!resources.TrySpend(cost.resource, cost.amount, out ResourceTransactionResult _))
+            {
+                foreach (UnitCost back in spent) RefundAmount(resources, back.resource, back.amount, controller);
+                return false;
+            }
+
+            spent.Add(cost);
+        }
+
+        return true;
     }
 
     /// <summary>Gives a production's resources back (each clamped to the free capacity, like Flak refunds).</summary>

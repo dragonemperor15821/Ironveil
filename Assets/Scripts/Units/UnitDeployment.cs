@@ -161,7 +161,7 @@ public static class UnitDeployment
         nearby.Clear();
         UnitRegistry.InvalidateGrid();
         UnitRegistry.QueryRadius(p, radius * 2f, nearby);
-        for (int i = 0; i < nearby.Count; i++) if (nearby[i] != except) { nearby.Clear(); return true; }
+        for (int i = 0; i < nearby.Count; i++) if (nearby[i] != except && !(nearby[i].Mover != null && nearby[i].Mover.IsAirborne)) { nearby.Clear(); return true; }
         nearby.Clear();
         return false;
     }
@@ -238,7 +238,7 @@ public static class UnitDeployment
 
     private static readonly List<Vector3> formationPath = new List<Vector3>(4);
 
-    private static Transform UnitsRoot()
+    internal static Transform UnitsRoot()
     {
         if (!Application.isPlaying) return null;
         GameObject root = GameObject.Find(UnitsRootName);

@@ -196,29 +196,31 @@ namespace Ironveil.Economy.Tests
         }
 
         [Test]
-        public void MultipleCycles_ShowCountAndEarliestNextTick()
+        public void RepeatedSpends_OneCycle_CountdownKeepsItsPhase()
         {
-            manager.TrySpend(ResourceType.Iron, 100_000); // cycle A ticks at 5, 10, ...
+            // 2026-12-22: one production cycle per resource (each interval paid once). Spending again neither adds a cycle
+            // nor resets the countdown.
+            manager.TrySpend(ResourceType.Iron, 100_000); // the cycle ticks at 5, 10, ...
             manager.Tick(2f);
-            manager.TrySpend(ResourceType.Iron, 100_000); // cycle B ticks at 7, 12, ...
+            manager.TrySpend(ResourceType.Iron, 100_000);
             manager.Tick(1f);
-            manager.TrySpend(ResourceType.Iron, 100_000); // cycle C ticks at 8, 13, ...
+            manager.TrySpend(ResourceType.Iron, 100_000);
             hud.RefreshCountdowns();
             ResourceHudItem iron = Item(ResourceType.Iron);
-            Assert.AreEqual("×3", iron.Cycles.text);
+            Assert.AreEqual("×1", iron.Cycles.text);
             Assert.AreEqual("600,000", iron.Value.text);
-            Assert.AreEqual("in 2.0s", iron.Status.text, "Earliest cycle (A) at t=5, now t=3.");
+            Assert.AreEqual("in 2.0s", iron.Status.text, "the one cycle ticks at t=5, now t=3");
 
-            manager.Tick(2f); // t=5: A ticks
+            manager.Tick(2f); // t=5
             hud.RefreshCountdowns();
             Assert.AreEqual("620,000", iron.Value.text);
-            Assert.AreEqual("in 2.0s", iron.Status.text, "B is next at t=7.");
+            Assert.AreEqual("in 5.0s", iron.Status.text, "next at t=10: no second or third payment at t=7 / t=8");
 
-            manager.Tick(2f); // t=7: B ticks
+            manager.Tick(2f); // t=7
             hud.RefreshCountdowns();
-            Assert.AreEqual("640,000", iron.Value.text);
-            Assert.AreEqual("in 1.0s", iron.Status.text, "C is next at t=8.");
-            Assert.AreEqual("×3", iron.Cycles.text);
+            Assert.AreEqual("620,000", iron.Value.text, "nothing paid between intervals");
+            Assert.AreEqual("in 3.0s", iron.Status.text);
+            Assert.AreEqual("×1", iron.Cycles.text);
         }
 
         [Test]
@@ -228,9 +230,12 @@ namespace Ironveil.Economy.Tests
             manager.TrySpend(ResourceType.Fuel, 1);
             ResourceHudItem fuel = Item(ResourceType.Fuel);
             Assert.AreEqual("94,999", fuel.Value.text);
-            Assert.AreEqual("×2", fuel.Cycles.text);
+            Assert.AreEqual("×1", fuel.Cycles.text, "one cycle per resource (2026-12-22)");
+            manager.TrySpend(ResourceType.Fuel, 4_999); // 90,000: two ticks to full
 
-            manager.Tick(5f); // two cycles x 5,000 would be 104,999: clamped to capacity, cycles removed
+            manager.Tick(5f);
+            Assert.AreEqual(95_000, manager.Ledger.GetBalance(ResourceType.Fuel), "one payment per interval");
+            manager.Tick(5f); // 100,000: at capacity, the cycle is removed
             hud.RefreshCountdowns();
             Assert.AreEqual("100,000", fuel.Value.text);
             Assert.AreEqual(string.Empty, fuel.Status.text, "no FULL badge (capacity comparison) and no countdown");
@@ -338,18 +343,18 @@ namespace Ironveil.Economy.Tests
             ledger.Advance(TimeSpan.FromSeconds(3));
             ledger.TrySpend(ResourceType.Concrete, 100_000);
             Assert.IsTrue(ledger.TryGetNextReplenishTime(ResourceType.Concrete, out TimeSpan next));
-            Assert.AreEqual(TimeSpan.FromSeconds(5), next, "Earliest of t=5 and t=8.");
+            Assert.AreEqual(TimeSpan.FromSeconds(5), next, "the one cycle: t=5 (the second spend keeps its phase).");
 
             // Querying changes nothing.
             for (int i = 0; i < 5; i++) ledger.TryGetNextReplenishTime(ResourceType.Concrete, out _);
             Assert.AreEqual(1_100_000, ledger.GetBalance(ResourceType.Concrete));
-            Assert.AreEqual(2, ledger.GetActiveCycleCount(ResourceType.Concrete));
+            Assert.AreEqual(1, ledger.GetActiveCycleCount(ResourceType.Concrete));
             Assert.AreEqual(TimeSpan.FromSeconds(3), ledger.CurrentTime);
 
-            ledger.Advance(TimeSpan.FromSeconds(2)); // t=5: first cycle ticks, rescheduled to 10
+            ledger.Advance(TimeSpan.FromSeconds(2)); // t=5: the cycle ticks, rescheduled to 10
             Assert.AreEqual(1_130_000, ledger.GetBalance(ResourceType.Concrete));
             Assert.IsTrue(ledger.TryGetNextReplenishTime(ResourceType.Concrete, out next));
-            Assert.AreEqual(TimeSpan.FromSeconds(8), next);
+            Assert.AreEqual(TimeSpan.FromSeconds(10), next);
 
             ledger.Advance(TimeSpan.FromSeconds(100)); // refills to capacity: all cycles end
             Assert.IsFalse(ledger.TryGetNextReplenishTime(ResourceType.Concrete, out _));

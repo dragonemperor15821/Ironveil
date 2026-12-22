@@ -48,6 +48,8 @@ public interface IAllianceRelations
 /// (the normal per-tick checks). One session per unit, so overlapping zones / several bases never stack: the rate is
 /// always exactly the configured 2% per minute. Costs nothing. The scan runs AFTER the healing step, so a session
 /// heals from the tick after it began, never for time spent outside the zone.
+/// AIRCRAFT AT HOME (2026-12-21): before each scan AircraftCraneVisits sends damaged aircraft that wait at their own staging
+/// place over a crane zone of their home base (and back when repaired); the zone test, rate and one-session rule are unchanged.
 /// Runtime only (no persistence): sessions are cleared at the start of every Play session.
 /// </summary>
 public static class RepairCraneService
@@ -225,6 +227,7 @@ public static class RepairCraneService
         scanTimer -= deltaSeconds;
         if (scanTimer > 0f) return;
         scanTimer = ScanIntervalSeconds;
+        AircraftCraneVisits.Scan(); // damaged aircraft waiting at home fly over their base's crane zone (2026-12-21)
         ScanForEntries();
     }
 
@@ -306,6 +309,7 @@ public static class RepairCraneService
         scanTimer = 0f;
         RepairCraneZones.InvalidateCache();
         RepairHealingIndicators.Detach();
+        AircraftCraneVisits.Clear();
     }
 
     private static bool End(IRepairableUnit unit, RepairEligibility eligibility, EndReason reason)

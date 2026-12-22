@@ -388,7 +388,7 @@ public sealed class AdaptiveObjectSet
             return;
         }
 
-        o.Centre = o.Root.TransformPoint(o.LocalBounds.center);
+        o.Centre = u.Flight != null ? u.Flight.Position : o.Root.TransformPoint(o.LocalBounds.center);
         AdaptivePriority p = u.IsSelected ? AdaptivePriority.Selected : AdaptivePriority.None;
         UnitWeapon w = u.Weapon;
         if (w != null && (w.Target != null || w.FlakTarget != null)) p |= AdaptivePriority.Combat;

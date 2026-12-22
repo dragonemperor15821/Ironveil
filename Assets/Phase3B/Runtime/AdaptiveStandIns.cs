@@ -14,7 +14,7 @@ using UnityEngine.Rendering;
 ///
 /// Stand-ins: Graphics.RenderMeshInstanced, one batch per mesh, level and look (normal / concealed), one material for all. An object is substituted only
 /// while the manager calls it Visible and the game itself draws it; that is checked again every frame. Anything doubtful
-/// (destroyed Flak, unknown mesh, perspective camera) keeps its original.
+/// (destroyed Flak, unknown mesh, anything but an aircraft under a perspective camera, a see-through Ho 229) keeps its original.
 /// </summary>
 [DefaultExecutionOrder(2100)] // after AdaptiveRenderingManager
 public sealed class AdaptiveStandIns : MonoBehaviour
@@ -83,6 +83,8 @@ public sealed class AdaptiveStandIns : MonoBehaviour
     private Mode mode = Mode.Off;
     private int stamp, lastPass = -1, newGroups, warmUps;
     private bool stillDirty;
+    /// <summary>Perspective camera (World Explorer): only aircraft are replaced; their stand-ins are made to be seen from every side.</summary>
+    private bool aircraftOnly;
     private float nextSweep;
     private Stats stats;
 
@@ -148,13 +150,14 @@ public sealed class AdaptiveStandIns : MonoBehaviour
         if (mode == Mode.Off) return;
         long start = Stopwatch.GetTimestamp();
         AdaptiveRenderingManager m = AdaptiveRenderingManager.Instance;
-        if (m == null || !m.isActiveAndEnabled || catalogue == null || !m.HasResults || !m.LastView.orthographic)
+        if (m == null || !m.isActiveAndEnabled || catalogue == null || !m.HasResults)
         {
             for (int i = active.Count - 1; i >= 0; i--) ShowOriginal(active[i]);
             active.Clear();
             return;
         }
 
+        aircraftOnly = !m.LastView.orthographic;
         newGroups = 0;
         if (m.Cost.passes != lastPass && Follow(m)) lastPass = m.Cost.passes;
         CheckActive();
@@ -211,7 +214,7 @@ public sealed class AdaptiveStandIns : MonoBehaviour
     {
         if (o.Visibility != AdaptiveVisibility.Visible) return true;
         int want = o.Tier == RenderTier.Lod3 ? 3 : o.Tier == RenderTier.Lod2 && mode == Mode.Lod3AndLod2 ? 2 : 0;
-        if (want == 0 || o.Root == null) return true;
+        if (want == 0 || o.Root == null || (aircraftOnly && (o.Unit == null || o.Unit.Flight == null))) return true;
         if (!records.TryGetValue(o.Root, out Record r))
         {
             if (newGroups >= MaxNewGroupsPerFrame) return false;
@@ -286,6 +289,7 @@ public sealed class AdaptiveStandIns : MonoBehaviour
             if (r.flak != null && r.flak.IsDestroyed) return false;
         }
 
+        if (k == AdaptiveKind.Troop && r.source.Unit != null && r.source.Unit.Flight != null && r.source.Unit.Flight.IsTranslucent) return false; // only the original can be see-through
         return r.source.IsDrawnByGame && r.root.gameObject.activeInHierarchy;
     }
 

@@ -64,7 +64,10 @@ public sealed class UnitHealth : MonoBehaviour, IRepairableUnit, IRepairIndicato
     /// <summary>Current / maximum HP as the displayed whole percentage, by the Flaks' rule (<see cref="FlakHealth.PercentOf"/>).</summary>
     public int HealthPercent => FlakHealth.PercentOf(currentHealth, maxHealth);
     public Vector3 Position => transform.position;
-    public Transform IndicatorAnchor => this != null ? transform : null;
+    public Transform IndicatorAnchor => this == null ? null : unit != null && unit.Flight != null ? unit.Flight.Body : transform;
+
+    /// <summary>This troop's HP-label record (model size, label point), created on first use; does not list it for display.</summary>
+    internal TroopHpDisplay.Entry DisplayEntry => hpDisplay ?? (hpDisplay = new TroopHpDisplay.Entry { health = this });
 
     public void Repair(float fractionOfMaxHealth)
     {

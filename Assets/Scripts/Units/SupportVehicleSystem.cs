@@ -160,13 +160,14 @@ public static class SupportVehicleRules
     }
 
     /// <summary>
-    /// True for a live unit that anything may resupply at all: it fires a finite ammunition and is not an air unit (neither
-    /// ammunition vehicles nor bases supply helicopters and aircraft). Ammunition vehicles are not receivers: their load is
+    /// True for a live unit that anything may resupply at all: it fires a finite ammunition and is not an air unit, except
+    /// an aircraft whose definition opts in (UnitDefinition.airResupply: Me 262, Ho 229). Ammunition vehicles are not receivers: their load is
     /// bought (<see cref="AmmunitionRefill"/>).
     /// </summary>
     public static bool CanBeResupplied(GroundUnit receiver) =>
         receiver != null && receiver.IsAlive && receiver.Definition != null && receiver.Definition.UsesLimitedAmmunition &&
-        receiver.Definition.domain != UnitDomain.Helicopter && receiver.Definition.domain != UnitDomain.Aircraft;
+        (receiver.Definition.airResupply ||
+         (receiver.Definition.domain != UnitDomain.Helicopter && receiver.Definition.domain != UnitDomain.Aircraft));
 
     /// <summary>
     /// True when <paramref name="b"/> may refill <paramref name="receiver"/> (rules only; not range): a live base of the same
@@ -246,7 +247,7 @@ public static class SupportVehicleRules
 ///       a base, within UnitDeploymentSettings.baseResupplyRadius: every unit except the Karl-Gerät;
 ///       Ammunition Support Tank: supply loads, 1 per round, to every unit except the Karl-Gerät;
 ///       Karl Ammunition Tank: Karl shells to a Karl-Gerät only;
-///       air units: from nobody.
+///       air units: from nobody, except aircraft with UnitDefinition.airResupply (Me 262, Ho 229): as an ordinary troop.
 ///     As before there is no transfer rate: what is needed and available moves at once. A shot asks for its round
 ///     immediately (UnitAmmunition.TryConsume), anything else follows on the next step.
 /// A vehicle's load is finite and is deducted round by round; it was paid for when it was bought, so nothing is charged

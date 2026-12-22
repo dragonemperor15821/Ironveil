@@ -34,6 +34,8 @@ public sealed class FlakWeaponRig : MonoBehaviour
 
     private float yaw;
     private float elevation;
+    private float shownYaw, shownElevation;
+    private bool showing;
     private int nextMuzzle;
 
     public Transform TurretYaw => turretYaw;
@@ -102,6 +104,20 @@ public sealed class FlakWeaponRig : MonoBehaviour
                Mathf.Abs(elevation - te) <= FlakWeaponSpec.AimToleranceDegrees;
     }
 
+    /// <summary>
+    /// What is SEEN while firing at an aircraft: the barrels follow the visible aircraft, while <see cref="Yaw"/>,
+    /// <see cref="Elevation"/> and the aligned test stay on its position in the rules. Call after <see cref="AimAt"/>.
+    /// </summary>
+    public void ShowAimAt(Vector3 worldPoint, float deltaSeconds)
+    {
+        if (!showing) { showing = true; shownYaw = yaw; shownElevation = elevation; }
+        SolveAim(worldPoint, out float ty, out float te);
+        float dt = Mathf.Max(0f, deltaSeconds);
+        shownYaw = Mathf.MoveTowardsAngle(shownYaw, ty, 2f * TraverseDegreesPerSecond * dt);
+        shownElevation = Mathf.MoveTowards(shownElevation, te, 2f * ElevationDegreesPerSecond * dt);
+        Pose(shownYaw, shownElevation);
+    }
+
     /// <summary>Sets the pose directly (degrees).</summary>
     public void SetPose(float yawDegrees, float elevationDegrees)
     {
@@ -114,6 +130,12 @@ public sealed class FlakWeaponRig : MonoBehaviour
     public void ResetPose() => SetPose(0f, 0f);
 
     private void Apply()
+    {
+        showing = false;
+        Pose(yaw, elevation);
+    }
+
+    private void Pose(float yaw, float elevation)
     {
         if (turretYaw != null) turretYaw.localRotation = Quaternion.AngleAxis(yaw, Vector3.forward);
         if (gunElevation != null)

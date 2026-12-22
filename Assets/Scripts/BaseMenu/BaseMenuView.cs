@@ -678,7 +678,7 @@ public sealed class BaseMenuView : MonoBehaviour, IBaseMenuRegion
     /// over UI" checks. World Explorer already creates one; MainBuild has none,
     /// so one is added to the active scene the first time the menu is shown.
     /// </summary>
-    private static void EnsureEventSystem()
+    internal static void EnsureEventSystem()
     {
         if (EventSystem.current != null || FindAnyObjectByType<EventSystem>() != null)
         {

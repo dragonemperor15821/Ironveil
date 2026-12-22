@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96fcc7c6a2f450c47abd4e97839cd6d2, type: 3}
+  m_Name: B-29 Superfortress
+  m_EditorClassIdentifier: Assembly-CSharp::UnitDefinition
+  unitId: b29
+  displayName: B-29 Superfortress
+  era: WW2
+  branch: Aircraft
+  unitClass: Anti-Base
+  description: Heavy bomber, specialised against buildings.
+  artwork: {fileID: 21300000, guid: e7a60f0d025fdc94fb432daee7d746a3, type: 3}
+  prefab: {fileID: 1881007340580011624, guid: 570128e490c08454fb83b71afbbc3b03, type: 3}
+  menuCategory: -1
+  menuBox: 1
+  unresolvedSpecs: 0
+  costs:
+  - resource: 1
+    amount: 900000
+  - resource: 2
+    amount: 5000000
+  - resource: 5
+    amount: 1200
+  productionSeconds: 300
+  firepower: 250
+  firepowerMax: 0
+  effectiveAgainstClasses: 0
+  firepowerVsOther: 0
+  firepowerVsBase: 2500
+  armour: 2200
+  weaponRangeSC: 10
+  sightRangeSC: 18
+  reloadSeconds: 5
+  weaponMount: 1
+  aimToleranceDegrees: 2
+  targetScanSeconds: 0.25
+  domain: 2
+  engages: 31
+  firepowerVsHelicopters: 250
+  firepowerVsAircraft: 250
+  firepowerVsRail: 250
+  firepowerVsNaval: 250
+  weaponRangeMultiplierVsHelicopters: 1
+  weaponRangeMultiplierVsAircraft: 1
+  effectiveAgainst: Buildings
+  ammunitionCapacity: 0
+  ammunitionUnit: 
+  flightAltitude: 2.5
+  fuelConsumption: 1000
+  stealth: 0
+  detectsStealth: 0
+  airResupply: 0
+  supportRole: 0
+  groupSize: 1
+  dedicatedGroups: 0
+  speedSC: 4
+  hullTurnDegreesPerSecond: 90
+  turretTurnDegreesPerSecond: 60
+  halfLength: 0.6262938
+  footprintRadius: 0.85
+  repairCategory: 2

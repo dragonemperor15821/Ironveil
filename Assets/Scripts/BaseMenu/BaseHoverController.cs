@@ -95,6 +95,12 @@ public sealed class BaseHoverController : MonoBehaviour
     public bool IsPointerOverFootprint(BaseInteractionTarget target) =>
         hasRay && target != null && target.Context != null && target.Context.IsAlive && target.IntersectRayFootprint(lastRay, out _);
 
+    /// <summary>
+    /// Set while the pointer belongs to another world menu (VehicleMenuController: a hangar or its menu). No base is hovered then.
+    /// False unless a hangar menu is involved.
+    /// </summary>
+    public bool ExternalBlock { get; set; }
+
     public bool DebugLogging
     {
         get => debugLogging;
@@ -186,7 +192,7 @@ public sealed class BaseHoverController : MonoBehaviour
     {
         Camera cam = ResolveCamera();
         bool hasPointer = TryReadPointer(out Vector2 screenPosition);
-        bool blocked = !hasPointer || (respectUI && IsPointerOverUI());
+        bool blocked = !hasPointer || ExternalBlock || (respectUI && IsPointerOverUI());
         ProcessPointer(cam, screenPosition, blocked);
     }
 
