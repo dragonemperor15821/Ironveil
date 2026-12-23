@@ -20,4 +20,4 @@ MonoBehaviour:
   cellPadding: 0.08
   clickGuardSeconds: 0.35
   windowWidth: 400
-  description: 'Halve the remaining construction time of the unit being built on this base. Price by remaining time: up to 10 min 2 Gold, up to 30 min 4 Gold, up to 60 min 6 Gold, longer 8 Gold.'
+  description: 'Halve the remaining time of what this base is building now: its Flak or troop, and its aircraft. Price by remaining time: up to 10 min 2 Gold, up to 30 min 4 Gold, up to 60 min 6 Gold, longer 8 Gold.'

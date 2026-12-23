@@ -63,7 +63,7 @@ namespace Ironveil.WorldGeneration.Tests
 
         // C + E: different seeds give different layouts; seed A -> seed B -> seed A reproduces A, with the Home Base
         // enabled and disabled; no stale Home Base or previous-world state influences the result.
-        [UnityTest]
+        [UnityTest, Timeout(420000)] // seven worlds in one test: 173-237 s measured, the default limit is 180 s
         public IEnumerator WorldExplorer_DifferentSeeds_AndPreviousWorldCleanup()
         {
             yield return new EnterPlayMode();

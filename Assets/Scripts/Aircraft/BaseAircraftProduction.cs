@@ -90,6 +90,23 @@ public sealed class BaseAircraftProduction : MonoBehaviour
         return UnitProductionResult.Started;
     }
 
+    /// <summary>
+    /// Half-Time Builds (HalfTimeBuilds.TryAccelerate, which takes the payment): halves the CURRENT remaining time of the
+    /// aircraft in production - the timer Tick runs on, so the menu, the countdown above the hangar and the take-off follow.
+    /// Waiting orders keep their full time. False when nothing is in production.
+    /// </summary>
+    public bool TryHalveCurrentRemaining(out double remainingBefore, out double remainingAfter)
+    {
+        remainingBefore = remainingAfter = 0.0;
+        Order o = Current;
+        double remaining = o != null ? o.RemainingSeconds : 0.0;
+        if (!(remaining > 0.0) || double.IsInfinity(remaining)) return false;
+        remainingBefore = remaining;
+        o.ElapsedSeconds = o.Definition.productionSeconds - HalfTimeBuildRules.HalvedRemaining(remaining);
+        remainingAfter = o.RemainingSeconds;
+        return true;
+    }
+
     /// <summary>Cancels the waiting orders of <paramref name="definition"/> and returns all they cost. The one in production stays.</summary>
     public int CancelWaiting(UnitDefinition definition)
     {

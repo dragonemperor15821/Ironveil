@@ -37,6 +37,8 @@ public enum ConstructionItemKind
     Flak = 1,
     /// <summary>The troop in production at the head of a base's troop queue (BaseUnitProduction).</summary>
     Troop = 2,
+    /// <summary>The aircraft in production at the head of a base's aircraft line (BaseAircraftProduction).</summary>
+    Aircraft = 3,
 }
 
 /// <summary>Outcome of HalfTimeBuilds.Evaluate / TryAccelerate.</summary>
@@ -71,6 +73,14 @@ public struct HalfTimeBuildQuote
     /// <summary>Orders waiting behind the item (not accelerated).</summary>
     public int waitingOrders;
 
+    /// <summary>
+    /// An aircraft in production at the same time as the Flak or troop above (the aircraft line runs beside the ground
+    /// queue): the same purchase halves it too. Null when there is none, or when the aircraft itself is the item above.
+    /// </summary>
+    public string alsoLabel;
+    public double alsoRemainingSeconds;
+    public double alsoNewRemainingSeconds;
+
     public bool CanBuy => status == HalfTimeBuildResult.Available;
 }
 
@@ -80,6 +90,10 @@ public struct HalfTimeBuildQuote
 /// carries the unit the Box 10 production queue is building. Troops in production (Row 3) use EvaluateTroop /
 /// TryAccelerateTroop: the same prices and halving, on the base's troop queue (<see cref="ConstructionItemKind.Troop"/>). Only the unit actually building is accelerated; orders waiting behind it keep
 /// their full time.
+///
+/// AIRCRAFT (2026-12-23): a base's aircraft line (BaseAircraftProduction) runs beside its ground queue, so two items can be
+/// in production at once. One Half-Time Build covers the BASE: it halves both, once each, for one price - the table price
+/// of the longer remaining time.
 ///
 /// Transaction: validate (base, ownership, fallen base, an item with time left, Gold for the price at the CURRENT
 /// remaining time) -> spend once -> halve the timer (BaseFlakConstruction.TryHalveCurrentRemaining); a failure after
@@ -94,14 +108,55 @@ public static class HalfTimeBuilds
     /// <summary>
     /// UNIVERSAL (2026-12-03): the item in production on the base, whichever it is - the Flak under construction or,
     /// when no Flak is building, the troop in production (the universal queue runs one item at a time). Same price
-    /// table and halving for both.
+    /// table and halving for both. The aircraft in production is included beside it, or is the item when nothing else is.
     /// </summary>
     public static HalfTimeBuildQuote Evaluate(BaseController controller, ResourceManager resources)
+    {
+        HalfTimeBuildQuote ground = EvaluateGround(controller, resources);
+        HalfTimeBuildQuote aircraft = EvaluateAircraft(controller, resources);
+        if (aircraft.kind == ConstructionItemKind.None) return ground;
+        if (ground.kind == ConstructionItemKind.None) return aircraft;
+
+        ground.alsoLabel = aircraft.itemLabel;
+        ground.alsoRemainingSeconds = aircraft.remainingSeconds;
+        ground.alsoNewRemainingSeconds = aircraft.newRemainingSeconds;
+        ground.waitingOrders += aircraft.waitingOrders;
+        if (aircraft.goldCost > ground.goldCost)
+        {
+            ground.goldCost = aircraft.goldCost;
+            if (ground.status == HalfTimeBuildResult.Available) ground.status = aircraft.status; // the higher price decides
+        }
+
+        return ground;
+    }
+
+    private static HalfTimeBuildQuote EvaluateGround(BaseController controller, ResourceManager resources)
     {
         HalfTimeBuildQuote flak = EvaluateFlak(controller, resources);
         if (flak.kind != ConstructionItemKind.None) return flak;
         HalfTimeBuildQuote troop = EvaluateTroop(controller, resources);
         return troop.kind != ConstructionItemKind.None ? troop : flak;
+    }
+
+    /// <summary>The aircraft in production only (read-only): the same prices, halving and refusals as for a troop.</summary>
+    public static HalfTimeBuildQuote EvaluateAircraft(BaseController controller, ResourceManager resources)
+    {
+        var q = new HalfTimeBuildQuote();
+        if (resources != null && resources.IsInitialized) resources.TryGetBalance(ResourceType.Gold, out q.goldBalance);
+
+        BaseAircraftProduction line = BaseAircraftProduction.Of(controller);
+        BaseAircraftProduction.Order head = line != null ? line.Current : null;
+        if (head != null && head.RemainingSeconds > 0.0)
+        {
+            q.kind = ConstructionItemKind.Aircraft;
+            q.itemLabel = head.Definition.displayName;
+            q.remainingSeconds = head.RemainingSeconds;
+            q.newRemainingSeconds = HalfTimeBuildRules.HalvedRemaining(q.remainingSeconds);
+            q.goldCost = HalfTimeBuildRules.GoldCost(q.remainingSeconds);
+            q.waitingOrders = line.Count - 1;
+        }
+
+        return WithStatus(q, controller, resources);
     }
 
     /// <summary>The Flak under construction only (the original Box 9 evaluation).</summary>
@@ -137,20 +192,21 @@ public static class HalfTimeBuilds
     public static HalfTimeBuildResult TryAccelerate(BaseController controller, ResourceManager resources)
     {
         HalfTimeBuildQuote q = Evaluate(controller, resources);
-        if (q.kind == ConstructionItemKind.Troop) return TryAccelerateTroop(controller, resources);
+        bool aircraft = q.kind == ConstructionItemKind.Aircraft || q.alsoLabel != null;
+        if (q.kind == ConstructionItemKind.Troop && !aircraft) return TryAccelerateTroop(controller, resources);
         if (q.status != HalfTimeBuildResult.Available) return q.status;
 
         if (!resources.TrySpend(ResourceType.Gold, q.goldCost, out _)) return HalfTimeBuildResult.SpendFailed;
-        bool ok;
+        bool ok = false;
         try
         {
-            BaseFlakConstruction construction = BaseConstruction.GetConstructionQueue(controller);
-            ok = construction != null && construction.TryHalveCurrentRemaining(out _, out _);
+            if (aircraft) ok = BaseAircraftProduction.Of(controller).TryHalveCurrentRemaining(out _, out _);
+            if (q.kind == ConstructionItemKind.Flak) ok |= BaseConstruction.GetConstructionQueue(controller).TryHalveCurrentRemaining(out _, out _);
+            if (q.kind == ConstructionItemKind.Troop) ok |= UnitProductionRules.GetQueue(controller).TryHalveCurrentRemaining(out _, out _);
         }
         catch (Exception e)
         {
             UnityEngine.Debug.LogException(e);
-            ok = false;
         }
 
         if (ok) return HalfTimeBuildResult.Accelerated;
@@ -185,6 +241,12 @@ public static class HalfTimeBuilds
             q.waitingOrders = line.Count - 1;
         }
 
+        return WithStatus(q, controller, resources);
+    }
+
+    /// <summary>Whether the item in the quote can be accelerated now (troops and aircraft).</summary>
+    private static HalfTimeBuildQuote WithStatus(HalfTimeBuildQuote q, BaseController controller, ResourceManager resources)
+    {
         if (controller == null) { q.status = HalfTimeBuildResult.InvalidBase; return q; }
         if (!controller.IsPlayerOwned) { q.status = HalfTimeBuildResult.NotOwned; return q; }
         BaseFlakDefence defence = BaseConstruction.GetDefence(controller);

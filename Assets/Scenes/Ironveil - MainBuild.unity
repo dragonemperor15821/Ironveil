@@ -17,7 +17,7 @@ RenderSettings:
   m_Fog: 1
   m_FogColor: {r: 0.68, g: 0.76, b: 0.86, a: 1}
   m_FogMode: 3
-  m_FogDensity: 0.001
+  m_FogDensity: 0.0003
   m_LinearFogStart: 0
   m_LinearFogEnd: 1800
   m_AmbientSkyColor: {r: 0.31, g: 0.34, b: 0.39, a: 1}

@@ -263,7 +263,7 @@ public sealed class BaseMenuServiceOption : MonoBehaviour
                 if (LastHalfTimeResult == HalfTimeBuildResult.Accelerated)
                 {
                     StartGuard(controller);
-                    SetFeedback(controller, $"{q.itemLabel}: {HalfTimeBuilds.FormatDuration(q.remainingSeconds)} -> {HalfTimeBuilds.FormatDuration(q.newRemainingSeconds)} for {q.goldCost} Gold.");
+                    SetFeedback(controller, $"{q.itemLabel}: {HalfTimeBuilds.FormatDuration(q.remainingSeconds)} -> {HalfTimeBuilds.FormatDuration(q.newRemainingSeconds)}{AlsoHalved(q)} for {q.goldCost} Gold.");
                 }
                 else
                 {
@@ -505,11 +505,15 @@ public sealed class BaseMenuServiceOption : MonoBehaviour
         return content;
     }
 
+    /// <summary>", P-38 Lightning: 1m 40s -> 50s" for an aircraft halved by the same purchase; otherwise empty. Pure.</summary>
+    private static string AlsoHalved(HalfTimeBuildQuote q) => q.alsoLabel == null ? string.Empty
+        : $", {q.alsoLabel}: {HalfTimeBuilds.FormatDuration(q.alsoRemainingSeconds)} -> {HalfTimeBuilds.FormatDuration(q.alsoNewRemainingSeconds)}";
+
     public static string HalfTimeStatusText(HalfTimeBuildQuote q)
     {
         switch (q.status)
         {
-            case HalfTimeBuildResult.Available: return $"Available: click to halve {q.itemLabel}'s remaining time for {q.goldCost} Gold.";
+            case HalfTimeBuildResult.Available: return $"Available: click to halve {q.itemLabel}'s{(q.alsoLabel != null ? $" and {q.alsoLabel}'s" : string.Empty)} remaining time for {q.goldCost} Gold.";
             case HalfTimeBuildResult.Accelerated: return "Accelerated.";
             case HalfTimeBuildResult.InvalidBase: return "Open the menu on a base.";
             case HalfTimeBuildResult.NotOwned: return "Unavailable: you do not control this base.";
@@ -541,6 +545,8 @@ public sealed class BaseMenuServiceOption : MonoBehaviour
             rowBuffer.Add(new KeyValuePair<string, string>("Remaining", HalfTimeBuilds.FormatDuration(q.remainingSeconds)));
             rowBuffer.Add(new KeyValuePair<string, string>("Cost", $"{q.goldCost} Gold"));
             rowBuffer.Add(new KeyValuePair<string, string>("After purchase", HalfTimeBuilds.FormatDuration(q.newRemainingSeconds)));
+            if (q.alsoLabel != null)
+                rowBuffer.Add(new KeyValuePair<string, string>("Also halved", $"{q.alsoLabel}, {HalfTimeBuilds.FormatDuration(q.alsoRemainingSeconds)} -> {HalfTimeBuilds.FormatDuration(q.alsoNewRemainingSeconds)}"));
             if (q.waitingOrders > 0)
                 rowBuffer.Add(new KeyValuePair<string, string>("Waiting", $"{q.waitingOrders} order{(q.waitingOrders == 1 ? "" : "s")} (not accelerated)"));
             rowBuffer.Add(new KeyValuePair<string, string>("Your Gold", N(q.goldBalance)));
